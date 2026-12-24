@@ -67,7 +67,13 @@ jobs:
         with: { node-version: 24, cache: npm }
       - run: npm ci
       - run: npm run build
-      - run: npm run test:browser
+      - name: Test the website, the game and VR
+        shell: bash
+        run: npm run test:browser 2>&1 | tee browser.log
+      - name: Say what failed
+        if: failure()
+        run: |
+          sed -n '/failing tests:/,$p' browser.log | head -60 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0} END {print ""}' | sed 's/^/::error title=Browser tests::/'
 
   publish:
     name: Publish to GitHub Pages
