@@ -97,3 +97,28 @@ test('a phone gets sticks, and they drive',{timeout:90000},async()=>{
     assert.deepEqual(phone.errors,[]);
   } finally {await phone.close()}
 });
+
+test('orientation teaches the keys one at a time and certifies the driver',{timeout:120000},async()=>{
+  const fresh=await start({dist,origin,width:1280,height:720}),q=fresh.page;
+  try {
+    await q.goto(fresh.origin+'/play.html');await q.waitForFunction(()=>window.shiftDesk?.desk?.visible&&!shiftDesk.busy,null,{timeout:90000});
+    await q.click('[data-do=lesson]');await q.waitForFunction(()=>shiftDesk.live&&shiftDesk.sim.options.lesson);
+    const reach=n=>q.waitForFunction(n=>shiftDesk.sim.state.lesson>=n,n,{timeout:15000}).catch(async()=>{throw Error('Stuck on step '+await q.evaluate(()=>shiftDesk.sim.state.lesson)+' before '+n)});
+    const on=async(key,done)=>{await q.keyboard.down(key);try{await q.waitForFunction(done,null,{timeout:20000,polling:16})}finally{await q.keyboard.up(key)}};
+    await reach(4);await q.keyboard.press('KeyH',{delay:120});await reach(5);
+    await q.keyboard.down('KeyA');await q.waitForTimeout(900);await q.keyboard.up('KeyA');await q.keyboard.down('KeyD');await q.waitForTimeout(1200);await q.keyboard.up('KeyD');await reach(6);
+    await on('KeyW',()=>shiftDesk.sim.state.z<9.8);await reach(7);await q.waitForTimeout(900);
+    await on('KeyS',()=>shiftDesk.sim.state.z>12.3);await reach(8);await q.waitForTimeout(900);
+    await on('KeyE',()=>shiftDesk.sim.state.lesson>8||shiftDesk.sim.state.meter>=1);await reach(9);
+    await on('KeyQ',()=>shiftDesk.sim.state.lesson>9||shiftDesk.sim.state.meter>=1);await reach(10);await q.waitForTimeout(900);
+    await on('KeyW',()=>shiftDesk.sim.state.lesson>10||shiftDesk.sim.state.meter>=1);await reach(11);
+    await on('KeyE',()=>shiftDesk.sim.state.lift>.42);await reach(12);await q.waitForTimeout(900);
+    await on('KeyW',()=>shiftDesk.sim.state.inside);await reach(13);
+    await on('KeyQ',()=>shiftDesk.sim.state.lesson>13||shiftDesk.sim.state.meter>=1);await reach(14);
+    await on('KeyS',()=>shiftDesk.sim.state.delivered>0);
+    await q.waitForFunction(()=>shiftDesk.desk.visible&&shiftDesk.desk.tab==='graduate',null,{timeout:20000});
+    assert.equal(await q.evaluate(()=>shiftDesk.profile.trained),true);
+    assert.deepEqual(fresh.errors,[]);
+    if(process.env.SHOT)await q.screenshot({path:process.env.SHOT});
+  } finally {await fresh.close()}
+});

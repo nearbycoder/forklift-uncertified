@@ -30,6 +30,7 @@ const icons={
   link:'M8 8 4 12a5 5 0 0 0 7 7l4-4m-6-6 4-4a5 5 0 1 1 7 7l-4 4m-8 0 8-8',
   stop:'M5 5h14v14H5z',skip:'M6 4v16l11-8zM19 4v16',
 };
+export const shape=name=>icons[name]||icons.box;
 export const icon=(name,size=20)=>'<svg aria-hidden="true" class="icon" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="'+(['play','stop','pause'].includes(name)?'currentColor':'none')+'" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="'+(icons[name]||icons.box)+'"/></svg>';
 export const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export const $=(query,root=document)=>root.querySelector(query);

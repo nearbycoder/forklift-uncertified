@@ -21,6 +21,11 @@ struct Input {
     clock: f32 = 0.0
     walk: math.Vec3 = math.Vec3.ZERO
     speed: f32 = 1.0
+    /// Arm length as a multiple, body height in metres, and how this driver walks and turns.
+    arms: f32 = 1.0
+    stature: f32 = 1.72
+    turning: u32 = 0
+    pace: f32 = 1.8
 }
 
 fn read_controls(b: [f32]) -> Input {
@@ -52,6 +57,12 @@ fn read_controls(b: [f32]) -> Input {
     c.clock = b[1062]
     c.walk = bxr.input.vec3_at(b, 1063)
     c.speed = haul.clamp(b[1066], 0.1, 1.0)
+    if b[1067] > 0.0 {
+        c.arms = haul.clamp(b[1067], 1.0, 1.5)
+        c.stature = haul.clamp(b[1068], 1.0, 2.2)
+        c.turning = b[1069].to_u32()
+        c.pace = haul.clamp(b[1070], 0.6, 3.0)
+    }
     c
 }
 
@@ -161,6 +172,14 @@ fn report(g: Game, mut a: [f32], dropped: u64) {
     a[k+98] = s.compression
     a[k+99] = if current { g.job.yard.items[g.job.tasks[task].stock].damage } else { 0.0 }
     a[k+100] = if current { g.job.tasks[task].rescue.to_f32() } else { 0.0 }
+    a[k+101] = g.lesson.step.to_f32()
+    a[k+102] = if g.lesson.clear { 1.0 } else { std.f32.min(0.99,g.lesson.meter) }
+    a[k+103] = if g.xr.near[1] != FREE { g.xr.near[1].to_f32() } else { g.xr.near[0].to_f32() }
+    a[k+104] = g.xr.cue.to_f32()
+    a[k+105] = g.xr.tray.deck.to_f32()
+    vector(mut a, k + 106, g.xr.anchor)
+    a[k+109] = g.xr.heading
+    a[k+110] = (g.xr.grab[0]+100*g.xr.grab[1]).to_f32()
     let count = std.num.min(88u64, g.job.yard.notes.len())
     a[1199] = count.to_f32()
     for i in 0..count {
@@ -175,6 +194,17 @@ fn report(g: Game, mut a: [f32], dropped: u64) {
         a[x+8] = n.time
         a[x+9] = n.code.to_f32()
     }
+    a[4081] = flag(g.boots.out)
+    a[4082] = g.xr.fit.x
+    a[4083] = g.xr.fit.y
+    a[4084] = g.xr.arms
+    a[4085] = flag(g.xr.fitted)
+    a[4086] = flag(g.xr.fitting)
+    a[4087] = g.boots.kg[0]+g.boots.kg[1]
+    a[4088] = flag(g.boots.heavy > 0.0)
+    let stand = g.boots.place()
+    vector(mut a, 4089, stand.pos)
+    a[4092] = stand.yaw
     let n = std.num.min(g.job.yard.items.len(), 400u64)
     a[2080] = n.to_f32()
     for i in 0..n {

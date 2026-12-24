@@ -32,9 +32,10 @@ struct Game {
     stripes: Vec<bxr.Entity> = []
     pick: Beacon
     drop: Beacon
-    guide: bxr.Entity
-    menu: bxr.Entity
+    arrows: Vec<bxr.Entity> = []
+    lesson: Lesson = Lesson {}
     xr: Operator
+    boots: Boots
     camera: u32 = 0
     presentation: u32
     lights: bool = false
@@ -74,6 +75,20 @@ fn marker(mut w: bxr.World, k: Workshop, color: u32) -> Beacon {
     Beacon { base, flag }
 }
 
+/// An arrowhead painted on the floor, pointing along -Z.
+fn chevron() -> bxr.geo.Mesh {
+    let m = bxr.geo.Mesh.new()
+    for s in HOLDS {
+        let tip = m.vertex(v(0.0,0.0,-0.13),math.Vec3.Y,0.0,0.0)
+        let heel = m.vertex(v(0.0,0.0,0.0),math.Vec3.Y,0.0,0.0)
+        let wing = m.vertex(v(0.27*s,0.0,0.13),math.Vec3.Y,0.0,0.0)
+        let edge = m.vertex(v(0.27*s,0.0,0.0),math.Vec3.Y,0.0,0.0)
+        m.triangle(tip,heel,wing)
+        m.triangle(tip,wing,edge)
+    }
+    m
+}
+
 fn setup(mut w: bxr.World, options: jobs.Options, style: fleet.Style, presentation: u32, uniform: u32) -> Game {
     let k = Workshop.new(mut w)
     let j = jobs.Job.new(options)
@@ -84,11 +99,25 @@ fn setup(mut w: bxr.World, options: jobs.Options, style: fleet.Style, presentati
         freight: goods.Kit.new(mut w), shelves: depot.Kit.new(mut w)
         presentation, lights: options.mode == jobs.NIGHT
         pick: marker(mut w,k,COOL), drop: marker(mut w,k,LEMON)
-        guide: w.spawn(k.screen,k.cabin,math.Vec3.ZERO), menu: w.spawn(k.screen,k.control,math.Vec3.ZERO)
-        xr: operator(mut w,k,style.left,uniform)
+        xr: operator(mut w,k,style.left,uniform,haul.model(j.options.vehicle).reach > 0.0)
+        lesson: Lesson { step: if options.drill {SETTLE} else {0} }
+        boots: boots(mut w,k)
     }
-    w.set_shown(g.menu,false)
-    w.set_shown(g.guide,false)
+    if options.drill {
+        // Something to throw, once everything else has been learned.
+        for i in 0..3u64 {
+            let at = g.lesson_pad().add(v(-0.34+0.34*i.to_f32(),0.23,-1.45))
+            let _ = g.job.yard.prop(haul.PIN,at,v(0.155,0.46,0.155))
+        }
+        n = g.job.yard.items.len()
+    }
+    let dart = w.mesh(chevron())
+    for _ in 0..14u64 {
+        let e = w.spawn(dart,k.line,math.Vec3.ZERO)
+        w.set_color(e,tint(LEMON))
+        w.set_shown(e,false)
+        g.arrows.push(e)
+    }
     for i in 0..g.job.yard.trucks.len() {
         let livery = style
         livery.model = g.job.yard.trucks[i].id
@@ -161,7 +190,7 @@ fn Game.create_items(mut g: Game, mut w: bxr.World) {
             goods.build(mut w,g.freight,o.spec.id,detail)
         } else { prop(mut w,k,o) }
         let casts = o.kind != haul.GATE && o.kind != haul.BELT && o.kind != haul.BARGE && o.kind != haul.BALL && o.kind != haul.TRAILER
-        let shadow = if casts { contact(mut w,k,o.size.x+0.77,o.size.z+0.77,0.58) } else { root }
+        let shadow = if casts { contact(mut w,k,o.size.x+std.f32.min(0.77,o.size.x*0.9),o.size.z+std.f32.min(0.77,o.size.z*0.9),0.58) } else { root }
         let ticks = g.stripes.len()
         if o.kind == haul.BELT {
             for _ in 0..7u64 {
@@ -258,9 +287,10 @@ fn Game.debris(mut g: Game, mut w: bxr.World) {
     }
 }
 
-fn locate(mut w: bxr.World, m: Beacon, on: bool, pos: math.Vec3, height: f32, time: f32) {
+fn locate(mut w: bxr.World, m: Beacon, on: bool, pos: math.Vec3, height: f32, time: f32, eye: math.Vec3) {
     w.set_shown(m.base,on)
-    w.set_shown(m.flag,on)
+    // The arrow never floats inside the cab.
+    w.set_shown(m.flag,on && jobs.distance(eye,pos) > 1.9)
     if on {
         w.set_pos(m.base,pos)
         w.set_pos(m.flag,pos.add(v(0.0,height+0.11*std.f32.sin(3.15*time),0.0)))
@@ -285,10 +315,18 @@ fn Game.render(mut g: Game, mut w: bxr.World, c: Input) {
     let active = !studio && !g.tape.playing && c.flags&4 != 0 && g.job.result == jobs.ACTIVE
     let current = g.job.index < g.job.tasks.len()
     let t = g.job.guide
-    let pick = active && current && (t.phase == jobs.APPROACH || t.phase == jobs.RAISE || t.phase == jobs.WAIT)
+    // Orientation shows one place at a time, and only once it matters.
+    let early = g.lesson.on() && g.lesson.step < ENTER
+    let pick = active && current && !early && (t.phase == jobs.APPROACH || t.phase == jobs.RAISE || t.phase == jobs.WAIT)
     let lift = if pick { g.job.yard.items[g.job.tasks[g.job.index].stock].size.y + 0.64 } else { 0.0 }
-    locate(mut w,g.pick,pick,t.pos,lift,time)
-    locate(mut w,g.drop,active && (current || g.job.options.mode == jobs.SPORTS) && t.phase != jobs.REISSUE, t.target,1.02,time)
+    let driver = g.state(g.job.driver).pos
+    locate(mut w,g.pick,pick,t.pos,lift,time,driver)
+    let stroll = g.lesson.step == STROLL && g.boots.out
+    let line = active && (g.lesson.step == FORWARD || g.lesson.step == REVERSE || stroll)
+    let drop = active && !early && (current || g.job.options.mode == jobs.SPORTS) && t.phase != jobs.REISSUE
+        && !(g.lesson.on() && (g.lesson.step < CARRY || g.lesson.step >= DISMOUNT))
+    let place = if stroll {g.lesson_pad()} else if line {v(0.0,0.0,if g.lesson.step == FORWARD {STOP_LINE} else {g.job.spawn.z-0.35})} else {t.target}
+    locate(mut w,g.drop,drop || line,place,1.02,time,driver)
     for i in 0..g.trucks.len() {
         let s = g.state(i)
         if studio {
@@ -298,9 +336,11 @@ fn Game.render(mut g: Game, mut w: bxr.World, c: Input) {
             s.tilt = 0.044
         }
         g.trucks[i].animate(mut w,fleet.Pose {
+            helm: if i == g.job.driver && g.xr.steering && !g.tape.playing {.Some(g.xr.helm)} else {.None}
             pos:s.pos, rot:s.rot, lift:s.lift, tilt:s.tilt, steer:s.steer, roll:s.roll, raise:s.lever
             pitch:s.pitch, speed:s.speed, time, lights:g.lights || studio, horn:s.horn, compression:s.compression
             reach:s.reach, firing:s.firing, crab:g.special
+            chair: if i == g.job.driver && !studio {v(0.0,c.seat.x,c.seat.y)} else {math.Vec3.ZERO}
         })
         w.set_shown(g.trucks[i].screen,studio || c.flags&32 != 0)
         w.set_pos(g.shade[i],v(s.pos.x,0.021,s.pos.z))

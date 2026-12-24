@@ -1,0 +1,145 @@
+/// Work gloves with real fingers. Tracked hands supply their own joints.
+/// A controller curls the same skeleton with its trigger and squeeze.
+namespace shift
+
+const JOINTS: u64 = 25
+const THUMB_TIP: u64 = 4
+const INDEX_TIP: u64 = 9
+/// Thumb, index, middle, ring, little. 0 is straight and 1 is a fist.
+const RELAXED: [f32;5] = [0.25f32,0.22,0.30,0.34,0.38]
+const GRIPPING: [f32;5] = [0.80f32,0.88,0.90,0.90,0.88]
+const CUPPED: [f32;5] = [0.45f32,0.52,0.55,0.58,0.62]
+const PINCHING: [f32;5] = [0.95f32,0.55,0.70,0.80,0.84]
+const POINTING: [f32;5] = [0.85f32,0.02,0.92,0.94,0.94]
+const FLAT: [f32;5] = [0.10f32,0.04,0.03,0.04,0.06]
+
+@derive(Copy)
+struct Glove {
+    root: bxr.Entity
+    bones: [bxr.Entity;15]
+    palm: bxr.Entity
+    back: bxr.Entity
+    band: bxr.Entity
+    cuff: bxr.Entity
+    side: f32
+}
+
+/// Bone `b` joins two of the 25 WebXR joints.
+fn bone(b: u64) -> (u64, u64) {
+    let finger = b/3
+    let part = b%3
+    let first = if finger == 0 {1+part} else {finger*5+1+part}
+    (first,first+1)
+}
+
+fn thickness(b: u64) -> f32 {
+    let taper = 1.0-(b%3).to_f32()*0.10
+    taper*[0.0136f32,0.0116,0.0120,0.0114,0.0100][b/3]
+}
+
+fn glove(mut w: bxr.World, k: Workshop, material: bxr.MaterialId, side: f32, skin: u32, color: u32) -> Glove {
+    let root = group(mut w,k)
+    let blank = put(mut w,root,k.empty,k.paint,math.Vec3.ZERO,math.Vec3.ONE,INK)
+    let bones = [blank;15]
+    for b in 0..15u64 {
+        let tip = b%3 == 2
+        bones[b] = put(mut w,root,k.rod,material,math.Vec3.ZERO,math.Vec3.ONE,if tip {skin} else {color})
+        w.set_param(bones[b],thickness(b))
+    }
+    let slab = put(mut w,root,k.soft,material,math.Vec3.ZERO,v(0.084,0.030,0.094),skin)
+    w.set_param(slab,0.014)
+    let back = put(mut w,root,k.soft,material,math.Vec3.ZERO,v(0.070,0.014,0.066),color)
+    w.set_param(back,0.007)
+    let band = put(mut w,root,k.soft,material,math.Vec3.ZERO,v(0.071,0.052,0.020),INK)
+    w.set_param(band,0.009)
+    let cuff = put(mut w,root,k.soft,material,math.Vec3.ZERO,v(0.084,0.068,0.075),color)
+    w.set_param(cuff,0.020)
+    w.set_shown(root,false)
+    Glove {root,bones,palm:slab,back,band,cuff,side}
+}
+
+/// Turn -Z along `ahead` and keep X as close to `across` as that allows.
+fn orient(ahead: math.Vec3, across: math.Vec3) -> math.Quat {
+    let q = math.Quat.from_rotation_arc(v(0.0,0.0,-1.0),ahead)
+    let x = q.mul_vec3(math.Vec3.X)
+    let roll = std.f32.atan2(x.cross(across).dot(ahead),x.dot(across))
+    math.Quat.from_axis_angle(ahead,roll).mul(q)
+}
+
+/// Joints are in cab space. The root carries them into the world.
+fn Glove.place(g: Glove, mut w: bxr.World, joints: [math.Vec3;25]) {
+    for b in 0..15u64 {
+        let (i,j) = bone(b)
+        let span = joints[j].sub(joints[i])
+        let length = std.f32.max(0.004,span.length())
+        let r = thickness(b)
+        w.set_pos(g.bones[b],joints[i].lerp(joints[j],0.5))
+        w.set_rot(g.bones[b],math.Quat.from_rotation_arc(math.Vec3.Y,span.scale(1.0/length)))
+        w.set_scale(g.bones[b],v(2.0*r,length+1.7*r,2.0*r))
+    }
+    let wrist = joints[0]
+    let knuckle = joints[11]
+    let ahead = knuckle.sub(wrist).normalize_or_zero()
+    let across = joints[6].sub(joints[21]).normalize_or_zero()
+    if ahead.length() < 0.5 || across.length() < 0.5 { return }
+    let q = orient(ahead,across)
+    let rear = across.cross(ahead).scale(-g.side)
+    w.set_pos(g.palm,wrist.lerp(knuckle,0.52))
+    w.set_rot(g.palm,q)
+    w.set_pos(g.back,wrist.lerp(knuckle,0.57).add(rear.scale(0.0125)))
+    w.set_rot(g.back,q)
+    w.set_pos(g.band,wrist.sub(ahead.scale(0.008)))
+    w.set_rot(g.band,q)
+    w.set_pos(g.cuff,wrist.sub(ahead.scale(0.050)))
+    w.set_rot(g.cuff,q)
+}
+
+fn blend(a: [f32;5], b: [f32;5], k: f32) -> [f32;5] {
+    let c = a
+    for i in 0..5u64 { c[i] = a[i]+(b[i]-a[i])*k }
+    c
+}
+
+/// Grip space: the fingers leave along -Y, the thumb side is -Z, and the
+/// palm faces -X on the right hand and +X on the left.
+fn skeleton(at: bxr.input.Pose, side: f32, curl: [f32;5]) -> [math.Vec3;25] {
+    let out = [math.Vec3.ZERO;25]
+    let wrist = v(0.018*side,0.062,0.004)
+    out[0] = wrist
+    for f in 0..4u64 {
+        let c = curl[f+1]
+        let z = [-0.032f32,-0.011,0.010,0.029][f]
+        let p = v(0.016*side,-0.031-[0.001f32,0.006,0.002,-0.006][f],z)
+        let base = 5+5*f
+        out[base] = wrist.lerp(p,0.22)
+        out[base+1] = p
+        let spread = [-0.10f32,-0.02,0.06,0.13][f]*(1.0-c)
+        let bend: f32 = 0.0
+        for n in 0..3u64 {
+            bend += [0.10f32,0.12,0.08][n]+c*[1.25f32,1.55,0.95][n]
+            let length = [0.043f32,0.027,0.022][n]*[0.98f32,1.08,1.0,0.80][f]
+            p = p.add(v(-side*std.f32.sin(bend),-std.f32.cos(bend),spread).scale(length))
+            out[base+2+n] = p
+        }
+    }
+    let p = v(0.012*side,0.040,-0.022)
+    out[1] = p
+    let c = curl[0]
+    for n in 0..3u64 {
+        let open = [v(-0.35,-0.62,-0.70),v(-0.25,-0.85,-0.46),v(-0.20,-0.95,-0.25)][n]
+        let shut = [v(-0.62,-0.60,-0.50),v(-0.75,-0.62,0.20),v(-0.35,-0.75,0.55)][n]
+        let d = open.lerp(shut,c).normalize_or_zero()
+        p = p.add(v(d.x*side,d.y,d.z).scale([0.040f32,0.032,0.026][n]))
+        out[2+n] = p
+    }
+    for i in 0..JOINTS { out[i] = at.point(out[i]) }
+    out
+}
+
+/// Where a closed thumb and index finger meet on a controller hand.
+fn fingertips(at: bxr.input.Pose, side: f32) -> math.Vec3 { at.point(v(-0.050*side,-0.032,-0.027)) }
+
+/// Fingers forward and thumb up, then rolled palm down by `prone` radians.
+fn wristed(side: f32, prone: f32, pitch: f32 = 0.0) -> math.Quat {
+    rx(pitch).mul(rz(side*prone)).mul(rx(std.f32.HALF_PI))
+}

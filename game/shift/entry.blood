@@ -54,6 +54,7 @@ pub fn bxr_boot(mut cfg: [u32]) -> u64 {
             seat: cfg[35] % 4, decal: cfg[36] % 4, left: cfg[37] != 0
         }
         presentation = cfg[38]
+        options.drill = presentation == 3
         uniform = cfg[39] % 5
     }
     let game = setup(mut world, options, style, presentation, uniform)
@@ -71,8 +72,9 @@ pub fn bxr_frame(
     let extra = ctrl.pass != 0
     if !extra {
         s.world.begin()
-        first_pose(mut s.game, mut f)
-        update(mut s.game, mut s.world, f, ctrl)
+        first_pose(mut s.game, f)
+        s.game.stretch(mut f, ctrl.arms)
+        ctrl = update(mut s.game, mut s.world, f, ctrl)
     }
     camera(mut s.game, mut f, ctrl)
     bxr.input.write_views(f, mut input)

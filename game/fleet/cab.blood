@@ -3,6 +3,9 @@ namespace fleet
 /// Neutral steering orientation. The wheel lies in local XZ with the horn facing +Y.
 pub fn wheel_rotation() -> math.Quat { rx(0.65) }
 
+/// How far the handwheel turns from straight ahead to full lock. A hand on the rim turns it 1:1.
+pub const LOCK: f32 = 1.85
+
 /// The centre of a grip for hand interaction. Index 0 raises the forks and index 1 tilts the mast.
 pub fn lever_position(left: bool, index: u32, input: f32) -> math.Vec3 {
     lever_base(left, index).add(rx(grip(input) * 0.36).mul_vec3(v(0.0, 0.236, 0.0)))
@@ -15,6 +18,7 @@ priv fn lever_base(left: bool, index: u32) -> math.Vec3 {
 
 @derive(Copy)
 struct Cab {
+    chair: bxr.Entity
     screen: bxr.Entity
     wheel: bxr.Entity
     horn: bxr.Entity
@@ -29,7 +33,7 @@ struct Cab {
 }
 
 fn cockpit(mut w: bxr.World, k: Kit, root: bxr.Entity, style: Style) -> Cab {
-    upholstery(mut w, k, root, style)
+    let chair = upholstery(mut w, k, root, style)
     let hand: f32 = if style.left { -1.0 } else { 1.0 }
     let screen = monitor(mut w, k, root, hand, style.model)
     let base = pivot(mut w, k, root, v(0.0, 1.13, -0.32), wheel_rotation())
@@ -52,7 +56,7 @@ fn cockpit(mut w: bxr.World, k: Kit, root: bxr.Entity, style: Style) -> Cab {
     }
     let (a, cap) = lever(mut w, k, root, style.left, 0)
     let (b, grip) = lever(mut w, k, root, style.left, 1)
-    Cab { screen, wheel, horn, light, levers: [a, b], knobs: [cap, grip], needles, speed, height, reverse, forward }
+    Cab { chair, screen, wheel, horn, light, levers: [a, b], knobs: [cap, grip], needles, speed, height, reverse, forward }
 }
 
 priv fn monitor(mut w: bxr.World, k: Kit, root: bxr.Entity, hand: f32, model: u32) -> bxr.Entity {
@@ -124,7 +128,8 @@ priv fn lever(mut w: bxr.World, k: Kit, root: bxr.Entity, left: bool, index: u32
 }
 
 fn Cab.apply(mut c: Cab, mut w: bxr.World, pose: Pose) {
-    w.set_rot(c.wheel, ry(-grip(pose.steer) * 2.20))
+    w.set_pos(c.chair, pose.chair)
+    w.set_rot(c.wheel, ry(-grip(pose.helm ?? pose.steer) * LOCK))
     w.set_pos(c.horn, v(0.0, if pose.horn { -0.009 } else { 0.0 }, 0.0))
     w.set_rot(c.levers[0], rx(0.36 * grip(pose.raise)))
     w.set_rot(c.levers[1], rx(0.36 * grip(pose.pitch)))

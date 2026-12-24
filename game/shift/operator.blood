@@ -1,157 +1,303 @@
-/// Room tracking remains in the player's space. Measure grips in cab space
-/// before physics, then place the visor, controls and gloves after the step.
+/// The driver's hands. Room tracking stays in the player's own space; hands
+/// are measured in cab space before physics and drawn there after it.
+///
+/// Everything has a physical control. Sticks and buttons remain as a second
+/// way to do the same things for anyone who can't, or won't, reach.
 namespace shift
 
-const WHEEL: math.Vec3 = math.Vec3 {x:0.0,y:1.13,z:-0.32}
+const CUE_IGNITION: u32 = 1
+const CUE_STALL: u32 = 2
+const CUE_TAKE: u32 = 3
+const CUE_PUNCH: u32 = 4
+const CUE_STEP: u32 = 5
+const CUE_CLICK: u32 = 6
+const CUE_LATER: u32 = 7
+const CUE_SQUEAK: u32 = 8
+const CUE_BOOT: u32 = 9
 
 struct Operator {
     hands: bxr.input.Tracker
     shade: bxr.interact.Shade
     left: bool
-    mitt: [bxr.Entity;2]
-    dots: [bxr.Entity;2]
-    pads: [bxr.Entity;2]
+    glove: [Glove;2]
+    ghost: Glove
+    cabin: Cabin
+    tray: Tray
     centered: bool = false
+    /// Seconds in this seat. The first poses of a session can be nonsense.
+    seated: f32 = 0.0
     anchor: math.Vec3 = math.Vec3.ZERO
     heading: f32 = 0.0
     previous: [u32;2] = [0u32;2]
+    /// What each hand holds, is about to hold, and has a fingertip on.
     grab: [u32;2] = [0u32;2]
+    near: [u32;2] = [0u32;2]
+    press: [u32;2] = [0u32;2]
+    squeezed: [bool;2] = [false;2]
     start: [f32;2] = [0.0f32;2]
-    reach: [math.Vec3;2] = [math.Vec3.ZERO;2]
-    hover: [math.Vec3;2] = [math.Vec3.ZERO;2]
+    since: [f32;2] = [0.0f32;2]
+    from: [math.Quat;2] = [math.Quat.IDENTITY;2]
+    bare: [bool;2] = [false;2]
+    palm: [bxr.input.Pose;2] = [bxr.input.Pose.IDENTITY;2]
+    /// Where a held object sits: the pinch, or the middle of a fist.
+    hold: [math.Vec3;2] = [math.Vec3.ZERO;2]
+    joints: [[math.Vec3;25];2] = [[math.Vec3.ZERO;25];2]
+    curl: [[f32;5];2] = [RELAXED;2]
+    spot: [math.Vec3;2] = [math.Vec3.ZERO;2]
+    helm: f32 = 0.0
+    steering: bool = false
+    gas: f32 = 0.0
+    slide: f32 = 0.0
+    twist: f32 = 0.0
+    sunk: [f32;3] = [0.0f32;3]
+    /// Counts down to a new seat position, so the driver can look ahead first.
+    reseat: f32 = 0.0
+    /// Seat offset, arm length, and whether the hands are being measured for both.
+    fit: math.Vec2 = math.Vec2.ZERO
+    arms: f32 = 1.0
+    fitted: bool = false
+    fitting: bool = false
+    still: f32 = 0.0
+    /// Palm position when a hand took hold, and how far the door bar has come.
+    from_at: [math.Vec3;2] = [math.Vec3.ZERO;2]
+    pull: f32 = 0.0
+    ran: bool = false
+    ready: bool = false
     action: u32 = 0
+    cue: u32 = 0
     dim: f32 = 0.0
-    turn_lock: bool = false
+    dark: bool = false
 }
 
-fn glove(mut w: bxr.World, k: Workshop, side: f32, color: u32) -> bxr.Entity {
-    let root = group(mut w,k)
-    soft(mut w,k,root,v(0.0,-0.018,0.044),v(0.094,0.088,0.138),color,0.026)
-    soft(mut w,k,root,v(0.0,-0.016,0.112),v(0.099,0.092,0.032),INK,0.013)
-    soft(mut w,k,root,v(0.0,-0.016,0.076),v(0.099,0.092,0.011),CREAM,0.004)
-    for i in 0..4u64 {
-        let y = 0.025-i.to_f32()*0.021
-        let at = v(-0.006*side,y,-0.033)
-        soft(mut w,k,root,at,v(0.080,0.019,0.074),if i==0 {CREAM} else {DARK},0.008)
-    }
-    soft(mut w,k,root,v(-side*0.043,0.022,0.001),v(0.031,0.034,0.071),0x41464c,0.012)
-    w.set_shown(root,false)
-    root
-}
-
-fn pad(mut w: bxr.World, k: Workshop, color: u32) -> bxr.Entity {
-    let root = group(mut w,k)
-    soft(mut w,k,root,math.Vec3.ZERO,v(0.135,0.034,0.142),INK,0.015)
-    let _ = put(mut w,root,k.cylinder,k.line,v(0.0,0.022,0.0),v(0.099,0.021,0.099),color)
-    w.set_shown(root,false)
-    root
-}
-
-fn operator(mut w: bxr.World, k: Workshop, left: bool, uniform: u32) -> Operator {
+fn operator(mut w: bxr.World, k: Workshop, left: bool, uniform: u32, reaches: bool) -> Operator {
     let color = [0xff8b1bu32,0xe02949,0x4cb9eb,0xdfef48,0xd299ff][uniform.to_u64()%5]
-    let dots = [w.spawn(k.round,k.line,math.Vec3.ZERO),w.spawn(k.round,k.line,math.Vec3.ZERO)]
-    for d in dots { w.set_scale(d,one(0.015)); w.set_shown(d,false) }
     Operator {
         hands:bxr.input.Tracker.new(), shade:bxr.interact.Shade.new(mut w),left
-        mitt:[glove(mut w,k,-1.0,color),glove(mut w,k,1.0,color)]
-        dots,pads:[pad(mut w,k,COOL),pad(mut w,k,RED)]
+        glove:[glove(mut w,k,k.vinyl,-1.0,0xf0dcb8,color),glove(mut w,k,k.vinyl,1.0,0xf0dcb8,color)]
+        ghost:glove(mut w,k,k.ghost,1.0,0xffffff,0xffffff)
+        cabin:furnish(mut w,k,left,reaches)
+        tray:stationery(mut w,k,left)
     }
-}
-
-fn rim(p: math.Vec3) -> math.Vec3 {
-    fleet.wheel_rotation().conjugate().mul_vec3(p.sub(WHEEL))
-}
-
-fn button(left: bool, i: u64) -> math.Vec3 {
-    v(if left {0.365} else {-0.365},0.901,if i==0 {-0.164} else {0.015})
-}
-
-fn handle(p: math.Vec3, left: bool, s: haul.State) -> u32 {
-    let local = rim(p)
-    if local.distance(v(0.0,0.048,0.0))<0.088 { return 4 }
-    if p.distance(fleet.light_position(left))<0.083 { return 5 }
-    let a = p.distance(fleet.lever_position(left,0,s.lever))
-    let b = p.distance(fleet.lever_position(left,1,s.pitch))
-    if std.f32.min(a,b)<0.108 { return if a<b {2} else {3} }
-    if p.distance(button(left,0))<0.091 { return 6 }
-    if p.distance(button(left,1))<0.091 { return 7 }
-    if local.y.abs()<0.116 && (std.f32.sqrt(local.x*local.x+local.z*local.z)-0.205).abs()<0.105 { return 1 }
-    0
 }
 
 fn lever(x: f32) -> f32 {
     if x.abs()<0.009 { 0.0 } else { haul.clamp(x*10.9,-1.0,1.0) }
 }
 
-fn Game.hold(mut g: Game, mut w: bxr.World, i: u64, p: math.Vec3, mut c: haul.Controls) {
+/// Room space to cab space.
+fn Game.inboard(g: Game, c: Input, p: math.Vec3) -> math.Vec3 {
+    ry(-g.xr.heading).mul_vec3(p.sub(g.xr.anchor)).add(seat(c))
+}
+
+fn Game.ignite(mut g: Game, mut w: bxr.World, on: bool) {
+    if g.paused != on { return }
+    g.paused = !on
+    if on { g.xr.ran = true }
+    g.xr.cue = if on {CUE_IGNITION} else {CUE_STALL}
+    for h in 0..2u32 { w.haptic(h,if on {0.8} else {0.4},if on {260.0} else {90.0}) }
+}
+
+/// The rack is out whenever the truck isn't running.
+fn Game.off_duty(g: Game) -> bool { g.paused || g.job.result != jobs.ACTIVE || g.tape.playing }
+
+/// Lay a skeleton in the glove: tracked joints as they are, or a controller's
+/// trigger, squeeze and whatever is nearby.
+fn Game.flex(mut g: Game, i: u64, f: bxr.input.Frame, c: Input, dt: f32) {
     let h = g.xr.hands.hands[i]
-    let s = g.state(g.job.driver)
-    if !h.live || !h.grab.held && !h.select.held { g.xr.grab[i] = 0; return }
-    let r = rim(p)
-    let angle = std.f32.atan2(r.z,r.x)
-    if h.grab.down || h.select.down {
-        let contact = handle(p,g.xr.left,s)
-        g.xr.grab[i] = contact
-        if contact != 0 {
-            w.haptic(i.to_u32(),0.38,34.0)
-            g.xr.start[i] = if contact == 1 {angle - s.steer*1.3} else {p.z}
-        }
-        if contact == 5 { g.lights = !g.lights }
+    let side = bxr.input.side(i)
+    if g.xr.bare[i] {
+        for j in 0..JOINTS { g.xr.joints[i][j] = g.inboard(c,f.joint_pos(i,j)) }
+        return
     }
-    match g.xr.grab[i] {
-        1 => { c.turn = haul.clamp(bxr.input.wrap_angle(angle-g.xr.start[i])/1.30,-1.0,1.0) }
-        2 => { c.rise = lever(p.z-g.xr.start[i]) }
-        3 => { c.tilt = lever(p.z-g.xr.start[i]) }
-        4 => { c.horn = true }
-        6 => { c.gas = 0.51 }
-        7 => { c.gas = -0.45 }
+    let held = g.xr.grab[i]
+    let goal = blend(RELAXED,GRIPPING,h.grab.value)
+    goal[1] = RELAXED[1]+(0.85-RELAXED[1])*h.select.value
+    if held == HELM { goal = GRIPPING }
+    else if held == KEY_ID || held >= TICKET { goal = PINCHING }
+    else if held != FREE { goal = CUPPED }
+    else if (g.xr.press[i] != FREE || g.xr.near[i] >= LIGHTS && g.xr.near[i] <= RESEAT && g.xr.near[i] != DRIVE && g.xr.near[i] != EXTEND && g.xr.near[i] != KEY_ID) && h.select.value < 0.4 { goal = POINTING }
+    else if h.grab.value > 0.6 && h.select.value < 0.2 { goal = POINTING }
+    g.xr.curl[i] = blend(g.xr.curl[i],goal,1.0-std.f32.exp(-dt*22.0))
+    g.xr.joints[i] = skeleton(g.xr.palm[i],side,g.xr.curl[i])
+}
+
+fn Game.take(mut g: Game, mut w: bxr.World, i: u64, id: u32) {
+    let h = g.xr.hands.hands[i]
+    let p = g.xr.palm[i].pos
+    let s = g.state(g.job.driver)
+    g.xr.grab[i] = id
+    g.xr.squeezed[i] = h.grab.down
+    g.xr.from[i] = g.xr.palm[i].rot
+    g.xr.since[i] = 0.0
+    g.xr.from_at[i] = p
+    g.xr.start[i] = match id {
+        HELM => rim_angle(p)
+        LIFT => p.z-s.lever/10.9
+        TILT => p.z-s.pitch/10.9
+        DRIVE => p.z+g.xr.gas/10.9
+        EXTEND => p.z
+        _ => 0.0
+    }
+    w.haptic(i.to_u32(),0.42,34.0)
+    match id {
+        HELM => { if !g.xr.steering { g.xr.helm = s.steer; g.xr.steering = true } }
+        LIGHTS | SWEEP | RESEAT => { g.push(mut w,i,id) }
+        DUCK => { g.xr.cue = CUE_SQUEAK }
+        _ => { if id >= TICKET { g.xr.cue = CUE_TAKE } }
+    }
+}
+
+/// One press of a push button, by fingertip or by closing a hand on it.
+fn Game.push(mut g: Game, mut w: bxr.World, i: u64, id: u32) {
+    w.haptic(i.to_u32(),0.55,28.0)
+    if id != HORN { g.xr.cue = CUE_CLICK }
+    match id {
+        LIGHTS => { g.lights = !g.lights }
+        SWEEP => { g.job.yard.cleanup = !g.job.yard.cleanup }
+        RESEAT => { g.xr.fitting = !g.xr.fitting; g.xr.still = 0.0 }
         _ => {}
     }
 }
 
-fn visor(c: Input) -> math.Vec3 { seat(c).add(v(0.0,-0.02,-0.55)) }
-
-fn Game.panel(mut g: Game, mut w: bxr.World, i: u64, mut c: Input) {
-    let h = g.xr.hands.hands[i]
-    let q = ry(-g.xr.heading)
-    let dir = q.mul_vec3(h.aim.forward())
-    let p = q.mul_vec3(h.aim.pos.sub(g.xr.anchor)).add(seat(c))
-    let center = visor(c)
-    if dir.z >= -0.012 || p.z < center.z { return }
-    let at = p.add(dir.scale((center.z-p.z)/dir.z))
-    let x = (at.x-center.x)/0.678+0.5
-    let y = 0.5-(at.y-center.y)/0.49
-    if x < 0.0 || x >= 1.0 || y < 0.0 || y >= 1.0 { return }
-    g.xr.hover[i] = at.add(v(0.0,0.0,0.012))
-    if !h.select.down && !h.grab.down || y < 0.25 { return }
-    let n = 1+(x*2.0).to_u32()+2*((y-0.25)*4.0).to_u32()
-    w.haptic(i.to_u32(),0.36,46.0)
-    if g.job.result != jobs.ACTIVE && !g.tape.playing {
-        g.xr.action = 10+n
-        return
-    }
-    if g.tape.playing {
-        match n {
-            1 => { c.command = 9 }
-            2 => { c.command = 11; c.arg = (g.tape.angle+1).to_f32() }
-            3 => { c.command = 10; c.arg = 0.0 }
-            _ => { c.command = 8 }
+/// Fingertips on push buttons, and anything flat on the horn.
+fn Game.poke(mut g: Game, mut w: bxr.World, i: u64, mut c: haul.Controls) -> u32 {
+    let left = g.xr.left
+    let tip = g.xr.joints[i][INDEX_TIP]
+    let was = g.xr.press[i]
+    let now = FREE
+    let close = FREE
+    let away: f32 = 0.085
+    for id in [LIGHTS,HORN,SWEEP,SPECIAL,RESEAT] {
+        let (at,q,half) = pressable(left,id)
+        let l = q.conjugate().mul_vec3(tip.sub(at))
+        let d = tip.distance(at)
+        if d < away+(half-HALF_CAP) { close = id; away = d-(half-HALF_CAP) }
+        let depth: f32 = if was == id {0.016} else {0.007}
+        if l.x.abs() < half+0.006 && l.z.abs() < half+0.006 && l.y < depth && l.y > -0.055 { now = id }
+        if id == HORN {
+            // A palm, a fist or a forehead will do.
+            for point in [g.xr.palm[i].pos,g.xr.joints[i][12],g.xr.joints[i][14]] {
+                let p = q.conjugate().mul_vec3(point.sub(at))
+                if p.x*p.x+p.z*p.z < 0.0056 && p.y < 0.030 && p.y > -0.06 { now = HORN }
+            }
         }
-    } else {
-        match n {
-            1 => { g.paused = false }
-            2 => { g.xr.centered = false; g.paused = false }
-            3 => { c.command = 2; g.paused = false }
-            4 => { c.command = 3; g.paused = false }
-            5 => { c.command = 6; g.paused = false }
-            6 => { g.xr.action = 6 }
-            _ => {}
+    }
+    if g.xr.hands.hands[i].grab.held && now != HORN { now = FREE }
+    if now != FREE && now != was { g.push(mut w,i,now) }
+    g.xr.press[i] = now
+    if now == HORN { c.horn = true }
+    if now == SPECIAL { c.special = true }
+    if now >= SWEEP && now <= RESEAT { g.xr.sunk[(now-SWEEP).to_u64()] = 0.009 }
+    if now != FREE {now} else {close}
+}
+
+fn Game.release(mut g: Game, mut w: bxr.World, i: u64) {
+    let id = g.xr.grab[i]
+    let h = g.xr.hands.hands[i]
+    g.xr.grab[i] = FREE
+    if id == DUCK && !h.grab.cancelled && !h.select.cancelled { g.toss(ry(-g.xr.heading).mul_vec3(h.velocity),i) }
+    if id != FREE { w.haptic(i.to_u32(),0.16,18.0) }
+}
+
+/// Carry on with whatever this hand has hold of.
+fn Game.work(mut g: Game, mut w: bxr.World, i: u64, mut c: haul.Controls, dt: f32) {
+    let h = g.xr.hands.hands[i]
+    let id = g.xr.grab[i]
+    let p = g.xr.palm[i].pos
+    let left = g.xr.left
+    let s = g.state(g.job.driver)
+    let held = if g.xr.squeezed[i] {h.grab.held} else {h.select.held}
+    g.xr.since[i] += dt
+    // Hands drift a little from what they hold. An arm's length means let go.
+    let strayed = match id {
+        HELM => p.distance(on_rim(rim_angle(p))) > 0.24
+        LIFT => p.distance(fleet.lever_position(left,0,s.lever)) > 0.27
+        TILT => p.distance(fleet.lever_position(left,1,s.pitch)) > 0.27
+        DRIVE => p.distance(drive_knob(left,g.xr.gas)) > 0.27
+        EXTEND => p.distance(extend_knob(left,g.xr.slide)) > 0.27
+        CHAIR => p.distance(g.xr.from_at[i]) > 0.34
+        _ => false
+    }
+    if !held || strayed { g.release(mut w,i); return }
+    match id {
+        LIFT => { c.rise = lever(p.z-g.xr.start[i]) }
+        TILT => { c.tilt = lever(p.z-g.xr.start[i]) }
+        DRIVE => {
+            c.gas = lever(g.xr.start[i]-p.z)
+            g.xr.gas = c.gas
+        }
+        EXTEND => { c.extend = lever(g.xr.start[i]-p.z) }
+        HORN => { c.horn = true }
+        SPECIAL => { c.special = true }
+        DOOR => {
+            // Up and out. A shoulder that would rather not can just hold on.
+            let d = p.sub(g.xr.from_at[i])
+            g.xr.pull = haul.clamp(std.f32.max(d.y/0.15,-d.x*flip(left)/0.14),0.0,1.0)
+            if g.xr.pull >= 1.0 || g.xr.since[i] > 1.1 { g.release(mut w,i); g.leave() }
+        }
+        HELM => {
+            // With both hands busy steering, the triggers become the pedals.
+            if g.xr.squeezed[i] && !g.xr.bare[i] && h.select.value > 0.08 {
+                c.gas += if i == bxr.input.RIGHT {h.select.value} else {-h.select.value}
+            }
+        }
+        KEY_ID => {
+            let q = g.xr.palm[i].rot.mul(g.xr.from[i].conjugate())
+            let turn = -2.0*std.f32.atan2(q.z,q.w)
+            turn = bxr.input.wrap_angle(turn)
+            g.xr.twist = turn
+            let on = !g.paused
+            let far = if on {turn < -0.50} else {turn > 0.50}
+            // A wrist that won't turn can hold on for a second instead.
+            if far || g.xr.since[i] > 1.0 {
+                g.ignite(mut w,!on)
+                g.xr.twist = 0.0
+                g.release(mut w,i)
+            }
+        }
+        DUCK => { if g.xr.squeezed[i] && h.select.down && !g.xr.bare[i] { g.xr.cue = CUE_SQUEAK } }
+        _ => {
+            if id < TICKET { return }
+            let at = g.xr.tray.at[(id-TICKET).to_u64()].add(g.xr.tray.shift)
+            let slot = slot_at(left).add(g.xr.tray.shift)
+            if g.xr.since[i] > 0.16 && std.f32.min(at.distance(slot),g.xr.hold[i].distance(slot)) < 0.115 {
+                g.punch(mut w,id)
+                g.xr.grab[i] = FREE
+            }
         }
     }
 }
 
+/// Dorsal view of a thrown toy. It has a body of its own and no invoice.
+fn Game.toss(mut g: Game, velocity: math.Vec3, i: u64) {
+    let s = g.state(g.job.driver)
+    let speed = velocity.length()
+    if speed < 0.45 { return }
+    let kick = ry(s.yaw).mul_vec3(velocity).add(s.forward().scale(s.speed))
+    let body = g.job.yard.p.add(bxr.phys.Body {
+        shape: .Sphere {radius:0.036}, pos: s.pos.add(ry(s.yaw).mul_vec3(g.xr.hold[i])), rot: ry(s.yaw)
+        mass: 0.12, friction: 0.7, restitution: 0.68, linear_damping: 0.05, angular_damping: 0.2
+    })
+    g.job.yard.p.set_velocity(body,kick,v(3.0,5.0,-4.0))
+    g.xr.cabin.toy = .Some(body)
+    g.xr.cabin.flown = 0.0
+}
+
+/// Where a hand is in the cab, and what its fingers are doing.
+fn Game.feel(mut g: Game, i: u64, f: bxr.input.Frame, c: Input, dt: f32) {
+    let h = g.xr.hands.hands[i]
+    g.xr.bare[i] = f.has_joints(i)
+    g.xr.palm[i] = bxr.input.Pose {pos:g.inboard(c,h.grip.pos),rot:ry(-g.xr.heading).mul(h.grip.rot)}
+    let pinch = if g.xr.bare[i] {g.inboard(c,h.pinch_point)} else {fingertips(g.xr.palm[i],bxr.input.side(i))}
+    g.xr.hold[i] = pinch
+    // A bare hand that pinches a lever works it from the fingertips.
+    if g.xr.bare[i] && (h.select.held || g.xr.grab[i] != FREE && !h.grab.held) { g.xr.palm[i].pos = pinch }
+    g.flex(i,f,c,dt)
+}
+
 fn Game.controls(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, mut c: Input) {
     g.xr.hands.update(f)
+    let dt = haul.clamp(f.dt,0.0,0.05)
     let d: u64 = if g.xr.left {1} else {0}
     let r = 1-d
     let drive = g.xr.hands.hands[d]
@@ -164,88 +310,327 @@ fn Game.controls(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, mut c: Input
     g.xr.previous[d] = extra
     if down & bxr.abi.BTN_SECONDARY != 0 || drive.menu.down || hydraulics.menu.down {
         if g.tape.playing { c.command = 8 }
-        else if g.job.result == jobs.ACTIVE { g.paused = !g.paused }
+        else if g.boots.out { g.climb(g.job.driver) }
+        else if g.xr.fitting { g.xr.fitting = false }
+        else if g.job.result == jobs.ACTIVE { g.ignite(mut w,g.paused) }
     }
+    if press & bxr.abi.BTN_SECONDARY != 0 { if g.boots.out { g.climb(g.job.driver) } else { g.leave() } }
+    if g.boots.out && !g.tape.playing { g.afoot(mut w,f,mut c,dt); return }
     if press & bxr.abi.BTN_STICK != 0 { g.xr.centered = false }
     if down & bxr.abi.BTN_STICK != 0 { g.lights = !g.lights }
-    if press & bxr.abi.BTN_SECONDARY != 0 { g.job.yard.cleanup = !g.job.yard.cleanup }
+    if g.xr.fitting {
+        for i in 0..2u64 {
+            if g.xr.grab[i] != FREE { g.release(mut w,i) }
+            g.xr.near[i] = FREE
+            g.xr.press[i] = FREE
+            g.xr.spot[i] = math.Vec3.ZERO
+            if g.xr.hands.hands[i].live { g.feel(i,f,c,dt) }
+        }
+        g.xr.steering = false
+        c.keys[g.job.driver] = haul.Controls {brake:true}
+        g.measure(mut w,f,mut c,dt)
+        return
+    }
     let values = c.keys[g.job.driver]
     if drive.live { values.gas = -drive.stick.y; values.turn = drive.stick.x }
     if hydraulics.live {
         values.rise = -hydraulics.stick.y
-        if keys & bxr.abi.BTN_SQUEEZE != 0 { values.extend = hydraulics.stick.x }
+        if keys & bxr.abi.BTN_SQUEEZE != 0 && g.xr.grab[r] == FREE { values.extend = hydraulics.stick.x }
         else { values.tilt = hydraulics.stick.x }
     }
     values.brake = extra & bxr.abi.BTN_PRIMARY != 0
     values.special = keys & bxr.abi.BTN_PRIMARY != 0
-    values.fine = extra & bxr.abi.BTN_TRIGGER != 0
-    values.horn = keys & bxr.abi.BTN_TRIGGER != 0 && g.xr.grab[r] == 0
-    if c.cam == 3 {
-        c.walk = ry(bxr.input.heading(f.head)-g.xr.heading).mul_vec3(v(drive.stick.x,0.0,drive.stick.y))
-        if hydraulics.stick.x.abs() < 0.35 { g.xr.turn_lock = false }
-        if hydraulics.stick.x.abs() > 0.73 && !g.xr.turn_lock {
-            g.look_yaw += if hydraulics.stick.x>0.0 {-0.5236} else {0.5236}
-            g.xr.turn_lock = true
-        }
-    }
+    values.fine = extra & bxr.abi.BTN_TRIGGER != 0 && g.xr.grab[d] == FREE
+    g.xr.ready = false
+    let inside = c.cam == 0 && !g.tape.playing
+    let holding: [bool;2] = [false;2]
     for i in 0..2u64 {
         let h = g.xr.hands.hands[i]
-        g.xr.hover[i] = math.Vec3.ZERO
-        if !h.live { g.xr.grab[i]=0; continue }
-        let point = if f.has_joints(i) {h.pinch_point} else {h.grip.pos}
-        let pos = ry(-g.xr.heading).mul_vec3(point.sub(g.xr.anchor)).add(seat(c))
-        g.xr.reach[i] = pos
-        if g.paused || g.job.result != jobs.ACTIVE || g.tape.playing {
-            g.panel(mut w,i,mut c)
-        } else if c.cam == 0 {
-            if h.palm_to_face && h.select.down && f.has_joints(i) { g.paused = true }
-            else { g.hold(mut w,i,pos,mut values) }
+        g.xr.spot[i] = math.Vec3.ZERO
+        if !h.live {
+            if g.xr.grab[i] != FREE { g.release(mut w,i) }
+            g.xr.near[i] = FREE
+            g.xr.press[i] = FREE
+            continue
+        }
+        if h.select.down || h.grab.down { g.xr.ready = true }
+        g.feel(i,f,c,dt)
+        let pinch = g.xr.hold[i]
+        if g.xr.grab[i] == CHAIR && (h.grab.held || h.select.held) {
+            // The seat keeps moving for as long as the handle is pushed.
+            let d = g.xr.palm[i].pos.sub(g.xr.from_at[i])
+            let rise = haul.clamp((d.y.abs()-0.018)/0.10,0.0,1.0)*std.f32.copysign(0.13,d.y)
+            let slide = haul.clamp((d.z.abs()-0.018)/0.10,0.0,1.0)*std.f32.copysign(0.13,d.z)
+            let next = math.Vec2.new(haul.clamp(c.seat.x+rise*dt,-SEAT_RISE,SEAT_RISE),haul.clamp(c.seat.y+slide*dt,SEAT_NEAR,SEAT_FAR))
+            // The hand rides along with the chair.
+            let ride = v(0.0,next.x-c.seat.x,next.y-c.seat.y)
+            g.xr.from_at[i] = g.xr.from_at[i].add(ride)
+            g.xr.palm[i].pos = g.xr.palm[i].pos.add(ride)
+            c.seat = next
+            g.xr.fitted = true
+        }
+        if g.xr.grab[i] != FREE {
+            g.work(mut w,i,mut values,dt)
+            holding[i] = true
+            continue
+        }
+        let before = g.xr.near[i]
+        let button = if inside && !g.off_duty() || inside && g.paused {g.poke(mut w,i,mut values)} else {FREE}
+        let best = g.reachable(g.xr.palm[i].pos)
+        let other = g.reachable(pinch)
+        if other.away < best.away { best = other }
+        if !inside && !g.tape.playing { best = Pick {} }
+        let id = if best.id != FREE {best.id} else {button}
+        let ray = bxr.input.Pose {pos:g.inboard(c,h.aim.pos),rot:ry(-g.xr.heading).mul(h.aim.rot)}
+        if id == FREE && g.off_duty() {
+            let (card,at) = g.pointed(ray)
+            id = card
+            g.xr.spot[i] = at
+        }
+        g.xr.near[i] = id
+        if id != FREE && id != before { w.haptic(i.to_u32(),0.13,12.0) }
+        if (h.grab.down || h.select.down) && id != FREE && g.xr.tray.punched == 0 {
+            g.take(mut w,i,id)
+            holding[i] = true
         }
     }
+    // Two gloves on the rim share the turn.
+    let turn: f32 = 0.0
+    let gloves: f32 = 0.0
+    for i in 0..2u64 {
+        if g.xr.grab[i] != HELM { continue }
+        let angle = rim_angle(g.xr.palm[i].pos)
+        turn += bxr.input.wrap_angle(angle-g.xr.start[i])
+        g.xr.start[i] = angle
+        gloves += 1.0
+    }
+    g.xr.steering = gloves > 0.0
+    if g.xr.steering {
+        g.xr.helm = haul.clamp(g.xr.helm+turn/gloves/fleet.LOCK,-1.0,1.0)
+        values.turn = g.xr.helm
+    }
+    if hydraulics.source == .Controller && keys & bxr.abi.BTN_TRIGGER != 0 && g.xr.grab[r] == FREE && g.xr.near[r] == FREE && !g.off_duty() { values.horn = true }
+    values.gas = haul.clamp(values.gas,-1.0,1.0)
+    if g.xr.grab[0] != DRIVE && g.xr.grab[1] != DRIVE { g.xr.gas = haul.toward(g.xr.gas,if g.off_duty() {0.0} else {values.gas},dt*5.5) }
+    if g.xr.grab[0] != KEY_ID && g.xr.grab[1] != KEY_ID { g.xr.twist = 0.0 }
+    g.xr.slide = haul.toward(g.xr.slide,values.extend,dt*8.0)
+    if g.xr.reseat > 0.0 {
+        g.xr.reseat -= dt
+        if g.xr.reseat <= 0.0 { g.xr.centered = false }
+    }
+    if g.lesson.step == SETTLE && g.xr.ready && g.lesson.since > 0.4 && !g.lesson.clear { g.xr.centered = false }
     c.keys[g.job.driver] = values
+}
+
+/// Move a glove onto the thing it holds. The player's own wrist angle is kept
+/// as far as the control allows.
+fn Game.settled(g: Game, i: u64) -> [math.Vec3;25] {
+    let j = g.xr.joints[i]
+    let id = g.xr.grab[i]
+    let left = g.xr.left
+    let s = g.state(g.job.driver)
+    let hold = g.xr.palm[i].pos
+    let goal = hold
+    let turn = math.Quat.IDENTITY
+    match id {
+        HELM => {
+            let angle = rim_angle(hold)
+            goal = on_rim(angle)
+            let q = g.xr.palm[i].rot
+            if !g.xr.bare[i] { turn = hug(q,angle).mul(q.conjugate()) }
+        }
+        LIFT => { goal = fleet.lever_position(left,0,s.lever) }
+        TILT => { goal = fleet.lever_position(left,1,s.pitch) }
+        DRIVE => { goal = drive_knob(left,g.xr.gas) }
+        EXTEND => { goal = extend_knob(left,g.xr.slide) }
+        KEY_ID => { hold = g.xr.hold[i]; goal = key_grip(left) }
+        DOOR => { goal = door_grip(left).add(v(0.0,0.21*g.boots.bar,0.0)) }
+        CHAIR => { goal = perch_knob(left,g.xr.fit).add(v(0.0,0.010,0.0)) }
+        _ => {
+            // A fingertip stops at the bottom of the switch.
+            let p = g.xr.press[i]
+            if p != FREE {
+                let (at,q,_) = pressable(left,p)
+                let depth = q.conjugate().mul_vec3(j[INDEX_TIP].sub(at)).y
+                if depth < -0.004 && p != HORN { goal = hold.add(q.mul_vec3(v(0.0,-0.004-depth,0.0))) }
+            }
+        }
+    }
+    if goal == hold && turn == math.Quat.IDENTITY { return j }
+    for n in 0..JOINTS { j[n] = goal.add(turn.mul_vec3(j[n].sub(hold))) }
+    j
+}
+
+/// Where a halo belongs for a control a hand is close to.
+fn Game.beside(g: Game, i: u64) -> (math.Vec3, f32) {
+    let left = g.xr.left
+    let s = g.state(g.job.driver)
+    let id = g.xr.near[i]
+    match id {
+        HELM => (on_rim(rim_angle(g.xr.palm[i].pos)),0.075)
+        LIFT => (fleet.lever_position(left,0,s.lever),0.108)
+        TILT => (fleet.lever_position(left,1,s.pitch),0.108)
+        DRIVE => (drive_knob(left,g.xr.gas),0.108)
+        EXTEND => (extend_knob(left,g.xr.slide),0.108)
+        KEY_ID => (key_grip(left),0.078)
+        DUCK => (shelf_spot(left),0.125)
+        DOOR => (door_grip(left),0.150)
+        CHAIR => (perch_knob(left,g.xr.fit),0.105)
+        _ => {
+            if id == FREE || id >= TICKET { return (math.Vec3.ZERO,0.0) }
+            let (at,_,half) = pressable(left,id)
+            (at,half*3.0)
+        }
+    }
+}
+
+fn Game.toy(mut g: Game, mut w: bxr.World, base: math.Vec3, yaw: math.Quat, vr: bool, dt: f32) {
+    let e = g.xr.cabin.duck
+    let show = vr && !g.tape.playing
+    w.set_shown(e,show)
+    if !show { return }
+    if g.xr.cabin.toy is .Some(body) {
+        g.xr.cabin.flown += dt
+        let (pos,rot) = g.job.yard.p.pose(body)
+        if g.xr.cabin.flown > 6.5 || pos.y < -1.0 {
+            g.job.yard.p.remove(body)
+            g.xr.cabin.toy = .None
+            return
+        }
+        w.set_pos(e,pos)
+        w.set_rot(e,rot)
+        return
+    }
+    for i in 0..2u64 {
+        if g.xr.grab[i] != DUCK { continue }
+        let p = g.xr.hold[i].lerp(g.xr.palm[i].pos,0.45)
+        w.set_pos(e,base.add(yaw.mul_vec3(p)))
+        w.set_rot(e,yaw.mul(g.xr.palm[i].rot).mul(rx(-1.571)))
+        return
+    }
+    let wobble = g.state(g.job.driver).speed*0.02*std.f32.sin(g.job.yard.time*19.0)
+    w.set_pos(e,base.add(yaw.mul_vec3(shelf_spot(g.xr.left))))
+    w.set_rot(e,yaw.mul(ry(-0.51*flip(g.xr.left))).mul(rz(wobble)))
 }
 
 fn Game.overlay(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, c: Input, dt: f32) {
     let vr = f.mode != bxr.abi.MODE_FLAT
-    let menu = vr && (g.paused || g.job.result != jobs.ACTIVE || g.tape.playing)
-    let target = g.lens(c,true)
+    let idle = vr && g.off_duty()
+    let target = g.lens(c,vr)
     let yaw = ry(bxr.input.heading(target))
     let base = target.pos.sub(yaw.mul_vec3(seat(c)))
     let room = g.rig(c)
-    let moving = if vr && c.flags&2 != 0 && !menu {haul.clamp(g.state(g.job.driver).speed.abs()*0.24+c.walk.length()*0.72,0.0,1.0)} else {0.0}
+    let left = g.xr.left
+    let moving = if vr && c.flags&2 != 0 && !idle {if g.boots.out {g.boots.moves.vignette} else {haul.clamp(g.state(g.job.driver).speed.abs()*0.24,0.0,1.0)}} else {0.0}
     g.xr.dim = haul.toward(g.xr.dim,moving,dt*4.3)
-    g.xr.shade.step(mut w,room.to_world(f.head),if vr {g.xr.dim*0.85} else {0.0},false,dt)
-    w.set_shown(g.guide,vr && !menu)
-    w.set_shown(g.menu,menu)
-    if menu {
-        w.set_pos(g.menu,base.add(yaw.mul_vec3(visor(c))))
-        w.set_rot(g.menu,yaw)
-        w.set_scale(g.menu,v(0.678,0.49,1.0))
-    } else if vr {
-        let flip: f32 = if g.xr.left {-1.0} else {1.0}
-        w.set_pos(g.guide,base.add(yaw.mul_vec3(v(flip*0.423,1.42,-0.52))))
-        w.set_rot(g.guide,yaw.mul(ry(-flip*0.5)).mul(rx(-0.16)))
-        w.set_scale(g.guide,v(0.333,0.207,1.0))
+    g.xr.shade.step(mut w,room.to_world(f.head),if vr {g.xr.dim*0.85} else {0.0},vr && (g.xr.dark || g.boots.leap != 0),dt)
+    let cab = vr && c.cam == 0
+    let kit = g.xr.cabin
+    let out = vr && g.boots.out
+    w.set_shown(kit.root,cab || out)
+    w.set_shown(g.xr.tray.root,false)
+    g.path(mut w,c,if out {g.stander(f)} else {math.Vec3.ZERO})
+    if !vr {
+        for i in 0..2u64 { w.set_shown(g.xr.glove[i].root,false) }
+        w.set_shown(g.xr.ghost.root,false)
+        w.set_shown(kit.halo,false)
+        w.set_shown(kit.spark,false)
+        w.set_shown(kit.duck,false)
+        w.set_shown(g.boots.pager,false)
+        for i in 0..2u64 { w.set_shown(g.boots.cases[i],false) }
+        w.set_shown(g.boots.post,false)
+        return
     }
+    let driver = g.trucks[g.job.driver].root
+    if w.parent_of(kit.root) != .Some(driver) { w.set_parent(kit.root,.Some(driver)) }
+    w.set_pos(kit.perch,v(0.0,c.seat.x,c.seat.y))
+    w.set_rot(kit.drive,rx(-0.36*g.xr.gas))
+    w.set_rot(kit.extend,rx(-0.36*g.xr.slide))
+    // The key rests at eleven o'clock when off and turns to one when running.
+    let turned = if g.paused {haul.clamp(g.xr.twist,-0.1,1.1)} else {1.1+haul.clamp(g.xr.twist,-1.1,0.1)}
+    w.set_rot(kit.key,key_rotation().mul(rz(-turned)))
+    let slope = cap_rotation(left)
+    for i in 0..3u64 {
+        g.xr.sunk[i] = std.f32.max(0.0,g.xr.sunk[i]-dt*0.10)
+        w.set_pos(kit.caps[i],cap_position(left,i).sub(slope.mul_vec3(v(0.0,g.xr.sunk[i],0.0))))
+    }
+    w.set_pos(g.xr.tray.root,base.add(yaw.mul_vec3(g.xr.tray.shift)))
+    w.set_rot(g.xr.tray.root,yaw)
+    let notice = g.lesson.on() || g.xr.fitting
+    g.shuffle(mut w,seat(c),idle && !g.xr.fitting && g.xr.tray.count > 0 || g.xr.tray.punched != 0,notice || idle,dt)
     for i in 0..2u64 {
         let h = g.xr.hands.hands[i]
-        let mitt = g.xr.mitt[i]
-        let live = h.live && vr
-        w.set_shown(mitt,live)
-        w.set_shown(g.xr.pads[i],vr && !menu && c.cam == 0)
-        if vr {
-            w.set_pos(g.xr.pads[i],base.add(yaw.mul_vec3(button(g.xr.left,i))))
-            w.set_rot(g.xr.pads[i],yaw)
+        let glove = g.xr.glove[i]
+        w.set_shown(glove.root,h.live)
+        if h.live {
+            w.set_pos(glove.root,base)
+            w.set_rot(glove.root,yaw)
+            glove.place(mut w,g.settled(i))
         }
-        let show = menu && live && g.xr.hover[i] != math.Vec3.ZERO
-        w.set_shown(g.xr.dots[i],show)
-        if show {
-            w.set_pos(g.xr.dots[i],base.add(yaw.mul_vec3(g.xr.hover[i])))
-            w.set_color(g.xr.dots[i],tint(COOL))
+    }
+    // One soft halo for the nearest thing, or a dot where a far hand points.
+    w.set_shown(kit.halo,false)
+    for i in 0..2u64 {
+        if g.xr.grab[i] != FREE || !g.xr.hands.hands[i].live { continue }
+        if out { continue }
+        let (at,size) = g.beside(i)
+        let far = g.xr.spot[i] != math.Vec3.ZERO
+        if size == 0.0 && !far { continue }
+        w.set_shown(kit.halo,true)
+        w.set_pos(kit.halo,base.add(yaw.mul_vec3(if far {g.xr.spot[i].add(v(0.0,0.0,0.014))} else {at})))
+        w.set_scale(kit.halo,one(if far {0.017} else {size}))
+        w.set_color(kit.halo,tint(COOL))
+    }
+    w.set_shown(kit.spark,false)
+    if g.subject() is .Some(s) {
+        let (at,size) = s
+        if cab && !g.lesson.clear && g.xr.grab[0] == FREE && g.xr.grab[1] == FREE {
+            let pulse = 1.0+0.22*std.f32.sin(g.lesson.since*5.2)
+            w.set_shown(kit.spark,true)
+            w.set_pos(kit.spark,base.add(yaw.mul_vec3(at)))
+            w.set_scale(kit.spark,one(size*pulse))
+            w.set_color(kit.spark,tint(LEMON))
         }
-        if live {
-            w.set_pos(mitt,base.add(yaw.mul_vec3(g.xr.reach[i])))
-            w.set_rot(mitt,room.rot().mul(h.grip.rot))
-        }
+    }
+    if out && g.lesson.step == MOUNT && !g.lesson.clear {
+        w.set_shown(kit.spark,true)
+        w.set_pos(kit.spark,g.state(g.job.driver).point(door_grip(left)))
+        w.set_scale(kit.spark,one(0.17*(1.0+0.22*std.f32.sin(g.lesson.since*5.2))))
+        w.set_color(kit.spark,tint(LEMON))
+    }
+    g.outfit(mut w,f,base,yaw,dt)
+    w.set_pos(g.xr.ghost.root,base)
+    w.set_rot(g.xr.ghost.root,yaw)
+    if cab { g.demonstrate(mut w) } else { w.set_shown(g.xr.ghost.root,false) }
+    g.toy(mut w,base,yaw,cab,dt)
+}
+
+/// Arrows on the floor from the forks to wherever they are wanted.
+fn Game.path(mut g: Game, mut w: bxr.World, c: Input, walker: math.Vec3) {
+    let step = g.lesson.step
+    let moving = step == FORWARD || step == REVERSE || step == ENTER || step == CARRY || step == BACK_OUT || step == STROLL
+    let site = g.job.options.mode == jobs.CAREER && g.job.options.site < 2 && c.flags&4 != 0
+    let live = (!g.boots.out || step == STROLL) && g.job.result == jobs.ACTIVE && !g.tape.playing && !g.paused && g.presentation != 1
+    let phase = g.job.guide.phase
+    let show = live && (moving && !g.lesson.clear || !g.lesson.on() && site && (phase == jobs.APPROACH || phase == jobs.CARRY))
+    let s = g.state(g.job.driver)
+    let from = s.forks()
+    let to = g.job.guide.aim
+    if step == FORWARD || step == REVERSE { from = s.pos; to = v(0.0,0.0,if step == FORWARD {STOP_LINE} else {g.job.spawn.z-0.35}) }
+    if step == BACK_OUT { from = s.pos; to = s.pos.sub(s.forward().scale(2.0)) }
+    if step == STROLL { from = walker; to = g.lesson_pad() }
+    let d = to.sub(from)
+    d.y = 0.0
+    let length = d.length()
+    let q = if length > 0.05 {ry(bxr.input.heading_of(d))} else {math.Quat.IDENTITY}
+    let drift = std.f32.fract(g.job.yard.time*0.9)*0.62
+    for i in 0..g.arrows.len() {
+        let along = 0.35+drift+i.to_f32()*0.62
+        let on = show && along < length-0.15
+        w.set_shown(g.arrows[i],on)
+        if !on { continue }
+        let p = from.add(d.scale(along/length))
+        w.set_pos(g.arrows[i],v(p.x,0.024,p.z))
+        w.set_rot(g.arrows[i],q)
     }
 }

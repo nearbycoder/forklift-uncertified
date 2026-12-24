@@ -9,7 +9,7 @@ export function advice(s,o,style='keyboard'){
   const height=s.targetHeight-s.lift;
   const delta=Math.abs(s.cross);
   const p2=s.driver===1&&style==='second';
-  const controls=p2?['↑','↓','I','K','← →']:style==='touch'?['↑','↓','LIFT ↑','LIFT ↓','← →']:style==='vr'?['DRIVE ↑','DRIVE ↓','PULL','PUSH','STEER']:['W','S','E','Q','A D'];
+  const controls=p2?['↑','↓','I','K','← →']:style==='touch'?['↑','↓','LIFT ↑','LIFT ↓','← →']:style==='vr'?['','','','','']:['W','S','E','Q','A D'];
   const [gas,back,up,down,turn]=controls;
   if(s.cam===3)return hint('V','Inspect the floor','Walk around the load · Switch view to drive');
   if(s.phase===5)return hint('RESET','Request a replacement','Dispatch can reissue this load for 150 credits');

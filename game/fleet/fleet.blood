@@ -21,6 +21,8 @@ pub struct Pose {
     pub lift: f32 = 0.093
     pub tilt: f32 = 0.0
     pub steer: f32 = 0.0
+    /// The handwheel, when somebody is holding it. It leads the road wheels by a moment.
+    pub helm: Option<f32> = .None
     pub roll: f32 = 0.0
     pub raise: f32 = 0.0
     pub pitch: f32 = 0.0
@@ -32,6 +34,8 @@ pub struct Pose {
     pub reach: f32 = 0.0
     pub firing: bool = false
     pub crab: bool = false
+    /// How far the driver has moved the chair.
+    pub chair: math.Vec3 = math.Vec3.ZERO
 }
 
 /// Use the root to hide, scale or despawn the entire assembly.

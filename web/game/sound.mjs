@@ -129,8 +129,23 @@ export class Soundscape {
       case 11: this.play('jet',.83*close,.84*rate,side);break;
     }
   }
+  // Things a hand does in the cab, numbered in game/shift/operator.blood.
+  cue(n) {
+    switch(n) {
+      case 1:this.play('switch',.5,.8);this.play('motor2',.5,.62);break;
+      case 2:this.play('switch',.5,.62);break;
+      case 3:this.play('switch',.2,1.8);break;
+      case 4:this.play('wood',.5,1.35);this.play('bell',.42,1.25);break;
+      case 5:this.play('bell',.5,1.12);break;
+      case 6:this.play('switch',.4,1.3);break;
+      case 7:this.play('switch',.35,.5);break;
+      case 8:this.play('duck',.6,1.12);break;
+      case 9:this.play('wood',.10,.62+Math.random()*.16);break;
+    }
+  }
   step(s,catalog) {
     if(!this.ctx) return;
+    if(s.cue) this.cue(s.cue);
     if(s.paused&&!s.replaying||s.still&&s.replaying||s.result&&!s.replaying&&s.due<0) {
       this.silence();return;
     }

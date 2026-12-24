@@ -1,0 +1,443 @@
+/// Out of the cab. Blood XR's own locomotion does the walking: sticks, a
+/// teleport arc, swinging arms, an L with the fingers. This file adds a
+/// warehouse to bump into, a truck to climb back into, and things to throw.
+namespace shift
+
+const DOOR: u32 = 13
+const CHAIR: u32 = 14
+const FREIGHT: u32 = 15
+const CLIMB: u32 = 16
+
+/// The most a pair of gloves will pick up, in kilograms. The rest is what the truck is for.
+const BACK: f32 = 90.0
+const ARM: f32 = 3.2
+
+struct Boots {
+    out: bool = false
+    /// Where the play space stands while the driver is on the floor.
+    rig: bxr.input.Rig = bxr.input.Rig {}
+    /// Extra height for a driver who is really sitting down.
+    lift: f32 = 0.0
+    hands: bxr.input.Tracker
+    moves: bxr.interact.Locomotion
+    /// 1 on the way out, 2 on the way back in. It happens behind closed eyes.
+    leap: u32 = 0
+    parked: bool = false
+    load: [Option<bxr.phys.BodyId>;2] = [.None;2]
+    /// The load as the palm holds it.
+    rel: [bxr.input.Pose;2] = [bxr.input.Pose.IDENTITY;2]
+    firm: [f32;2] = [1.0f32;2]
+    kg: [f32;2] = [0.0f32;2]
+    spot: [math.Vec3;2] = [math.Vec3.ZERO;2]
+    bulk: [f32;2] = [0.0f32;2]
+    heavy: f32 = 0.0
+    thrown: u32 = 0
+    stride: f32 = 0.0
+    /// The safety bar, 0 down and 1 up.
+    bar: f32 = 0.0
+    /// One glowing case per hand, the size of whatever it is about to pick up.
+    shape: [math.Vec3;2] = [math.Vec3.ZERO;2]
+    tilt: [math.Quat;2] = [math.Quat.IDENTITY;2]
+    cases: [bxr.Entity;2]
+    post: bxr.Entity
+    pager: bxr.Entity
+}
+
+fn boots(mut w: bxr.World, k: Workshop) -> Boots {
+    let look = bxr.interact.Look.new(mut w)
+    let moves = bxr.interact.Locomotion.new(mut w,look)
+    // The cab already draws the comfort vignette.
+    moves.settings.darken = false
+    moves.settings.turning = .Snap30
+    moves.teleport.ground.push(bxr.interact.Ground {center:math.Vec3.ZERO,half:math.Vec2.new(13.5,19.4)})
+    let post = put(mut w,w.spawn(k.empty,k.paint,math.Vec3.ZERO),k.cylinder,k.steel,math.Vec3.ZERO,v(0.05,1.0,0.05),0xc9d6da)
+    w.set_shown(post,false)
+    let pager = group(mut w,k)
+    soft(mut w,k,pager,v(0.0,0.0,-0.008),v(0.112,0.074,0.016),INK,0.007)
+    let _ = put(mut w,pager,k.screen,k.cabin,v(0.0,0.0,0.0008),v(0.102,0.064,1.0),0xffffff)
+    w.set_shown(pager,false)
+    let cases = [post,post]
+    for i in 0..2u64 {
+        cases[i] = w.spawn(k.corners,k.mark,math.Vec3.ZERO)
+        w.set_shown(cases[i],false)
+    }
+    Boots {hands:bxr.input.Tracker.new(),moves,cases,post,pager}
+}
+
+fn door_grip(left: bool) -> math.Vec3 { v(-0.600*flip(left),1.100,-0.020) }
+
+/// The play space in the world, with the borrowed height included.
+fn Boots.place(b: Boots) -> bxr.input.Rig {
+    bxr.input.Rig {pos:b.rig.pos.add(v(0.0,b.lift,0.0)),yaw:b.rig.yaw}
+}
+
+fn Game.may_leave(g: Game) -> bool {
+    let l = g.lesson.step
+    !g.boots.out && g.boots.leap == 0 && g.job.result == jobs.ACTIVE && !g.tape.playing
+        && g.state(g.job.driver).speed.abs() < 0.6 && (l == 0 || l == DISMOUNT)
+}
+
+fn Game.leave(mut g: Game) {
+    if g.may_leave() { g.boots.leap = 1; g.xr.cue = CUE_STEP } else { g.xr.cue = CUE_LATER }
+}
+
+fn Game.climb(mut g: Game, truck: u64) {
+    let l = g.lesson.step
+    if !g.boots.out || g.boots.leap != 0 || l != 0 && l < MOUNT { return }
+    if truck < g.trucks.len() { g.job.driver = truck }
+    g.boots.leap = 2
+    g.xr.cue = CUE_TAKE
+}
+
+/// Turned boxes become upright ones. A driver is not that precise a shape either.
+fn upright_box(at: math.Vec3, q: math.Quat, half: math.Vec3) -> math.Aabb {
+    let x = q.mul_vec3(v(half.x,0.0,0.0))
+    let y = q.mul_vec3(v(0.0,half.y,0.0))
+    let z = q.mul_vec3(v(0.0,0.0,half.z))
+    let r = v(x.x.abs()+y.x.abs()+z.x.abs(),x.y.abs()+y.y.abs()+z.y.abs(),x.z.abs()+y.z.abs()+z.z.abs())
+    math.Aabb {min:at.sub(r),max:at.add(r)}
+}
+
+/// Middle of an item. Racks, trailers and pallets are measured from the floor up.
+fn middle(o: haul.Object) -> math.Vec3 {
+    if o.kind == haul.RACK || o.kind == haul.SKID { o.pos.add(o.rot.mul_vec3(v(0.0,o.size.y*0.5,0.0))) }
+    else if o.kind == haul.TRAILER { o.pos.add(o.rot.mul_vec3(v(0.0,o.size.y*0.5,-2.0))) }
+    else { o.pos }
+}
+
+fn Game.masonry(mut g: Game) {
+    g.boots.moves.teleport.walls.clear()
+    for o in g.job.yard.items {
+        if !o.active { continue }
+        let mine = false
+        for h in 0..2u64 { if g.boots.load[h] is .Some(b) { if b == o.body { mine = true } } }
+        if mine { continue }
+        g.boots.moves.teleport.walls.push(upright_box(middle(o),o.rot,o.size.scale(0.5)))
+    }
+    for i in 0..g.job.yard.trucks.len() {
+        let s = g.state(i)
+        g.boots.moves.teleport.walls.push(upright_box(s.point(v(0.0,1.0,0.10)),ry(s.yaw),v(0.62,1.0,1.02)))
+    }
+}
+
+/// Swap between the seat and the floor. Only called once the view is dark.
+fn Game.hop(mut g: Game, f: bxr.input.Frame, c: Input) {
+    let s = g.state(g.job.driver)
+    g.xr.grab = [0u32;2]
+    g.xr.near = [0u32;2]
+    g.xr.press = [0u32;2]
+    g.xr.steering = false
+    if g.boots.leap == 1 {
+        g.masonry()
+        let tall = c.stature-0.11
+        g.boots.lift = if f.head.pos.y > 1.35 {0.0} else {tall-f.head.pos.y}
+        let at = s.point(v(0.0,0.0,2.2))
+        for x in [1.45f32,-1.45] {
+            let p = s.point(v(x*flip(g.xr.left),0.0,-0.10))
+            p.y = 0.0
+            let free = p.x.abs() < 13.2 && p.z.abs() < 19.0
+            for b in g.boots.moves.teleport.walls {
+                if b.min.y < 1.5 && b.max.y > 0.3 && p.x > b.min.x-0.28 && p.x < b.max.x+0.28 && p.z > b.min.z-0.28 && p.z < b.max.z+0.28 { free = false }
+            }
+            // The last word goes to the driver's own side.
+            if free { at = p }
+        }
+        at.y = 0.0
+        let head = f.head
+        head.pos.y += g.boots.lift
+        // Forward stays forward, wherever the driver was glancing at the time.
+        g.boots.rig = bxr.input.Rig {yaw:bxr.input.wrap_angle(s.yaw-g.xr.heading)}
+        let now = g.boots.rig.point_to_world(head.pos)
+        g.boots.rig.pos = v(at.x-now.x,0.0,at.z-now.z)
+        g.boots.out = true
+        g.boots.parked = g.paused
+        g.boots.stride = 0.0
+        g.paused = false
+    } else {
+        for h in 0..2u64 { g.drop(h,math.Vec3.ZERO,math.Vec3.ZERO) }
+        g.boots.out = false
+        g.paused = g.boots.parked
+        g.xr.centered = false
+    }
+    g.boots.leap = 0
+}
+
+fn Game.drop(mut g: Game, h: u64, linear: math.Vec3, angular: math.Vec3) {
+    if g.boots.load[h] is .Some(body) {
+        if g.job.yard.p.alive(body) { g.job.yard.p.release(body,linear,angular) }
+    }
+    g.boots.load[h] = .None
+    g.boots.kg[h] = 0.0
+    if g.xr.grab[h] == FREIGHT { g.xr.grab[h] = FREE }
+}
+
+@derive(Copy)
+struct Find {
+    body: Option<bxr.phys.BodyId> = .None
+    pos: math.Vec3 = math.Vec3.ZERO
+    rot: math.Quat = math.Quat.IDENTITY
+    centre: math.Vec3 = math.Vec3.ZERO
+    size: math.Vec3 = math.Vec3.ZERO
+    kg: f32 = 0.0
+    score: f32 = 1000.0
+    far: bool = false
+}
+
+/// How far `p` is outside a turned box.
+fn outside(p: math.Vec3, at: math.Vec3, q: math.Quat, size: math.Vec3) -> f32 {
+    let l = q.conjugate().mul_vec3(p.sub(at))
+    v(std.f32.max(0.0,l.x.abs()-size.x*0.5),std.f32.max(0.0,l.y.abs()-size.y*0.5),std.f32.max(0.0,l.z.abs()-size.z*0.5)).length()
+}
+
+fn Find.consider(mut b: Find, hand: math.Vec3, aim: bxr.input.Pose, body: bxr.phys.BodyId, pos: math.Vec3, rot: math.Quat, centre: math.Vec3, size: math.Vec3, kg: f32) {
+    let away = centre.distance(hand)
+    if away > ARM+1.4 { return }
+    let touch = outside(hand,centre,rot,size)
+    let score = touch
+    let far = touch > 0.10
+    if far {
+        let t = centre.sub(aim.pos).dot(aim.forward())
+        if t < 0.15 || t > ARM { return }
+        let miss = outside(aim.pos.add(aim.forward().scale(t)),centre,rot,size)
+        if miss > 0.03+t*0.05 { return }
+        score = 1.0+miss*4.0+t*0.1
+    }
+    if score < b.score { b = Find {body:.Some(body),pos,rot,centre,size,kg,score,far} }
+}
+
+/// Loose things a hand can reach or point at. Contract cargo stays with the truck.
+fn Game.rummage(g: Game, hand: math.Vec3, aim: bxr.input.Pose) -> Find {
+    let b = Find {}
+    for o in g.job.yard.items {
+        if !o.active || o.task != haul.NONE { continue }
+        let kg = match o.kind {
+            haul.STOCK => o.spec.kg
+            haul.SKID => haul.BASE_MASS
+            haul.PIN => 2.1
+            haul.BALL => 7.2
+            haul.FLOAT => 12.0
+            haul.SIGN | haul.POST => 35.0
+            _ => 0.0
+        }
+        if kg > 0.0 { b.consider(hand,aim,o.body,o.pos,o.rot,middle(o),o.size,kg) }
+    }
+    for d in g.job.yard.fragments {
+        if d.active { b.consider(hand,aim,d.body,d.pos,d.rot,d.pos,d.size,if d.kind == 9 {31.0} else {0.5}) }
+    }
+    b
+}
+
+/// One frame of walking about.
+fn Game.afoot(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, mut c: Input, dt: f32) {
+    g.paused = false
+    c.cam = 3
+    c.walk = math.Vec3.ZERO
+    c.keys[g.job.driver] = haul.Controls {brake:true}
+    if g.job.result != jobs.ACTIVE && g.boots.leap == 0 { g.boots.leap = 2 }
+    g.boots.heavy = std.f32.max(0.0,g.boots.heavy-dt)
+    let there = f
+    bxr.input.Rig {pos:v(0.0,g.boots.lift,0.0)}.apply(mut there)
+    g.boots.rig.apply(mut there)
+    g.boots.hands.update(there)
+    g.masonry()
+    g.boots.moves.settings.turning = if c.turning == 2 {.Smooth} else if c.turning == 1 {.Snap45} else {.Snap30}
+    g.boots.moves.settings.walk_speed = c.pace
+    g.boots.moves.mute = [g.boots.load[0].is_some(),g.boots.load[1].is_some()]
+    w.rig = g.boots.rig
+    if g.boots.leap == 0 {
+        let moved = g.boots.moves.step(mut w,g.boots.hands,there)
+        if moved.sliding {
+            g.boots.stride += w.rig.pos.distance(g.boots.rig.pos)
+            if g.boots.stride > 0.74 { g.boots.stride = 0.0; g.xr.cue = CUE_BOOT }
+        }
+    }
+    g.boots.rig = w.rig
+    w.rig = bxr.input.Rig {}
+    let place = g.boots.place()
+    let turn = place.rot()
+    for i in 0..2u64 {
+        let h = g.xr.hands.hands[i]
+        g.xr.press[i] = FREE
+        g.boots.bulk[i] = 0.0
+        if !h.live {
+            g.drop(i,math.Vec3.ZERO,math.Vec3.ZERO)
+            g.xr.near[i] = FREE
+            continue
+        }
+        g.feel(i,f,c,dt)
+        let palm = place.to_world(h.grip)
+        let aim = place.to_world(h.aim)
+        if g.boots.load[i] is .Some(body) {
+            g.xr.since[i] += dt
+            let held = if g.xr.squeezed[i] {h.grab.held} else {h.select.held}
+            if !g.job.yard.p.alive(body) { g.drop(i,math.Vec3.ZERO,math.Vec3.ZERO); continue }
+            if !held {
+                let speed = turn.mul_vec3(h.velocity).scale(1.25)
+                let fast = speed.length()
+                if fast > 13.0 { speed = speed.scale(13.0/fast) }
+                if fast > 1.0 { g.boots.thrown += 1 }
+                g.drop(i,speed,turn.mul_vec3(h.spin))
+                w.haptic(i.to_u32(),0.25,20.0)
+                continue
+            }
+            let goal = palm.compose(g.boots.rel[i])
+            // It comes to the hand instead of appearing in it.
+            let (now,q) = g.job.yard.p.pose(body)
+            let k = std.f32.smoothstep(0.0,0.30,g.xr.since[i])
+            g.job.yard.p.hold(body,now.lerp(goal.pos,0.12+0.88*k),q.slerp(goal.rot,0.12+0.88*k),g.boots.firm[i])
+            continue
+        }
+        let before = g.xr.near[i]
+        let hand = if g.xr.bare[i] {place.point_to_world(h.pinch_point)} else {palm.pos}
+        let b = g.rummage(hand,aim)
+        // The other hand has it. Taking it over means touching it.
+        if b.far && b.body.is_some() && b.body == g.boots.load[1-i] { b = Find {} }
+        let id = if b.body.is_some() {FREIGHT} else {FREE}
+        let cab: u64 = 0
+        for n in 0..g.job.yard.trucks.len() {
+            let at = g.state(n).point(door_grip(g.xr.left))
+            let t = at.sub(aim.pos).dot(aim.forward())
+            let miss = aim.pos.add(aim.forward().scale(t)).distance(at)
+            if at.distance(hand) < 0.17 || t > 0.1 && t < 2.6 && miss < 0.09+t*0.03 {
+                id = CLIMB
+                cab = n
+                g.boots.shape[i] = v(0.11,0.11,0.26)
+                g.boots.tilt[i] = ry(g.state(n).yaw)
+                g.boots.spot[i] = at
+                g.boots.bulk[i] = 0.17
+            }
+        }
+        if id == FREIGHT {
+            g.boots.spot[i] = b.centre
+            g.boots.bulk[i] = 1.0
+            g.boots.shape[i] = b.size.scale(1.03).add(one(0.03))
+            g.boots.tilt[i] = b.rot
+        }
+        if g.boots.moves.busy[i] { id = FREE; g.boots.bulk[i] = 0.0 }
+        g.xr.near[i] = id
+        if id != FREE && id != before { w.haptic(i.to_u32(),0.13,12.0) }
+        if !(h.grab.down || h.select.down) || id == FREE { continue }
+        w.haptic(i.to_u32(),0.42,34.0)
+        if id == CLIMB { g.climb(cab); continue }
+        if b.kg > BACK { g.boots.heavy = 2.6; g.xr.cue = CUE_LATER; continue }
+        // Two hands on one thing: the second takes over.
+        for n in 0..2u64 { if g.boots.load[n] == b.body && b.body.is_some() { g.drop(n,math.Vec3.ZERO,math.Vec3.ZERO) } }
+        let reach = bxr.input.Pose {pos:b.pos,rot:b.rot}
+        if b.far {
+            let thick = b.rot.conjugate().mul_vec3(aim.forward())
+            let ahead = (thick.x.abs()*b.size.x+thick.y.abs()*b.size.y+thick.z.abs()*b.size.z)*0.5
+            reach.pos = hand.add(aim.forward().scale(ahead+0.02)).add(b.pos.sub(b.centre))
+            // Big things ride low, or nobody could see where they were going.
+            reach.pos.y -= std.f32.max(0.0,b.size.y-0.40)*0.42
+        }
+        g.boots.rel[i] = palm.relative(reach)
+        g.boots.load[i] = b.body
+        g.boots.kg[i] = b.kg
+        g.boots.firm[i] = haul.clamp(1.12-b.kg/105.0,0.24,1.0)
+        g.xr.squeezed[i] = h.grab.down
+        g.xr.since[i] = 0.0
+        g.xr.grab[i] = FREIGHT
+        g.xr.cue = CUE_TAKE
+    }
+}
+
+/// Head of someone on the floor, in the world.
+fn Game.stander(g: Game, f: bxr.input.Frame) -> math.Vec3 { g.boots.place().point_to_world(f.head.pos) }
+
+/// The pager on the wrist, the signpost for a lesson, and the bar across the door.
+fn Game.outfit(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, base: math.Vec3, yaw: math.Quat, dt: f32) {
+    let out = g.boots.out && !g.tape.playing
+    let i: u64 = if g.xr.left {1} else {0}
+    let worn = out && g.xr.hands.hands[i].live
+    w.set_shown(g.boots.pager,worn)
+    if worn {
+        let j = g.xr.joints[i]
+        let ahead = j[11].sub(j[0]).normalize_or_zero()
+        let across = j[6].sub(j[21]).normalize_or_zero()
+        let side = bxr.input.side(i)
+        if ahead.length() > 0.5 && across.length() > 0.5 {
+            let q = orient(ahead,across)
+            let rear = across.cross(ahead).scale(-side)
+            w.set_pos(g.boots.pager,base.add(yaw.mul_vec3(j[0].sub(ahead.scale(0.050)).add(rear.scale(0.046)))))
+            w.set_rot(g.boots.pager,yaw.mul(q).mul(ry(-side*std.f32.HALF_PI)).mul(rx(side*std.f32.HALF_PI)))
+        }
+    }
+    let lifted = if g.boots.leap == 1 {1.0} else if g.xr.grab[0] == DOOR || g.xr.grab[1] == DOOR {g.xr.pull} else {0.0}
+    g.boots.bar = haul.toward(g.boots.bar,lifted,dt*5.0)
+    w.set_rot(g.xr.cabin.bar,rx(1.15*g.boots.bar))
+    for n in 0..2u64 {
+        let lit = out && g.boots.bulk[n] > 0.0 && g.xr.grab[n] == FREE && g.xr.hands.hands[n].live
+        w.set_shown(g.boots.cases[n],lit)
+        if !lit { continue }
+        w.set_pos(g.boots.cases[n],g.boots.spot[n])
+        w.set_rot(g.boots.cases[n],g.boots.tilt[n])
+        w.set_scale(g.boots.cases[n],g.boots.shape[n])
+        w.set_color(g.boots.cases[n],tint(if g.boots.heavy > 0.0 {RED} else {COOL}))
+    }
+    let sign = out && g.lesson.on()
+    w.set_shown(g.boots.post,sign)
+    if !sign { w.set_scale(g.xr.tray.root,math.Vec3.ONE); return }
+    // Outside, the notice board is a sign on a pole.
+    let at = if g.lesson.step == MOUNT || g.lesson.step == DISMOUNT {
+        g.state(g.job.driver).point(v(-1.30*flip(g.xr.left),2.05,-2.40))
+    } else { g.lesson_pad().add(v(0.0,2.00,-3.1)) }
+    let head = g.stander(f)
+    let q = ry(bxr.input.heading_of(at.sub(head)))
+    let grow: f32 = if g.lesson.step == STROLL {3.6} else {2.6}
+    w.set_scale(g.xr.tray.root,one(grow))
+    w.set_rot(g.xr.tray.root,q)
+    w.set_pos(g.xr.tray.root,at.sub(q.mul_vec3(v(0.0,1.735,-0.575).scale(grow))))
+    w.set_pos(g.boots.post,at.add(q.mul_vec3(v(0.0,0.0,-0.09))).sub(v(0.0,at.y*0.5,0.0)))
+    w.set_scale(g.boots.post,v(0.05,at.y,0.05))
+}
+
+fn Game.lesson_pad(g: Game) -> math.Vec3 { v(-3.1*flip(g.xr.left),0.0,-3.4) }
+
+// --- Fit -----------------------------------------------------------------
+
+/// Longer arms, for short ones or tired ones: every hand goes further from
+/// its shoulder by the same share.
+fn Game.stretch(g: Game, mut f: bxr.input.Frame, arms: f32) {
+    if f.mode == bxr.abi.MODE_FLAT || arms <= 1.001 { return }
+    let q = ry(if g.boots.out {bxr.input.heading(f.head)} else {g.xr.heading})
+    for i in 0..2u64 {
+        if f.hands[i].kind == bxr.abi.HAND_NONE { continue }
+        let shoulder = f.head.pos.add(q.mul_vec3(v(0.17*bxr.input.side(i),-0.20,0.04)))
+        f.shift_hand(i,f.hands[i].grip.pos.sub(shoulder).scale(arms-1.0))
+    }
+}
+
+/// Hands held out as if on a wheel, then closed. The seat goes to wherever
+/// that makes true, and what the seat can't do the arms make up.
+fn Game.measure(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, mut c: Input, dt: f32) {
+    let a = g.xr.hands.hands[0]
+    let b = g.xr.hands.hands[1]
+    let shut = a.live && b.live && (a.grab.held || a.select.held) && (b.grab.held || b.select.held)
+    if !shut { g.xr.still = 0.0; return }
+    if g.xr.still < 0.0 { return }
+    g.xr.still += dt
+    if g.xr.still < 0.22 { return }
+    let mid = a.grip.pos.lerp(b.grip.pos,0.5)
+    let d = mid.sub(f.head.pos)
+    let out = std.f32.hypot(d.x,d.z)
+    if out < 0.20 || d.y > 0.12 || a.grip.pos.distance(b.grip.pos) > 0.95 {
+        g.xr.still = -1.0
+        g.xr.cue = CUE_LATER
+        return
+    }
+    g.xr.anchor = f.head.pos
+    g.xr.heading = bxr.input.heading_of(d)
+    g.xr.centered = true
+    let want = c.seat.add(math.Vec2.new(WHEEL.y-g.inboard(c,mid).y,WHEEL.z-g.inboard(c,mid).z))
+    let back = haul.clamp(want.y,SEAT_NEAR,SEAT_FAR)
+    // Still short of the wheel with the seat right up: lengthen the arms.
+    let short = back-want.y
+    g.xr.arms = haul.clamp(c.arms*(1.0+std.f32.max(0.0,short)/std.f32.max(0.2,out)),1.0,1.5)
+    c.seat = math.Vec2.new(haul.clamp(want.x,-SEAT_RISE,SEAT_RISE),back)
+    c.arms = g.xr.arms
+    g.xr.fitted = true
+    g.xr.fitting = false
+    g.xr.cue = CUE_CLICK
+    g.xr.shade.close()
+    for h in 0..2u32 { w.haptic(h,0.7,60.0) }
+}

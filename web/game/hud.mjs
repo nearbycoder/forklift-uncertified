@@ -2,8 +2,8 @@ import {icon,escape,$,$$,label,act,text,timecode,pad} from '../ui.mjs';
 import {modes,staff,sites,disruptions} from '../../content/dispatch.mjs';
 import {count,usd} from './progress.mjs';
 import {advice,angles,cameraNames,jobName,orderLine} from './guidance.mjs';
+import {coach} from './coach.mjs';
 import {drawMap} from './map.mjs';
-import {buffer} from './display.mjs';
 
 function touch(key,name,symbol=''){
   return `<button class="touch-key" data-key="${key}" aria-label="${name}">${symbol?icon(symbol):name}</button>`;
@@ -104,7 +104,6 @@ export class Hud {
     this.normal=$('.main-hud',root);
     this.btns=Object.fromEntries($$('[data-action]',root).map(el=>[el.dataset.action,el]));
     this.lastAnnouncement=-8;
-    this.visor=buffer(640,400,true);this.panel=buffer(896,648,true);
   }
   connected(vr){
     this.vr=vr;
@@ -114,7 +113,7 @@ export class Hud {
     const {options:o}=sim;
     this.options=o;
     this.radioUntil=0;this.lastAnnouncement=-8;this.event=0;this.lastGross=0;
-    this.lastUI=this.lastMap=this.lastVisor=-1;
+    this.lastUI=this.lastMap=-1;
     this.el.notices.replaceChildren();
     this.el.radio.hidden=this.el['dispatch-event'].hidden=true;
     this.el.actions.innerHTML=[
@@ -124,7 +123,7 @@ export class Hud {
       act('lights','Lights','light'),
       this.fleet[o.vehicle].reach>0?touch('KeyT','Extend')+touch('KeyG','Retract'):''
     ].join('');
-    this.el['task-heading'].innerHTML=icon(modes[o.mode].icon,14)+' '+escape(modes[o.mode].name)+' / '+pad(o.site+1);
+    this.el['task-heading'].innerHTML=o.lesson?icon('certificate',14)+' Orientation':icon(modes[o.mode].icon,14)+' '+escape(modes[o.mode].name)+' / '+pad(o.site+1);
     this.touch=p.touch||matchMedia('(pointer:coarse)').matches;
     this.root.classList.toggle('touch',this.touch);
     this.root.classList.toggle('southpaw',p.left);
@@ -133,7 +132,8 @@ export class Hud {
     this.el.damage.hidden=o.mode===10;
     this.el.perf.hidden=!p.stats;
     this.el.shortcuts.hidden=!p.hints||this.touch||o.mode===10||o.mode===11;
-    this.el.directive.hidden=!p.hints||o.mode===10;
+    this.el.directive.hidden=!o.lesson&&(!p.hints||o.mode===10);
+    this.el.directive.classList.toggle('lesson',!!o.lesson);
     this.el.radar.hidden=this.touch;
     this.el.gauges.hidden=this.touch;
     this.sound(p);
@@ -225,11 +225,12 @@ export class Hud {
     if(s.combo>=2)text(e.chain,'×'+s.combo+'  CHAIN REACTION');
     e.clockplate.hidden=!s.deadline;
     if(s.deadline){text(e.clock,timecode(Math.ceil(s.deadline-s.time)));e.clockplate.classList.toggle('urgent',s.deadline-s.time<15)}
-    const g=advice(s,o,this.touch?'touch':!e.split.hidden?'second':'keyboard');
+    const l=o.lesson?coach(s,this.touch?'touch':'keys',o.left):null;
+    const g=l?{key:l.done?'✓':l.step-2+'/'+(l.of-2),main:l.title,detail:l.detail}:advice(s,o,this.touch?'touch':!e.split.hidden?'second':'keyboard');
     text(this.move,g.key);this.move.disabled=s.phase!==5;this.move.hidden=!g.key;
     text(e.instruction,g.main);text(e.subtext,g.detail);
     const indicator=e['aim-indicator'];
-    indicator.hidden=!(s.dist>.4&&(s.total||o.mode===7)&&s.phase!==5);
+    indicator.hidden=!!o.lesson||!(s.dist>.4&&(s.total||o.mode===7)&&s.phase!==5);
     if(!indicator.hidden){
       const delta=o.mode===7?Math.atan2((s.ax-s.x),-(s.az-s.z))+s.yaw:Math.atan2(s.cross,s.gap);
       indicator.style.transform='rotate('+delta+'rad)';
@@ -246,46 +247,5 @@ export class Hud {
     text(e['mode-label'],s.cleaning?'SWEEP ON':s.magnet?'MAGNET':s.firing?'BOOST':cameraNames[s.cam]);
     $('[data-action="clean"]',e.actions)?.classList.toggle('active',!!s.cleaning);
     $('[data-action="lights"]',e.actions)?.classList.toggle('active',!!s.lights);
-  }
-  // Canvas textures are updated on state changes or at 12 Hz. They are
-  // mounted in metres inside the cabin and use the game's normal depth test.
-  headset(sim,r,now) {
-    const {state:s,options:o}=sim,page=this.vrPage,menu=!!(s.paused||s.result||s.replaying);
-    if(now-this.lastVisor<83&&menu===this.menu)return;
-    this.menu=menu;this.lastVisor=now;
-    const b=menu?this.panel:this.visor,w=b.canvas.width,h=b.canvas.height;
-    b.fillStyle='#161b21';b.fillRect(0,0,w,h);
-    const put=(str,x,y,size,color='#f8f6eb',span=w-52,weight=750)=>{
-      b.font=weight+' '+size+'px Archivo, sans-serif';b.fillStyle=color;
-      b.fillText(str,x,y,span);
-    };
-    const cyan='#43dfeb',gold='#ffc329';
-    b.fillStyle=menu?gold:cyan;b.fillRect(0,0,w,9);
-    b.textAlign='left';
-    if(menu) {
-      const report=!!s.result&&!s.replaying;
-      put(page?page.title:report?(s.result===1?'SHIPMENT ACCEPTED':'SHIFT REPORT'):s.replaying?'INCIDENT REPLAY':'SHIFT PAUSED',28,75,50,gold);
-      put(page?'Pick one. You are qualified for none of them.':usd(s.gross)+' damage     /     '+count(s.precision)+' precision     /     '+(this.pay?.()||count(s.chaos)+' chaos'),28,128,33);
-      const buttons=page?page.buttons:report?['Retry shift','Next contract','Last replay','Shift desk','Recenter','Exit VR']:
-        s.replaying?['Play / pause','Camera','Rewind','Back to cab','Return to shift','Close replay']:
-        ['Resume','Recenter','Recover truck','Replace cargo','End shift','Leave VR'];
-      b.textAlign='center';
-      buttons.forEach((name,i)=>{
-        const x=i%2*w*.5,y=(1+Math.floor(i/2))*h*.25;
-        b.fillStyle=i===0?gold:'#2a343f';b.fillRect(x+10,y+9,w*.5-20,h*.25-18);
-        put(name,x+w*.25,y+96,38,i===0?'#12171b':'#ffffff',w*.5-36,820);
-      });
-      r.setTexture(5,b.canvas);
-    } else {
-      const msg=advice(s,o,'vr');
-      put(jobName(o,s,this.catalog),24,62,40,gold);
-      put(msg.main,24,127,43);
-      put(msg.key+'   /   '+msg.detail,24,171,30,cyan);
-      put('LIFT  '+s.lift.toFixed(2)+' m     LOAD  '+count(s.load)+' kg',24,231,36);
-      put(o.mode===10?'Quiet shift':usd(s.gross)+' damage   '+(s.deadline?timecode(Math.ceil(s.deadline-s.time)):'×'+s.best+' best'),24,287,37,s.gross?'#ff7882':gold);
-      put(s.interruption?disruptions[s.interruption-1][0]:'B   Menu      X   Brake      Y   Sweep',24,340,30);
-      put(s.interruption?disruptions[s.interruption-1][1]:'Stick click to recenter   /   Grip wheel to steer',24,380,25,'#a4b4c3');
-      r.setTexture(4,b.canvas);
-    }
   }
 }

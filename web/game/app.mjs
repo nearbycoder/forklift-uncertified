@@ -9,15 +9,12 @@ import {Evidence} from './share.mjs';
 import {Desk} from './desk.mjs';
 import {getModule} from './showroom.mjs';
 import {supportedModes} from '../host/xr/session.js';
+import {Paper} from './cabin.mjs';
 import {addBills,nextSite,settle,shiftOptions,storage,usd,utcDay} from './progress.mjs';
 import {modes,sites,staff} from '../../content/dispatch.mjs';
 import {$,text} from '../ui.mjs';
 
 const rates=[.42,1,.18];
-const names=modes.map(m=>m.name);
-// Headset menu pages. Each entry is a mode number, 'more' or 'back'.
-const vrPages=[[M.career,M.destruction,M.precision,M.million,M.sports,'more'],
-  [M.rush,M.tower,M.stack,M.night,M.daily,'more'],[M.quiet,M.build,'back']];
 const json=async path=>{
   const r=await fetch(new URL('../../content/'+path,import.meta.url));
   if(!r.ok)throw new Error('Dispatch lost '+path+'. Reload to try again.');
@@ -44,8 +41,8 @@ class Game {
     this.driver.active=false;
     this.evidence=new Evidence(this.canvas,this.sound,m=>this.flash(m));
     this.desk=new Desk($('#desk'),this);
-    this.hud.pay=()=>this.receiptLine();
-    display.operator=(sim,r,now)=>this.hud.headset(sim,r,now);
+    this.paper=new Paper(this);
+    display.operator=(sim,r,now)=>this.paper.step(sim,r,now,sim.x.input[80]===2||sim.x.input[312]===2?'hands':'pads');
     this.listen();
     this.applyProfile();
     const q=new URLSearchParams(location.search);
@@ -103,7 +100,7 @@ class Game {
     this.hud?.sound(p);
     if(!this.sim)return;
     const v=this.sim.view;
-    Object.assign(v,{auto:p.auto,vignette:p.vignette,markers:p.markers,mirror:p.mirror,gain:p.gain,height:p.height,depth:p.depth});
+    Object.assign(v,{auto:p.auto,vignette:p.vignette,markers:p.markers,mirror:p.mirror,gain:p.gain,height:p.height,depth:p.depth,arms:p.arms,stature:p.stature,turning:p.turning,pace:p.pace});
     this.resize();
   }
   save() {
@@ -121,6 +118,7 @@ class Game {
     this.flashTimer=setTimeout(()=>text($('#flash'),''),4300);
   }
 
+  nextSite(){return nextSite(this.profile)}
   get live(){return !!this.started&&!this.session?.receipt}
   get twin(){return this.sim?.options.mode===M.team&&this.profile.split&&!this.hud.touch&&!this.display.xr}
 
@@ -133,7 +131,7 @@ class Game {
       const sim=new Shift(this.module,options);
       const old=this.sim;
       this.sim=sim;this.driver.sim=sim;this.started=false;this.leaving=false;
-      this.selection={mode:options.mode,site:options.site,vehicle:selection.vehicle??this.profile.vehicle};
+      if(!options.lesson)this.selection={mode:options.mode,site:options.site,vehicle:selection.vehicle??this.profile.vehicle};
       this.session={key:Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8),options:sim.options,bills:[],day:options.day};
       old?.free();
       this.applyProfile();
@@ -162,10 +160,15 @@ class Game {
 
   async begin(selection=this.selection,seed) {
     this.sound.enable();
-    const same=!this.started&&seed===undefined&&['mode','site','vehicle'].every(k=>(selection[k]??this.selection[k])===this.selection[k]);
+    const same=!this.started&&!selection.lesson&&!this.sim.options.lesson&&seed===undefined&&['mode','site','vehicle'].every(k=>(selection[k]??this.selection[k])===this.selection[k]);
     if(!same||this.stale) {
       this.flash('');this.stale=false;
+      const xr=!!this.display.xr,last=this.sim.state;
+      const seat={x:last.anchorX,y:last.anchorY,z:last.anchorZ,yaw:last.facing};
+      // The scene is rebuilt behind closed eyelids, and the driver keeps the same seat.
+      if(xr){this.sim.command('dark',1);await new Promise(ok=>setTimeout(ok,240))}
       if(!await this.load(selection,seed))return;
+      if(xr&&last.anchorY)this.sim.command('seat',0,seat);
     }
     const {sim,profile:p}=this,o=sim.options;
     this.started=true;
@@ -175,6 +178,8 @@ class Game {
     this.display.split=this.twin;
     this.hud.connected(!!this.vr);
     this.resume();
+    // In the headset every shift starts with the driver turning the key.
+    if(this.display.xr)sim.command('hold',1);
     if(p.captions&&o.mode!==M.quiet){
       const story=[M.career,M.precision,M.night].includes(o.mode);
       const who=sites[o.site].staff;
@@ -184,7 +189,7 @@ class Game {
     if(o.loaner)this.hud.notice('On loan: '+this.fleet[o.vehicle].name,'good');
   }
   resume() {
-    this.desk.close();this.hud.vrPage=null;
+    this.desk.close();this.paper.page=null;
     this.driver.reset();this.driver.active=true;
     this.sim.command('hold',0);
     this.last=0;this.canvas.focus({preventScroll:true});
@@ -216,8 +221,10 @@ class Game {
   }
   results() {
     this.close();
+    const {lesson}=this.sim.options;
+    if(lesson&&this.sim.state.result===1&&!this.profile.trained){this.profile.trained=true;this.save()}
     this.driver.reset();this.driver.active=false;
-    if(!this.display.xr)this.desk.open('receipt');
+    if(!this.display.xr)this.desk.open(lesson?'graduate':'receipt');
   }
   async leave(){this.close();await this.load({...this.selection});this.desk.open('shifts')}
 
@@ -273,42 +280,18 @@ class Game {
       });
       this.box.classList.add('immersive');
       this.schedule();
-      if(wasLive){this.sim.view.cam=0;this.resume()}
-      else await this.begin();
+      if(wasLive){this.sim.view.cam=0;this.resume();this.sim.command('hold',1)}
+      else await this.begin(this.profile.trained?this.selection:{lesson:true});
     } catch(e) {this.flash(e.message||'The headset did not answer.')}
     finally {this.entering=false}
   }
   exited() {
     this.box.classList.remove('immersive');
-    this.hud.vrPage=null;
+    this.paper.page=null;
     this.resize();this.schedule();
     if(this.busy)return;
     if(this.live)this.pause();
-    else this.desk.open(this.session.receipt?'receipt':'shifts');
-  }
-
-  // Buttons on the headset panel come back from Blood as an action number.
-  headset(action) {
-    if(action===6){this.display.xr.session.end();return}
-    const n=action-11;
-    if(n<0||n>5||this.busy)return;
-    const page=this.hud.vrPage;
-    if(page) {
-      const pick=vrPages[page.index][n];
-      if(pick===undefined)return;
-      if(pick==='back')this.hud.vrPage=null;
-      else if(pick==='more')this.vrMenu((page.index+1)%vrPages.length);
-      else {
-        this.hud.vrPage=null;
-        this.begin({mode:pick,site:pick===M.career?nextSite(this.profile):this.selection.site},Math.floor(Math.random()*4294967295));
-      }
-      return;
-    }
-    [()=>this.retry(),()=>this.next(),()=>this.sim.command('replay'),()=>this.vrMenu(0),()=>this.sim.command('center'),()=>this.display.xr.session.end()][n]();
-  }
-  vrMenu(index) {
-    const label={more:'More work',back:'Back to report'};
-    this.hud.vrPage={index,title:'PICK A SHIFT',buttons:vrPages[index].map(m=>label[m]??names[m])};
+    else this.desk.open(this.session.receipt?this.sim.options.lesson?'graduate':'receipt':'shifts');
   }
 
   schedule() {
@@ -340,7 +323,8 @@ class Game {
     this.evidence.frame(s);
     if(this.started&&!xr&&!desk.visible)
       this.hud.show(sim,p,now,p.stats?this.fps.toFixed(0)+' fps · '+(d.renderer.stats?.gpu??0).toFixed?.(1)+' ms gpu':'');
-    if(xr&&s.action)this.headset(s.action);
+    if(xr&&s.fitted)this.fit(s);
+    if(xr&&s.action>10&&!this.busy)this.paper.punch(s.action-11);
     if(s.signal)desk.signal(s.signal);
     if(!this.started)return;
     if(s.delivered&&!this.greeted&&p.captions&&sim.options.mode!==M.quiet){
@@ -353,8 +337,14 @@ class Game {
       else if(!s.replaying&&s.due<=0&&now-this.resultAt>1250)this.results();
     } else if(this.session.receipt&&!desk.visible&&!xr) {
       if(s.replaying)this.reviewing=true;
-      else if(this.reviewing||now-(this.askedAt??0)>700){this.reviewing=false;desk.open('receipt')}
+      else if(this.reviewing||now-(this.askedAt??0)>700){this.reviewing=false;desk.open(sim.options.lesson?'graduate':'receipt')}
     }
+  }
+  // The driver moved the seat by hand. Keep it, here and for next time.
+  fit(s) {
+    const p=this.profile,v=this.sim.view;
+    p.height=v.height=s.seatUp;p.depth=v.depth=s.seatBack;p.arms=v.arms=s.arms;
+    clearTimeout(this.fitTimer);this.fitTimer=setTimeout(()=>this.save(),700);
   }
   // Watch the last incident after the shift, then come back to the paperwork.
   watch(recent=false) {

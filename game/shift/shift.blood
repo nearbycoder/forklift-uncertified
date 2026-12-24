@@ -3,7 +3,17 @@ namespace shift
 fn Game.command(mut g: Game, c: Input) {
     let x = c.command
     if x == 0 { return }
-    if x == 17 { g.xr.centered = false; return }
+    match x {
+        17 => { g.xr.centered = false; return }
+        // A new hand of tickets from the page.
+        21 => { g.deal(c.arg.to_u64(),c.item); return }
+        // The driver keeps the same seat when the next shift loads.
+        22 => { g.xr.anchor = c.at; g.xr.heading = c.heading; g.xr.centered = true; g.xr.shade.close(); return }
+        23 => { g.xr.dark = c.arg > 0.0; return }
+        24 => { if !g.boots.out { g.xr.fitting = true; g.xr.still = 0.0 }; return }
+        25 => { if g.boots.out { g.climb(g.job.driver) } else { g.leave() }; return }
+        _ => {}
+    }
     if g.tape.playing {
         match x {
             8 => { g.tape.playing = false }
@@ -64,12 +74,17 @@ fn Game.step(mut g: Game, mut w: bxr.World, input: [haul.Controls;2], auto: bool
     }
 }
 
-fn first_pose(mut g: Game, mut f: bxr.input.Frame) {
+fn first_pose(mut g: Game, f: bxr.input.Frame) {
     if f.mode == bxr.abi.MODE_FLAT {
         g.xr.centered = false
+        if g.boots.out { g.boots.out = false; g.boots.leap = 0; g.paused = g.boots.parked }
         return
     }
+    if g.boots.out { return }
+    g.xr.seated += f.dt
+    if g.xr.seated < 2.5 && f.head.pos.distance(g.xr.anchor) > 0.40 { g.xr.centered = false }
     if !g.xr.centered {
+        g.xr.seated = 0.0
         g.xr.anchor = f.head.pos
         g.xr.heading = bxr.input.heading(f.head)
         g.xr.centered = true
@@ -77,14 +92,21 @@ fn first_pose(mut g: Game, mut f: bxr.input.Frame) {
     }
 }
 
-fn update(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, ctrl: Input) {
+fn update(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, ctrl: Input) -> Input {
     let dt = haul.clamp(f.dt,0.0,0.078)
     let immersive = f.mode != bxr.abi.MODE_FLAT
     let c = ctrl
     g.signal = 0
     g.xr.action = 0
+    g.xr.cue = 0
     g.job.yard.notes.clear()
-    if immersive { g.controls(mut w,f,mut c) }
+    g.xr.fitted = false
+    g.xr.arms = c.arms
+    if immersive {
+        if g.boots.leap != 0 && g.xr.shade.dark() >= 1.0 { g.hop(f,c) }
+        g.controls(mut w,f,mut c)
+    }
+    g.xr.fit = c.seat
     g.command(c)
     let cam = if g.presentation == 1 {4u32} else {c.cam}
     if cam == 3 && g.camera != 3 {
@@ -105,7 +127,8 @@ fn update(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, ctrl: Input) {
             g.walking.z = haul.clamp(g.walking.z,-19.1,19.1)
             c.keys[i] = haul.Controls {brake:true}
         }
-        c.keys[i].turn *= c.gain
+        if !g.xr.steering || !immersive { c.keys[i].turn *= c.gain }
+        g.lesson.limit(mut c.keys[i])
         g.special = c.keys[i].special
         g.carry = std.f32.min(g.carry+dt*c.speed,7.0*haul.DT)
         let auto = !immersive && c.flags&1 != 0 && g.presentation == 0 && g.trucks.len() == 1
@@ -114,9 +137,11 @@ fn update(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, ctrl: Input) {
             g.step(mut w,c.keys,auto)
         }
     }
+    if !g.tape.playing { g.teach(mut w,Deed {ready:g.xr.ready,vr:immersive,at:if g.boots.out {g.stander(f)} else {math.Vec3.ZERO}},dt) }
     g.render(mut w,c)
     g.overlay(mut w,f,c,dt)
     g.just = false
+    c
 }
 
 fn sight(eye: math.Vec3, aim: math.Vec3) -> bxr.input.Pose {
@@ -124,6 +149,11 @@ fn sight(eye: math.Vec3, aim: math.Vec3) -> bxr.input.Pose {
     let pitch = std.f32.atan2(d.y,std.f32.sqrt(d.x*d.x+d.z*d.z))
     bxr.input.Pose {pos:eye,rot:ry(bxr.input.heading_of(d)).mul(rx(pitch))}
 }
+
+/// How far the chair travels, in metres from where it left the factory.
+const SEAT_NEAR: f32 = -0.20
+const SEAT_FAR: f32 = 0.20
+const SEAT_RISE: f32 = 0.25
 
 fn seat(c: Input) -> math.Vec3 { v(0.0,1.53+c.seat.x,0.20+c.seat.y) }
 
@@ -150,9 +180,20 @@ fn Game.lens(g: Game, c: Input, immersive: bool) -> bxr.input.Pose {
         rot:direct.mul(rx(if immersive {0.0} else {look.y-0.214}))
     }
     if g.tape.playing {
-        if g.tape.angle == 3 { return cab }
+        if g.tape.angle == 3 && !immersive { return cab }
         let center = g.tape.focus.lerp(s.forks(),0.21)
         center.y = haul.clamp(center.y,0.72,5.78)
+        // A headset gets a fixed seat in the stands. Moving cameras are for screens.
+        if immersive {
+            let view = g.tape.angle%3
+            let aim = g.tape.focus
+            let side = [0.9f32,2.6,-1.7][view.to_u64()]
+            let back: f32 = if view == 2 {4.2} else {5.0}
+            let eye = inside(aim.add(ry(side).mul_vec3(v(0.0,0.0,back))))
+            eye.y = if view == 2 {3.6} else {1.75}
+            let d = aim.sub(eye)
+            return bxr.input.Pose {pos:eye,rot:ry(bxr.input.heading_of(d))}
+        }
         if g.tape.angle == 2 { return sight(inside(center.add(v(0.0,8.0,1.76))),center) }
         if g.tape.angle == 1 {
             let pos = s.pos.add(ry(s.yaw).mul_vec3(v(3.82,1.04,-4.32)))
@@ -161,6 +202,10 @@ fn Game.lens(g: Game, c: Input, immersive: bool) -> bxr.input.Pose {
         let angle = g.tape.cursor/std.f32.max(1.0,g.tape.span.to_f32())
         let offset = ry(s.yaw+0.88+angle*1.13+look.x).mul_vec3(v(0.0,1.77+1.52*angle,5.25*c.zoom))
         return sight(inside(center.add(offset)),center)
+    }
+    if immersive && g.boots.out {
+        let place = g.boots.place()
+        return bxr.input.Pose {pos:place.point_to_world(g.xr.anchor),rot:ry(place.yaw+g.xr.heading)}
     }
     if g.camera == 1 {
         let trail = direct.mul(rx(haul.clamp(look.y-0.45,-1.06,0.06)))

@@ -57,6 +57,9 @@ priv fn tube_mesh() -> bxr.geo.Mesh {
 /// How dark the view is now, from 0 to 1.
 pub fn Shade.dark(s: Shade) -> f32 { s.dark }
 
+/// Black at once, for the first frame of a new place.
+pub fn Shade.close(mut s: Shade) { s.dark = 1.0 }
+
 /// Draws round `head`. `narrow` is how far the edges have closed in, and `darken` asks for black.
 pub fn Shade.step(mut s: Shade, mut w: bxr.World, head: bxr.input.Pose, narrow: f32, darken: bool, dt: f32) {
     s.dark = std.f32.clamp(s.dark + (if darken { dt } else { -dt }) / FADE, 0.0, 1.0)

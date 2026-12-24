@@ -31,9 +31,13 @@ const settings=[
     ['toggle','touch','On-screen sticks','Always show touch controls.'],
     ['toggle','split','Split screen in co-op','Two players on one keyboard, or a keyboard and a gamepad.','next']]],
   ['Seat and comfort',[
-    ['range','height','Seat height','',-.22,.23,.01,v=>(v*100).toFixed(0)+' cm'],
-    ['range','depth','Seat distance','',-.14,.2,.01,v=>(v*100).toFixed(0)+' cm'],
-    ['toggle','vignette','Comfort vignette','Narrows the view while the truck moves in VR.'],
+    ['range','height','Seat height','In the headset, press Seat and hold your hands where a wheel feels right.',-.25,.25,.01,v=>(v*100).toFixed(0)+' cm'],
+    ['range','depth','Seat distance','',-.2,.2,.01,v=>(v*100).toFixed(0)+' cm'],
+    ['range','arms','Arm reach','Your gloves go this much further than your hands. For short arms, tired arms and tight rooms.',1,1.5,.05,v=>Math.round(v*100)+'%'],
+    ['range','stature','Your height','Sets eye level on foot when you play sitting down.',1.2,2.1,.01,v=>Math.round(v*100)+' cm'],
+    ['choice','turning','Turning on foot','',['30° steps','45° steps','Smooth']],
+    ['range','pace','Walking speed','',.8,3,.1,v=>v.toFixed(1)+' m/s'],
+    ['toggle','vignette','Comfort vignette','Narrows the view while the truck or your feet move in VR.'],
     ['toggle','mirror','Rear camera','Live screen beside the wheel.'],
     ['toggle','markers','Floor markers','Blue for pickup, gold for delivery.'],
     ['toggle','hints','Driving hints',''],
@@ -147,8 +151,9 @@ export class Desk {
             ${cost?`<p class="note warn">${icon('warning',15)} ${cost/85} rack${cost>85?'s':''} still on the floor from last time. ${act('repair','Repair for '+usd(cost),'','quiet',p.cash<cost?'disabled':'')}</p>`:''}
             ${daily?'':`<label class="field">Vehicle<select data-set="vehicle">${fleet.map(({v,i})=>`<option value="${i}" ${i===chosen?'selected':''}>${escape(v.name)} (${escape(v.type.toLowerCase())})</option>`).join('')}</select></label>`}
             <div class="flex wrap go">
-              ${act('start',p.shifts?'Clock in':'I’m probably qualified','play','primary large','data-focus')}
-              ${app.vr?act('xr','Clock in with VR','xr','secondary large'):''}
+              ${app.vr?act('xr',p.trained?'Clock in with VR':'Start orientation in VR','xr','primary large','data-focus'):''}
+              ${p.trained||p.shifts?'':act('lesson',app.vr?'Orientation on this screen':'Start orientation','certificate',app.vr?'secondary large':'primary large',app.vr?'':'data-focus')}
+              ${act('start',p.shifts||p.trained?'Clock in':'Skip it, I’m probably qualified','play',!app.vr&&(p.shifts||p.trained)?'primary large':'secondary large',!app.vr&&(p.shifts||p.trained)?'data-focus':'')}
             </div>
           </div>
         </article>
@@ -181,6 +186,17 @@ export class Desk {
           <div><dt>Delivered</dt><dd>${s.total?s.delivered+' of '+s.total:'No quota'}</dd></div>
         </dl>
       </div>`;
+  }
+
+  graduate() {
+    const {app}=this,done=app.sim.state.result===1,site=sites[app.nextSite()];
+    return `<header><p class="eyebrow gold">Orientation / Form 1 of 1</p><h1 class="display">${done?'Certified. Barely.':'Unfinished orientation'}</h1></header>
+      <div class="pausegrid"><div class="stack">
+        ${act('start','First job: '+site.name,'play','primary large','data-focus')}
+        ${app.vr?act('xr','Do it in VR','xr'):''}
+        ${act('lesson','Orientation again','rotate')}
+        ${act('tab','Every control on one page','help','secondary','data-tab="training"')}
+      </div><p class="brief">${done?'You drove, stopped, lifted, carried and lowered. That is the whole job. The rest is trying not to do all five at once.':'The box is still where you left it. So is the lesson.'}</p></div>`;
   }
 
   // --- Paperwork ---------------------------------------------------------
@@ -307,11 +323,11 @@ export class Desk {
   training() {
     const keys=rows=>`<table class="keys">${rows.map(([k,v])=>`<tr><td>${k.split(' ').map(x=>`<kbd>${x}</kbd>`).join(' ')}</td><td>${v}</td></tr>`).join('')}</table>`;
     const plain=rows=>`<table class="keys">${rows.map(([k,v])=>`<tr><td>${k}</td><td>${v}</td></tr>`).join('')}</table>`;
-    return `<header class="flex between wrap"><div><p class="eyebrow gold">Mandatory module 1 of 1</p><h1 class="display">Training</h1></div>${this.app.live?act('resume','Back to work','play','primary','data-focus'):''}</header>
+    return `<header class="flex between wrap"><div><p class="eyebrow gold">Mandatory module 1 of 1</p><h1 class="display">Training</h1></div>${this.app.live?act('resume','Back to work','play','primary','data-focus'):act('lesson','Play orientation','certificate','primary','data-focus')}</header>
       <ol class="lessons"><li><b>Line up.</b> Point both forks at the slots under the blue pallet. Drive in until it stops you.</li><li><b>Lift.</b> Raise until the pallet clears the floor. Higher looks impressive and tips sooner.</li><li><b>Carry.</b> Follow the gold marker. The back wheels steer, so the rear swings wide.</li><li><b>Lower.</b> Set the pallet down in the gold bay, then reverse 1.3 meters clear.</li><li><b>Blame.</b> If something breaks, press <kbd>Y</kbd> and watch it from a flattering angle.</li></ol>
       <div class="columns even">
         <section><h3>Keyboard and mouse</h3>${keys([['W A S D','Drive and steer'],['Q E','Lower and raise forks'],['R F','Tilt back and forward'],['T G','Extend reach, on trucks that have it'],['Space','Brake'],['Shift','Fine control'],['X','Special: magnet, crab steer or rocket'],['H','Horn'],['V C','Change view, center view'],['B L','Sweep, lights'],['Backspace','Recover truck or replace lost cargo'],['Y F8','Replay, screenshot'],['N','Switch operator in co-op'],['Esc','Shift desk']])}<p class="note">In the cab you can also drag the wheel and levers with the mouse.</p></section>
-        <section><h3>VR controllers</h3>${plain([['Grip the wheel','Steer by hand'],['Grip a lever','Pull to lift or tilt back, push to lower or tilt forward'],['Left stick','Drive and steer'],['Right stick','Lift and tilt'],['Right grip and stick','Extend reach'],['A','Special'],['B','Pause menu'],['X','Brake'],['Y','Sweep'],['Left trigger','Fine control'],['Right trigger','Horn'],['Left stick click','Recenter your seat'],['Right stick click','Lights']])}<p class="note">With hand tracking, pinch the wheel, levers, dash buttons and the two pedal pads. Turn a palm toward your face and pinch to pause. Left-handed mode swaps the hands.</p></section>
+        <section><h3>In the headset</h3>${plain([['Red key','Twist right to start, left for a break'],['Wheel','Grab with one hand or two and turn'],['Green lever','Push to drive, pull to reverse, let go to stop'],['Amber lever','Pull to raise the forks, push to lower'],['Red lever','Pull to tip the mast back, push to tip it forward'],['Horn','Smack the middle of the wheel'],['Buttons','Press with a fingertip'],['Job tickets','With the key off, take one and drop it in the red clock'],['Seat','Hold the white handle and push it the way you want to go, or press Seat to be measured'],['Yellow bar','Lift it to climb out. Grab it from outside to climb back in'],['On foot','Left stick walks, right stick turns, push it forward to teleport. Pick things up. Throw them'],['Duck','Squeeze, throw']])}<p class="note">Controllers and bare hands work the same way. Without controllers, swing your arms to walk and make an L with thumb and finger to teleport. While you hold the wheel, the right trigger is the accelerator and the left is reverse. If reaching is hard, the sticks drive and lift, B turns the key, X brakes and Y climbs in or out, and you can point at a ticket and pull the trigger to fetch it. Left-handed mode mirrors the cab and swaps the buttons between controllers.</p></section>
         <section><h3>Gamepad</h3>${plain([['Triggers','Forward and reverse'],['Left stick','Steer'],['Right stick','Lift and tilt'],['A','Brake'],['B','Recover'],['X','Horn'],['Y','Change view'],['LB / RB','Fine control / special'],['D-pad up / down','Reach']])}</section>
         <section><h3>Two operators, one keyboard</h3>${keys([['↑ ↓ ← →','Drive the second truck'],['I K','Raise and lower'],['J L','Tilt'],['Enter','Brake'],['/','Horn']])}<p class="note">Player one keeps <kbd>W A S D</kbd>, <kbd>Q E</kbd> and <kbd>R F</kbd>. A gamepad can take the second truck.</p></section>
       </div>
@@ -429,12 +445,13 @@ export class Desk {
   do(what,el) {
     const {app}=this,p=app.profile,d=el?.dataset??{},v=+d.value;
     switch(what) {
-      case 'tab':this.erasing=false;this.show(d.tab==='shifts'&&app.session?.receipt?'receipt':d.tab);break;
+      case 'tab':this.erasing=false;this.show(d.tab==='shifts'&&app.session?.receipt?app.sim.options.lesson?'graduate':'receipt':d.tab);break;
       case 'mode':
         app.selection.mode=+d.mode;
         if(+d.mode===0)app.selection.site=Math.min(app.selection.site,nextSite(p));
         app.stale=true;this.refresh();break;
       case 'site':app.selection.site=+d.site;app.stale=true;this.refresh();break;
+      case 'lesson':app.begin({lesson:true});break;
       case 'start':app.begin(app.selection);break;
       case 'xr':app.enter();break;
       case 'resume':app.resume();break;

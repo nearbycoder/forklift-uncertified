@@ -33,9 +33,9 @@ export const defaults={
   operator:'New Hire',company:'Liability Logistics',xp:0,cash:350,gross:0,precision:0,chaos:0,deliveries:0,shifts:0,
   vehicle:0,paint:0xffb719,wheels:0,dash:0,seat:0,decal:0,uniform:0,horn:0,
   motor:0,oil:0,tyres:0,ballast:0,insurance:0,assistants:0,
-  quality:1,limit:86,gain:1,height:0,depth:0,scale:1,volume:.76,
+  quality:1,limit:86,gain:1,height:0,depth:0,arms:1,stature:1.72,turning:0,pace:1.8,scale:1,volume:.76,
   left:false,auto:true,markers:true,mirror:true,vignette:true,assist:true,surprises:true,
-  captions:true,split:true,hints:true,stats:false,touch:false,muted:false,
+  captions:true,split:true,hints:true,trained:false,stats:false,touch:false,muted:false,
   day:'',streak:0,dailyBest:0,layout:0,highwater:0,logo:0
 };
 
@@ -44,7 +44,7 @@ export function empty() {
 }
 const trimKeys=['wheels','dash','seat','decal','uniform','horn','logo'];
 const mapKeys=['ruins','best'];
-const finiteKeys={quality:[0,2],limit:[0,240],gain:[.25,2],height:[-.22,.23],depth:[-.14,.20],scale:[.56,1.32],volume:[0,1]};
+const finiteKeys={quality:[0,2],limit:[0,240],gain:[.25,2],height:[-.25,.25],depth:[-.20,.20],arms:[1,1.5],stature:[1.2,2.1],turning:[0,2],pace:[.8,3],scale:[.56,1.32],volume:[0,1]};
 export function decode(raw) {
   const p=empty();
   if(!raw||raw.version!==1)return p;
@@ -68,6 +68,7 @@ export function decode(raw) {
   for(const k of trimKeys)p[k]=natural(p[k],k==='uniform'?4:3);
   for(const t of tiers)p[t.key]=natural(p[t.key],3);
   p.quality=Math.round(p.quality);
+  p.turning=Math.round(p.turning);
   p.layout=natural(p.layout,2);
   p.limit=Math.round(p.limit);
   for(const k of mapKeys) {
@@ -155,6 +156,8 @@ export function requiredHeight(mode,site) {
   return mode===5?(site>11?3.1:2.4):mode===3?1.65:.4;
 }
 export function shiftOptions(p,fleet,selection,day=utcDay(),seed=Math.floor(Math.random()*4294967295)) {
+  // Orientation is the same for everybody: one truck, one box, no surprises.
+  if(selection.lesson)return {mode:10,site:0,seed:18,vehicle:0,quality:p.quality,limit:p.limit,surprises:false,assist:true,ruined:0,layout:0,paint:p.paint,left:p.left,uniform:p.uniform,lesson:true,day};
   const mode=natural(selection.mode,12),daily=mode===12;
   const site=daily?seedFor(day)%sites.length:Math.min(natural(selection.site,sites.length-1),mode===0?nextSite(p):sites.length-1);
   let vehicle=natural(selection.vehicle??p.vehicle,fleet.length-1);

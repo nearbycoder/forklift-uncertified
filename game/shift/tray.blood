@@ -1,0 +1,170 @@
+/// There is no menu. With the key off, a rack of paper job tickets folds down
+/// from the roof. Take one and punch it in the time clock. The page prints the
+/// tickets and hears which one was punched; the paper itself lives here.
+namespace shift
+
+const DECK: u64 = 6
+const CARD: math.Vec3 = math.Vec3 {x:0.112,y:0.150,z:0.004}
+
+@derive(Copy)
+struct Tray {
+    root: bxr.Entity
+    rack: bxr.Entity
+    board: bxr.Entity
+    lamp: bxr.Entity
+    cards: [bxr.Entity;6]
+    at: [math.Vec3;6]
+    count: u64 = 0
+    deck: u32 = 0
+    /// How far the rack and the notice board have folded down, 0 to 1.
+    out: f32 = 0.0
+    fold: f32 = 0.0
+    /// During a replay the rack drops to the lap, so the wreck has the window.
+    shift: math.Vec3 = math.Vec3.ZERO
+    punched: u64 = 0
+    since: f32 = 0.0
+}
+
+/// Cards sit in one row, or two when there are more than three.
+fn ticket_spot(i: u64, count: u64) -> math.Vec3 {
+    let columns = if count > 4 || count == 3 {3u64} else {std.num.max(1u64,std.num.min(2u64,count))}
+    let x = ((i%columns).to_f32()-(columns-1).to_f32()*0.5)*0.126
+    let y = if count > columns { 1.507-(i/columns).to_f32()*0.164 } else { 1.507f32 }
+    v(x,y,-0.446)
+}
+
+fn clock_at(left: bool) -> math.Vec3 { v(0.352*flip(left),1.625,-0.500) }
+fn slot_at(left: bool) -> math.Vec3 { clock_at(left).add(v(0.0,0.108,0.012)) }
+
+fn stationery(mut w: bxr.World, k: Workshop, left: bool) -> Tray {
+    let root = group(mut w,k)
+    let rack = group(mut w,k)
+    w.set_parent(rack,.Some(root))
+    soft(mut w,k,rack,v(0.0,1.425,-0.470),v(0.408,0.354,0.018),INK,0.012)
+    for row in 0..2u64 {
+        soft(mut w,k,rack,v(0.0,1.438-row.to_f32()*0.164,-0.452),v(0.398,0.016,0.030),0x56636e,0.004)
+    }
+    let c = clock_at(left)
+    let _ = put(mut w,rack,k.cylinder,k.steel,c.add(v(-0.040*flip(left),0.040,-0.062)),v(0.014,0.180,0.014),0xc9d6da,rz(1.571))
+    soft(mut w,k,rack,c.add(v(0.0,0.0,-0.004)),v(0.148,0.190,0.090),0xd8492e,0.020)
+    soft(mut w,k,rack,c.add(v(0.0,0.092,0.004)),v(0.132,0.018,0.052),DARK,0.006)
+    soft(mut w,k,rack,c.add(v(0.0,-0.060,0.040)),v(0.118,0.026,0.018),DARK,0.006)
+    let face = cell(mut w,0.0,0.875,0.375,0.125)
+    let _ = put(mut w,rack,face,k.control,c.add(v(0.0,0.012,0.0415)),v(0.123,0.041,1.0),0xffffff)
+    let lamp = put(mut w,rack,k.cylinder,k.lamp,c.add(v(0.0,0.056,0.041)),v(0.022,0.010,0.022),LEMON,rx(1.571))
+    // Short links up to the notice board.
+    for s in HOLDS {
+        let _ = put(mut w,rack,k.cylinder,k.steel,v(0.150*s,1.622,-0.515),v(0.012,0.100,0.012),0xc9d6da,rx(-0.62))
+        let _ = put(mut w,rack,k.cylinder,k.paint,v(0.150*s,1.594,-0.488),v(0.026,0.030,0.026),DARK,rz(1.571))
+    }
+    let board = group(mut w,k)
+    w.set_parent(board,.Some(root))
+    soft(mut w,k,board,v(0.0,0.0,-0.020),v(0.530,0.222,0.028),INK,0.014)
+    for s in HOLDS { soft(mut w,k,board,v(0.222*s,0.100,-0.010),v(0.030,0.040,0.034),LEMON,0.006) }
+    let _ = put(mut w,board,k.screen,k.board,v(0.0,0.0,-0.0045),v(0.506,0.198,1.0),0xffffff)
+    let cards = [root;6]
+    let at = [math.Vec3.ZERO;6]
+    for i in 0..DECK {
+        let e = group(mut w,k)
+        w.set_parent(e,.Some(root))
+        block(mut w,k,e,v(0.0,0.0,-CARD.z*0.5),CARD,0xf4e7c4)
+        let print = cell(mut w,(i%3).to_f32()*0.3125,(i/3).to_f32()*0.4186,0.3125,0.4186)
+        let _ = put(mut w,e,print,k.control,v(0.0,0.0,0.0006),v(CARD.x,CARD.y,1.0),0xffffff)
+        cards[i] = e
+        at[i] = ticket_spot(i,DECK)
+    }
+    w.set_shown(root,false)
+    Tray {root,rack,board,lamp,cards,at}
+}
+
+/// A new hand of cards. Whatever a glove was holding belongs to the old one.
+fn Game.deal(mut g: Game, count: u64, deck: u32) {
+    g.xr.tray.count = std.num.min(count,DECK)
+    g.xr.tray.deck = deck
+    g.xr.tray.punched = 0
+    for i in 0..DECK {
+        g.xr.tray.at[i] = ticket_spot(i,g.xr.tray.count).add(v(0.0,0.10+0.03*i.to_f32(),0.0))
+    }
+    for h in 0..2u64 { if g.xr.grab[h] >= TICKET { g.xr.grab[h] = FREE } }
+}
+
+fn Game.punch(mut g: Game, mut w: bxr.World, ticket: u32) {
+    if g.xr.tray.punched != 0 { return }
+    g.xr.tray.punched = 1+(ticket-TICKET).to_u64()
+    g.xr.tray.since = 0.0
+    g.xr.cue = CUE_PUNCH
+    for h in 0..2u32 { w.haptic(h,0.75,70.0) }
+}
+
+/// The card a distant ray rests on. Reaching is better, but nobody has to.
+fn Game.pointed(g: Game, aim: bxr.input.Pose) -> (u32, math.Vec3) {
+    let dir = aim.forward()
+    let plane: f32 = -0.446
+    if dir.z > -0.05 || aim.pos.z < plane || g.xr.tray.out < 0.9 { return (FREE,math.Vec3.ZERO) }
+    let p = aim.pos.add(dir.scale((plane-aim.pos.z)/dir.z)).sub(g.xr.tray.shift)
+    for i in 0..g.xr.tray.count {
+        let d = p.sub(ticket_spot(i,g.xr.tray.count))
+        if d.x.abs() < 0.063 && d.y.abs() < 0.082 { return (TICKET+i.to_u32(),p.add(g.xr.tray.shift)) }
+    }
+    (FREE,math.Vec3.ZERO)
+}
+
+fn facing(from: math.Vec3, eye: math.Vec3) -> math.Quat {
+    let d = eye.sub(from)
+    ry(std.f32.atan2(d.x,d.z)).mul(rx(-std.f32.atan2(d.y,std.f32.hypot(d.x,d.z))))
+}
+
+/// Animate the paper in cab space. The root is already where the driver sits.
+fn Game.shuffle(mut g: Game, mut w: bxr.World, eye: math.Vec3, open: bool, notice: bool, dt: f32) {
+    let left = g.xr.left
+    let t = g.xr.tray
+    t.shift = if g.tape.playing {v(0.0,-0.41,0.05)} else {math.Vec3.ZERO}
+    t.out = haul.toward(t.out,if open {1.0} else {0.0},dt*3.4)
+    t.fold = haul.toward(t.fold,if open || notice {1.0} else {0.0},dt*3.0)
+    let shown = t.out > 0.001 || t.fold > 0.001
+    w.set_shown(t.root,shown)
+    let ease = std.f32.smoothstep(0.0,1.0,t.out)
+    let drop = v(0.0,0.62*(1.0-ease),-0.10*(1.0-ease))
+    w.set_shown(t.rack,t.out > 0.001)
+    w.set_pos(t.rack,drop)
+    w.set_shown(t.board,t.fold > 0.001)
+    let hinge = std.f32.smoothstep(0.0,1.0,t.fold)
+    w.set_pos(t.board,v(0.0,1.735+0.30*(1.0-hinge),-0.575))
+    w.set_rot(t.board,rx(0.24-1.40*(1.0-hinge)))
+    if t.punched != 0 { t.since += dt }
+    w.set_color(t.lamp,tint(if t.punched != 0 {0x4dff8f} else {LEMON}))
+    for i in 0..DECK {
+        let e = t.cards[i]
+        let id = TICKET+i.to_u32()
+        let visible = shown && t.out > 0.05 && i < t.count && !(t.punched == i+1 && t.since > 0.42)
+        w.set_shown(e,visible)
+        if !visible { continue }
+        let spot = ticket_spot(i,t.count)
+        let goal = spot.add(drop)
+        let pace: f32 = 11.0
+        let turn = rx(-0.07)
+        let near = false
+        for h in 0..2u64 {
+            if g.xr.grab[h] == id {
+                goal = g.xr.hold[h].add(v(0.0,0.052,0.012)).sub(t.shift)
+                pace = 38.0
+                turn = facing(goal,eye)
+            } else if g.xr.near[h] == id && g.xr.grab[h] == FREE { near = true }
+        }
+        if near { goal = goal.add(v(0.0,0.006,0.022)) }
+        if t.punched == i+1 {
+            goal = slot_at(left).add(v(0.0,0.060-0.17*std.f32.smoothstep(0.08,0.40,t.since),0.0))
+            pace = 45.0
+        }
+        t.at[i] = t.at[i].lerp(goal,1.0-std.f32.exp(-dt*pace))
+        w.set_pos(e,t.at[i])
+        w.set_rot(e,turn)
+        w.set_scale(e,one(if near {1.05} else {1.0}))
+    }
+    if t.punched != 0 && t.since > 0.55 {
+        g.xr.action = 10+t.punched.to_u32()
+        t.count = 0
+        t.punched = 0
+    }
+    g.xr.tray = t
+}

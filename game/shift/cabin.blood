@@ -1,0 +1,241 @@
+/// Everything in the cab that a hand can work, on top of what each truck
+/// already has. Positions are metres in the vehicle frame, forward is -Z.
+namespace shift
+
+const FREE: u32 = 0
+const HELM: u32 = 1
+const LIFT: u32 = 2
+const TILT: u32 = 3
+const HORN: u32 = 4
+const LIGHTS: u32 = 5
+const DRIVE: u32 = 6
+const EXTEND: u32 = 7
+const KEY_ID: u32 = 8
+const SWEEP: u32 = 9
+const SPECIAL: u32 = 10
+const RESEAT: u32 = 11
+const DUCK: u32 = 12
+/// Job tickets are 20 and up.
+const TICKET: u32 = 20
+
+const WHEEL: math.Vec3 = math.Vec3 {x:0.0,y:1.13,z:-0.32}
+const RIM: f32 = 0.205
+const HALF_CAP: f32 = 0.027
+
+@derive(Copy)
+struct Cabin {
+    root: bxr.Entity
+    drive: bxr.Entity
+    extend: bxr.Entity
+    key: bxr.Entity
+    caps: [bxr.Entity;3]
+    screen: bxr.Entity
+    duck: bxr.Entity
+    /// The safety bar across the door, and the seat handle.
+    bar: bxr.Entity
+    perch: bxr.Entity
+    halo: bxr.Entity
+    spark: bxr.Entity
+    reaches: bool
+    /// The toy's own body once it has been thrown.
+    toy: Option<bxr.phys.BodyId> = .None
+    flown: f32 = 0.0
+}
+
+fn flip(left: bool) -> f32 { if left {-1.0} else {1.0} }
+
+fn drive_base(left: bool) -> math.Vec3 { v(-0.405*flip(left),0.774,-0.17) }
+fn drive_knob(left: bool, gas: f32) -> math.Vec3 { drive_base(left).add(rx(-0.36*gas).mul_vec3(v(0.0,0.236,0.0))) }
+fn extend_base(left: bool) -> math.Vec3 { v(0.285*flip(left),0.774,-0.17) }
+fn extend_knob(left: bool, out: f32) -> math.Vec3 { extend_base(left).add(rx(-0.36*out).mul_vec3(v(0.0,0.236,0.0))) }
+
+fn key_rotation() -> math.Quat { rx(-0.42) }
+fn key_barrel(left: bool) -> math.Vec3 { v(0.345*flip(left),0.880,-0.392) }
+fn key_grip(left: bool) -> math.Vec3 { key_barrel(left).add(key_rotation().mul_vec3(v(0.0,0.0,0.046))) }
+
+fn cap_rotation(left: bool) -> math.Quat { rz(-0.42*flip(left)).mul(rx(0.30)) }
+fn cap_position(left: bool, i: u64) -> math.Vec3 {
+    v(-0.530*flip(left),0.806,-0.165).add(cap_rotation(left).mul_vec3(v(0.0,0.022,-0.074+i.to_f32()*0.074)))
+}
+
+/// The seat handle rides on the chair, so it stays where the hand expects it.
+fn perch_knob(left: bool, seat: math.Vec2) -> math.Vec3 { v(0.318*flip(left),0.915+seat.x,0.075+seat.y) }
+
+fn shelf_spot(left: bool) -> math.Vec3 { v(0.415*flip(left),1.452,-0.562) }
+
+/// A switch that a fingertip presses along its local -Y.
+fn pressable(left: bool, id: u32) -> (math.Vec3, math.Quat, f32) {
+    match id {
+        LIGHTS => (fleet.light_position(left),fleet.light_rotation(left),0.032)
+        HORN => (WHEEL.add(fleet.wheel_rotation().mul_vec3(v(0.0,0.044,0.0))),fleet.wheel_rotation(),0.062)
+        _ => (cap_position(left,(id-SWEEP).to_u64()).add(cap_rotation(left).mul_vec3(v(0.0,0.012,0.0))),cap_rotation(left),HALF_CAP)
+    }
+}
+
+/// `x,y` pick a cell of the engraving sheet, four across and four down.
+fn engraving(mut w: bxr.World, k: Workshop, root: bxr.Entity, x: u32, y: u32, at: math.Vec3, width: f32, q: math.Quat) {
+    let m = cell(mut w,x.to_f32()*0.25,y.to_f32()*0.25,0.25,0.25)
+    let _ = put(mut w,root,m,k.plate,at,v(width,width*0.375,1.0),0xffffff,q)
+}
+
+fn stick(mut w: bxr.World, k: Workshop, root: bxr.Entity, at: math.Vec3, color: u32) -> bxr.Entity {
+    soft(mut w,k,root,at.add(v(0.0,-0.010,0.0)),v(0.095,0.014,0.224),DARK,0.006)
+    let pivot = group(mut w,k)
+    w.set_parent(pivot,.Some(root))
+    w.set_pos(pivot,at)
+    let _ = put(mut w,pivot,k.cylinder,k.steel,v(0.0,0.107,0.0),v(0.018,0.215,0.018),0xc9d6da)
+    for i in 0..4u64 {
+        let t = i.to_f32()
+        let _ = put(mut w,pivot,k.cylinder,k.paint,v(0.0,0.004+0.012*t,0.0),v(0.081-t*0.013,0.016,0.081-t*0.013),INK)
+    }
+    let _ = put(mut w,pivot,k.cylinder,k.paint,v(0.0,0.185,0.0),v(0.036,0.05,0.036),DARK)
+    let _ = put(mut w,pivot,k.round,k.lens,v(0.0,0.236,0.0),v(0.082,0.081,0.082),color)
+    pivot
+}
+
+fn rubber_duck(mut w: bxr.World, k: Workshop) -> bxr.Entity {
+    let e = group(mut w,k)
+    let _ = put(mut w,e,k.round,k.lens,v(0.0,-0.008,0.0),v(0.072,0.056,0.090),LEMON)
+    let _ = put(mut w,e,k.round,k.lens,v(0.0,0.008,-0.040),v(0.036,0.030,0.036),LEMON,rx(0.5))
+    let _ = put(mut w,e,k.round,k.lens,v(0.0,0.036,0.020),one(0.050),LEMON)
+    let _ = put(mut w,e,k.round,k.paint,v(0.0,0.030,0.047),v(0.028,0.010,0.026),ORANGE)
+    for s in HOLDS {
+        let _ = put(mut w,e,k.round,k.paint,v(0.014*s,0.044,0.039),one(0.009),DARK)
+        let _ = put(mut w,e,k.round,k.lens,v(0.033*s,-0.004,-0.006),v(0.018,0.032,0.052),0xfa990e)
+    }
+    e
+}
+
+fn furnish(mut w: bxr.World, k: Workshop, left: bool, reaches: bool) -> Cabin {
+    let f = flip(left)
+    let root = group(mut w,k)
+    // The traction console mirrors the hydraulic one.
+    let pad = v(-0.455*f,0.699,-0.143)
+    soft(mut w,k,root,pad,v(0.271,0.128,0.35),INK,0.02)
+    soft(mut w,k,root,pad.add(v(0.0,-0.104,0.005)),v(0.257,0.108,0.326),0x39454f,0.02)
+    let drive = stick(mut w,k,root,drive_base(left),0x37d67a)
+    engraving(mut w,k,root,0,0,drive_base(left).add(v(0.0,0.005,0.140)),0.105,rx(-1.25))
+    let extend = if reaches {
+        soft(mut w,k,root,extend_base(left).add(v(0.0,-0.078,0.0)),v(0.100,0.130,0.250),INK,0.02)
+        engraving(mut w,k,root,2,1,extend_base(left).add(v(0.0,0.005,0.140)),0.095,rx(-1.25))
+        stick(mut w,k,root,extend_base(left),0xb58cff)
+    } else { group(mut w,k) }
+    for i in 0..2u64 {
+        let at = fleet.lever_position(left,i.to_u32(),0.0)
+        engraving(mut w,k,root,1+i.to_u32(),0,v(at.x,0.779,-0.030),0.095,rx(-1.25))
+    }
+    // Ignition: a barrel in the dash, a key that turns, and a tag nobody has read.
+    let q = key_rotation()
+    let barrel = key_barrel(left)
+    soft(mut w,k,root,barrel.add(q.mul_vec3(v(0.0,-0.002,-0.020))),v(0.080,0.084,0.052),INK,0.016)
+    soft(mut w,k,root,barrel.add(v(0.0,-0.075,-0.050)),v(0.050,0.140,0.050),DARK,0.014,rx(0.35))
+    let _ = put(mut w,root,k.cylinder,k.steel,barrel.add(q.mul_vec3(v(0.0,0.010,0.006))),v(0.040,0.012,0.040),0xc9d6da,q.mul(rx(1.571)))
+    engraving(mut w,k,root,3,0,barrel.add(q.mul_vec3(v(0.0,-0.027,0.0068))),0.068,q)
+    let key = group(mut w,k)
+    w.set_parent(key,.Some(root))
+    w.set_pos(key,barrel.add(q.mul_vec3(v(0.0,0.010,0.012))))
+    w.set_rot(key,q)
+    let _ = put(mut w,key,k.cube,k.steel,v(0.0,0.0,0.010),v(0.007,0.004,0.024),0xd8e2e6)
+    soft(mut w,k,key,v(0.0,0.0,0.036),v(0.012,0.040,0.032),RED,0.006)
+    let _ = put(mut w,key,k.ring,k.steel,v(0.0,-0.022,0.038),one(0.020),0xd8e2e6,ry(1.571))
+    soft(mut w,k,key,v(0.0,-0.054,0.038),v(0.005,0.046,0.026),LEMON,0.002)
+    // Three push buttons on the outer edge of the traction console.
+    let slope = cap_rotation(left)
+    soft(mut w,k,root,v(-0.530*f,0.806,-0.165),v(0.080,0.040,0.246),INK,0.014,slope)
+    let caps = [key,key,key]
+    for i in 0..3u64 {
+        let cap = group(mut w,k)
+        w.set_parent(cap,.Some(root))
+        w.set_pos(cap,cap_position(left,i))
+        w.set_rot(cap,slope)
+        soft(mut w,k,cap,math.Vec3.ZERO,v(0.054,0.024,0.054),[0x35c8dcu32,0xff8b1b,0xd8dde0][i],0.009)
+        engraving(mut w,k,cap,i.to_u32(),2,v(0.0,0.0124,0.0),0.050,rx(-1.571))
+        caps[i] = cap
+    }
+    // Across the door, hinged behind the seat like the bar on a ski lift.
+    let hinge = v(-0.600*f,1.100,0.500)
+    let _ = put(mut w,root,k.cylinder,k.steel,v(hinge.x,0.850,hinge.z),v(0.036,0.500,0.036),0xc9d6da)
+    soft(mut w,k,root,hinge,v(0.052,0.066,0.066),INK,0.016)
+    let bar = group(mut w,k)
+    w.set_parent(bar,.Some(root))
+    w.set_pos(bar,hinge)
+    let _ = put(mut w,bar,k.cylinder,k.steel,v(0.0,0.0,-0.360),v(0.030,0.720,0.030),0xc9d6da,rx(1.571))
+    soft(mut w,k,bar,v(0.0,0.0,-0.520),v(0.050,0.050,0.170),LEMON,0.022)
+    for n in 0..3u64 { soft(mut w,k,bar,v(0.0,0.0,-0.575+0.055*n.to_f32()),v(0.053,0.053,0.016),INK,0.008) }
+    engraving(mut w,k,bar,0,3,v(0.018*f,0.046,-0.360),0.110,ry(1.571*f))
+    let perch = group(mut w,k)
+    w.set_parent(perch,.Some(root))
+    let knob = perch_knob(left,math.Vec2.ZERO)
+    let _ = put(mut w,perch,k.cylinder,k.steel,knob.sub(v(0.0,0.105,0.0)),v(0.018,0.190,0.018),0xc9d6da)
+    soft(mut w,k,perch,knob,v(0.052,0.040,0.074),0xe8eef0,0.018)
+    soft(mut w,k,perch,knob.sub(v(0.0,0.190,0.0)),v(0.060,0.040,0.080),INK,0.012)
+    engraving(mut w,k,perch,1,3,knob.add(v(0.0,0.0206,0.0)),0.060,rx(-1.571))
+    // Dispatch terminal, opposite the rear view monitor.
+    let desk = group(mut w,k)
+    w.set_parent(desk,.Some(root))
+    w.set_pos(desk,v(0.42*f,1.32,-0.535))
+    w.set_rot(desk,ry(-0.51*f).mul(rx(-0.225)))
+    soft(mut w,k,desk,v(0.0,0.0,-0.026),v(0.336,0.222,0.045),INK,0.016)
+    soft(mut w,k,desk,v(0.0,-0.150,-0.046),v(0.045,0.170,0.030),DARK,0.010)
+    let screen = put(mut w,desk,k.screen,k.cabin,v(0.0,0.0,-0.0025),v(0.312,0.195,1.0),0xffffff)
+    let halo = w.spawn(k.round,k.glow,math.Vec3.ZERO)
+    let spark = w.spawn(k.round,k.glow,math.Vec3.ZERO)
+    w.set_shown(halo,false)
+    w.set_shown(spark,false)
+    let duck = rubber_duck(mut w,k)
+    w.set_shown(duck,false)
+    w.set_shown(root,false)
+    Cabin {root,drive,extend,key,caps,screen,duck,bar,perch,halo,spark,reaches}
+}
+
+fn rim(p: math.Vec3) -> math.Vec3 {
+    fleet.wheel_rotation().conjugate().mul_vec3(p.sub(WHEEL))
+}
+
+fn rim_angle(p: math.Vec3) -> f32 {
+    let r = rim(p)
+    std.f32.atan2(r.z,r.x)
+}
+
+fn on_rim(angle: f32) -> math.Vec3 {
+    WHEEL.add(fleet.wheel_rotation().mul_vec3(v(RIM*std.f32.cos(angle),0.0,RIM*std.f32.sin(angle))))
+}
+
+/// Distances are shares of each control's own reach, so a small key wins over a big wheel.
+@derive(Copy)
+struct Pick {
+    id: u32 = FREE
+    away: f32 = 1.0
+}
+
+fn Pick.consider(mut b: Pick, id: u32, share: f32) {
+    if share < b.away { b.id = id; b.away = share }
+}
+
+/// The nearest thing a closing hand would take hold of.
+fn Game.reachable(g: Game, p: math.Vec3) -> Pick {
+    let left = g.xr.left
+    let s = g.state(g.job.driver)
+    let b = Pick {}
+    if g.job.result == jobs.ACTIVE && !g.tape.playing {
+        b.consider(KEY_ID,p.distance(key_grip(left))/0.080)
+        if g.lesson.step == 0 || g.lesson.step == DISMOUNT { b.consider(DOOR,p.distance(door_grip(left))/0.105) }
+        if !g.paused {
+            b.consider(LIFT,p.distance(fleet.lever_position(left,0,s.lever))/0.105)
+            b.consider(TILT,p.distance(fleet.lever_position(left,1,s.pitch))/0.105)
+            b.consider(DRIVE,p.distance(drive_knob(left,g.xr.gas))/0.110)
+            if g.xr.cabin.reaches { b.consider(EXTEND,p.distance(extend_knob(left,g.xr.slide))/0.100) }
+            let r = rim(p)
+            let flat = std.f32.sqrt(r.x*r.x+r.z*r.z)
+            b.consider(HELM,std.f32.hypot(flat-RIM,r.y)/0.105)
+        }
+    }
+    if !g.tape.playing { b.consider(CHAIR,p.distance(perch_knob(left,g.xr.fit))/0.085) }
+    if g.xr.cabin.toy.is_none() && !g.tape.playing { b.consider(DUCK,p.distance(shelf_spot(left))/0.080) }
+    if g.xr.tray.out > 0.8 {
+        for i in 0..g.xr.tray.count {
+            b.consider(TICKET+i.to_u32(),p.distance(ticket_spot(i,g.xr.tray.count).add(g.xr.tray.shift))/0.085)
+        }
+    }
+    b
+}

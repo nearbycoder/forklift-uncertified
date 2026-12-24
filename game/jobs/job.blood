@@ -57,6 +57,8 @@ pub struct Options {
     pub layout: u32 = 0
     pub day: u32 = 0
     pub override_id: u32 = 0
+    /// Orientation: one light box, one straight lane and nothing to hit.
+    pub drill: bool = false
 }
 
 @derive(Copy)
@@ -190,7 +192,7 @@ pub fn Job.new(options: Options) -> Job {
     } else {
         alternative(mut j)
     }
-    if !build || options.layout != 1 { sides(mut j) }
+    if (!build || options.layout != 1) && !options.drill { sides(mut j) }
     if !build {
         // Put dispatch behind a fixed barrier. The introductory stand is
         // beside the first pallet and outside its two access lanes.

@@ -4,21 +4,21 @@ import * as a from '../host/abi.js';
 import { Experience, compile } from '../host/core.js';
 
 export const modes = Object.freeze({career:0,precision:1,destruction:2,stack:3,rush:4,tower:5,million:6,sports:7,night:8,build:9,quiet:10,team:11,daily:12});
-export const commands = Object.freeze({pause:1, recover:2, reissue:3, lights:4, clean:5, finish:6, replay:7, live:8, play:9, seek:10, angle:11, rate:12, place:13, undo:14, event:15, swap:16, center:17, hold:18, assist:19, recent:20});
+export const commands = Object.freeze({pause:1, recover:2, reissue:3, lights:4, clean:5, finish:6, replay:7, live:8, play:9, seek:10, angle:11, rate:12, place:13, undo:14, event:15, swap:16, center:17, hold:18, assist:19, recent:20, deal:21, seat:22, dark:23, fit:24, hop:25});
 export const phases = ['approach','raise','carry','deposit','withdraw','reissue','done','relay','checkpoint','strike','inspect'];
 export const outcomes = ['working','delivered','expired','damage','collapse','left'];
 export const objects = ['gone','pallet','shipment','rack','bollard','trailer','barrier','robot','conveyor','lift','ferry','gate','ball','pin','sign','inflatable','platform','desk'];
 export const notices = ['','impact','dent','fracture','collapse','sweep','spill','delivery','complete','event','reset','blast','lost'];
 export const controls = () => ({gas:0,turn:0,rise:0,tilt:0,extend:0,brake:false,fine:false,special:false,horn:false,boost:false});
 export const view = () => ({yaw:0,pitch:0,height:0,depth:0,gain:1,cam:0,auto:true,vignette:true,markers:true,zoom:1,velocity:1,
-  eye:[0,0,0],aim:[0,0,0],walk:[0,0,0],clock:0,mirror:true});
+  eye:[0,0,0],aim:[0,0,0],walk:[0,0,0],clock:0,mirror:true,arms:1,stature:1.72,turning:0,pace:1.8});
 export const defaults = Object.freeze({mode:0,site:0,seed:18,vehicle:0,quality:1,limit:86,ruined:0,assistants:0,surprises:true,assist:true,
-  layout:0,motor:0,oil:0,tyres:0,ballast:0,paint:0xffb719,wheels:0,dash:0,seat:0,decal:0,left:false,presentation:0,uniform:0});
+  layout:0,motor:0,oil:0,tyres:0,ballast:0,paint:0xffb719,wheels:0,dash:0,seat:0,decal:0,left:false,presentation:0,uniform:0,lesson:false});
 
 export function launch(options = {}) {
   const o = {...defaults,...options};
   return { inputWords:4096, words:Uint32Array.of(2026,o.mode,o.site,o.seed,o.vehicle,o.quality,o.limit,o.ruined,o.assistants,
-    +o.surprises,+o.assist,o.layout,o.motor,o.oil,o.tyres,o.ballast,o.paint,o.wheels,o.dash,o.seat,o.decal,+o.left,o.presentation,o.uniform) };
+    +o.surprises,+o.assist,o.layout,o.motor,o.oil,o.tyres,o.ballast,o.paint,o.wheels,o.dash,o.seat,o.decal,+o.left,o.lesson?3:o.presentation,o.uniform) };
 }
 
 const names = `
@@ -27,7 +27,10 @@ px py pz tx ty tz ax ay az x y z yaw speed lift tilt reach load steer lever pitc
 lower upper precision chaos combo best racks broken swept eggs ruined bonus penalty interruption until paperwork checkpoint pins driver power
 replaying still cursor frames saved angle replayCost price due fragments awake dropped items lights cam paused magnet drops relay signal
 vehicle cleaning edits claims fault lifted maxLift settle fx fy fz ox oy oz last action tapeTime tapeRate compression damage rescue
+lesson meter near cue deck anchorX anchorY anchorZ facing held
 `.trim().split(/\s+/);
+// The first block is full, so the rest follow the stock list.
+const extras = 'foot seatUp seatBack arms fitted fitting carried heavy standX standY standZ standYaw'.split(' ');
 const fields = Object.fromEntries(names.map((name,i)=>[name,1088+i]));
 
 export const shiftModule = (progress) => compile(fetch(new URL('../shift.wasm',import.meta.url)),progress);
@@ -48,6 +51,7 @@ function writeView(b,v,pass) {
   b[1051]=(+v.auto)|(+v.vignette<<1)|(+v.markers<<2)|(+v.mirror<<5);
   b[1054]=pass; b[1055]=v.zoom; b.set(v.eye,1056); b.set(v.aim,1059); b[1062]=v.clock;
   b.set(v.walk,1063); b[1066]=v.velocity;
+  b[1067]=v.arms; b[1068]=v.stature; b[1069]=v.turning; b[1070]=v.pace;
 }
 
 const identity = Float32Array.of(1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1);
@@ -61,6 +65,7 @@ function project(b,ratio,fov) {
 function read(s, x) {
   const b=x.input;
   for (let i=0;i<names.length;i++) s[names[i]]=b[1088+i];
+  for (let i=0;i<extras.length;i++) s[extras[i]]=b[4081+i];
   s.gross=s.lower+s.upper*1e6;
   s.draws=x.out[a.OUT_DRAWS]; s.instances=x.out[a.OUT_INSTANCES]; s.bodies=x.out[a.OUT_BODIES];
   s.triangles=x.out[a.OUT_TRIANGLES]; s.entities=x.out[a.OUT_ENTITIES];

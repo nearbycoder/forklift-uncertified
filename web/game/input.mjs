@@ -118,7 +118,7 @@ export class Driver {
       if(!this.active||!this.sim)return;
       e.preventDefault();
       const v=this.sim.view;
-      if(v.cam===0&&!this.sim.state.replaying)v.depth=clamp(v.depth+e.deltaY*.0006,-.14,.20);
+      if(v.cam===0&&!this.sim.state.replaying)v.depth=clamp(v.depth+e.deltaY*.0006,-.20,.20);
       else v.zoom=clamp(v.zoom+e.deltaY*.00096,.52,1.82);
     },{passive:false});
     canvas.addEventListener('dblclick',()=>dispatch('center'));

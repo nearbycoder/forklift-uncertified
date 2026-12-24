@@ -1,0 +1,258 @@
+/// Orientation. One action at a time: a pale glove shows it, the control
+/// glows, and everything after it stays locked until it has been done.
+/// The page writes the words; which step comes next is decided here.
+namespace shift
+
+const SETTLE: u32 = 1
+const FIT: u32 = 2
+const IGNITION: u32 = 3
+const HONK: u32 = 4
+const STEER: u32 = 5
+const FORWARD: u32 = 6
+const REVERSE: u32 = 7
+const RAISE: u32 = 8
+const LOWER: u32 = 9
+const ENTER: u32 = 10
+const HOIST: u32 = 11
+const CARRY: u32 = 12
+const SET_DOWN: u32 = 13
+const BACK_OUT: u32 = 14
+/// The rest is on foot, and only in a headset.
+const DISMOUNT: u32 = 15
+const STROLL: u32 = 16
+const TOSS: u32 = 17
+const MOUNT: u32 = 18
+const GRADUATE: u32 = 19
+
+const STOP_LINE: f32 = 9.4
+const PRAISE: f32 = 1.15
+
+@derive(Copy)
+struct Lesson {
+    step: u32 = 0
+    /// Share of the current step that is done.
+    meter: f32 = 0.0
+    /// Seconds in this step, and seconds since it was completed.
+    since: f32 = 0.0
+    done: f32 = 0.0
+    clear: bool = false
+    turned: [bool;2] = [false;2]
+    lost: f32 = 0.0
+}
+
+/// Things the driver did this frame that the lesson cares about.
+@derive(Copy)
+struct Deed {
+    ready: bool = false
+    vr: bool = false
+    /// The head of a driver who is out of the cab.
+    at: math.Vec3 = math.Vec3.ZERO
+}
+
+fn Lesson.on(l: Lesson) -> bool { l.step != 0 }
+
+/// Physical locks. A step can use what earlier steps have taught and nothing else.
+fn Lesson.limit(l: Lesson, mut c: haul.Controls) {
+    let s = l.step
+    if s == 0 || s >= GRADUATE { return }
+    c.boost = false
+    c.special = false
+    c.tilt = 0.0
+    c.extend = 0.0
+    if s < STEER { c.turn = 0.0 }
+    let pause = l.clear
+    let (low, high) = match s {
+        FORWARD => (0.0f32,0.42f32)
+        REVERSE => (-0.45f32,0.0f32)
+        ENTER => (-0.45f32,0.45f32)
+        CARRY => (-0.45f32,0.55f32)
+        BACK_OUT => (-0.45f32,0.0f32)
+        _ => (0.0f32,0.0f32)
+    }
+    c.gas = if pause {0.0} else {haul.clamp(c.gas,low,high)}
+    c.rise = if s == RAISE { std.f32.max(0.0,c.rise) }
+        else if s == LOWER || s == SET_DOWN { std.f32.min(0.0,c.rise) }
+        else if s == HOIST { std.f32.max(0.0,c.rise) }
+        else { 0.0 }
+    if pause && s != LOWER { c.rise = 0.0 }
+}
+
+fn Game.teach(mut g: Game, mut w: bxr.World, d: Deed, dt: f32) {
+    let l = g.lesson
+    if l.step == 0 { return }
+    if !d.vr && l.step < HONK { l = Lesson {step:HONK} }
+    if !d.vr && l.step >= DISMOUNT && l.step < GRADUATE { l = Lesson {step:GRADUATE}; g.job.finish(jobs.SUCCESS) }
+    // Putting the headset on before the first horn starts from the top.
+    if d.vr && g.paused && l.step == HONK && l.meter == 0.0 && g.job.yard.time < 0.6 { l = Lesson {step:SETTLE} }
+    l.since += dt
+    let s = g.state(g.job.driver)
+    let guide = g.job.guide
+    let still = s.speed.abs() < 0.25
+    let before = l.meter
+    match l.step {
+        SETTLE => { if d.ready && l.since > 0.4 { l.meter = 1.0 } }
+        FIT => {
+            if g.xr.fitted { l.meter = 1.0 }
+            else if !l.clear { g.xr.fitting = true }
+        }
+        DISMOUNT => { if g.boots.out { l.meter = 1.0 } }
+        STROLL => {
+            let gap = jobs.distance(d.at,g.lesson_pad())
+            l.meter = std.f32.max(l.meter,haul.clamp(1.0-gap/4.0,0.0,0.97))
+            if g.boots.out && gap < 0.80 { l.meter = 1.0 }
+        }
+        TOSS => { l.meter = if g.boots.thrown > 0 {1.0} else if g.boots.kg[0]+g.boots.kg[1] > 0.0 {0.5} else {0.0} }
+        MOUNT => { if !g.boots.out { l.meter = 1.0 } }
+        IGNITION => { if !g.paused { l.meter = 1.0 } }
+        HONK => { if s.horn { l.meter = 1.0 } }
+        STEER => {
+            // Left first, then right, so the wheel gets a full sweep.
+            if !l.turned[0] {
+                l.meter = std.f32.max(l.meter,haul.clamp(-s.steer/0.45,0.0,1.0)*0.5)
+                if s.steer < -0.45 { l.turned[0] = true }
+            } else {
+                l.meter = std.f32.max(l.meter,0.5+haul.clamp(s.steer/0.45,0.0,1.0)*0.5)
+            }
+        }
+        FORWARD => {
+            let run = g.job.spawn.z-STOP_LINE
+            l.meter = std.f32.max(l.meter,haul.clamp((g.job.spawn.z-s.pos.z)/run,0.0,0.97))
+            if s.pos.z < STOP_LINE+0.25 && still { l.meter = 1.0 }
+        }
+        REVERSE => {
+            let back = g.job.spawn.z-0.35
+            l.meter = std.f32.max(l.meter,haul.clamp((s.pos.z-STOP_LINE)/(back-STOP_LINE),0.0,0.97))
+            if s.pos.z > back-0.15 && still { l.meter = 1.0 }
+        }
+        RAISE => { l.meter = haul.clamp((s.lift-haul.LOW)/0.75,0.0,1.0) }
+        LOWER => { l.meter = haul.clamp(1.0-(s.lift-haul.LOW-0.012)/0.75,0.0,1.0) }
+        ENTER => {
+            l.meter = haul.clamp(1.0-guide.dist/7.0,0.0,0.97)
+            if guide.aligned && still { l.meter = 1.0 }
+        }
+        HOIST => {
+            l.meter = haul.clamp((s.lift-haul.LOW)/0.32,0.0,0.97)
+            if guide.phase >= jobs.CARRY && s.lift > 0.38 { l.meter = 1.0 }
+        }
+        CARRY => {
+            l.meter = haul.clamp(1.0-guide.dist/9.0,0.0,0.97)
+            if guide.inside && still { l.meter = 1.0 }
+        }
+        SET_DOWN => {
+            l.meter = haul.clamp(1.0-(s.lift-haul.LOW)/0.35,0.0,0.97)
+            if guide.phase == jobs.WITHDRAW { l.meter = 1.0 }
+        }
+        BACK_OUT => {
+            l.meter = haul.clamp(guide.dist/1.45,0.0,0.97)
+            if g.job.delivered > 0 { l.meter = 1.0 }
+        }
+        _ => {}
+    }
+    if l.clear {
+        l.done += dt
+        if l.done > PRAISE {
+            l = Lesson {step:if l.step == BACK_OUT && !d.vr {GRADUATE} else {l.step+1}}
+            if l.step == TOSS { g.boots.thrown = 0 }
+            if l.step == GRADUATE { g.job.finish(jobs.SUCCESS) }
+        }
+    } else if l.meter >= 1.0 && l.step < GRADUATE {
+        l.clear = true
+        l.done = 0.0
+        g.xr.cue = CUE_STEP
+        for h in 0..2u32 { w.haptic(h,0.55,90.0) }
+    } else if l.step == STEER && before < 0.5 && l.meter >= 0.5 {
+        g.xr.cue = CUE_CLICK
+    }
+    // Nobody fails orientation. A dropped box or a scenic detour is put right.
+    let astray = l.step >= FORWARD && l.step < DISMOUNT && (s.pos.x.abs() > 4.6 || s.pos.z > 17.0 || s.pos.z < -11.5)
+    let dropped = l.step >= ENTER && l.step < BACK_OUT && guide.phase == jobs.REISSUE
+    if (astray || dropped) && g.job.result == jobs.ACTIVE {
+        l.lost += dt
+        if l.lost > 1.6 {
+            g.job.recover(l.step >= ENTER)
+            l = Lesson {step:if l.step >= ENTER {ENTER} else {l.step}}
+            g.xr.cue = CUE_LATER
+        }
+    } else { l.lost = 0.0 }
+    g.lesson = l
+}
+
+/// The control or place this step is about, in cab space, and the size of its glow.
+fn Game.subject(g: Game) -> Option<(math.Vec3, f32)> {
+    let left = g.xr.left
+    let s = g.state(g.job.driver)
+    match g.lesson.step {
+        DISMOUNT => .Some((door_grip(left),0.125))
+        IGNITION => .Some((key_grip(left),0.085))
+        HONK => .Some((WHEEL.add(fleet.wheel_rotation().mul_vec3(v(0.0,0.050,0.0))),0.135))
+        STEER => .Some((on_rim(if left {std.f32.PI} else {0.0}),0.115))
+        FORWARD | REVERSE | ENTER | CARRY | BACK_OUT => .Some((drive_knob(left,g.xr.gas),0.115))
+        RAISE | LOWER | HOIST | SET_DOWN => .Some((fleet.lever_position(left,0,s.lever),0.115))
+        _ => .None
+    }
+}
+
+fn wave(x: f32, a: f32, b: f32) -> f32 { std.f32.smoothstep(a,b,x) }
+
+/// The pale glove. Reach, take hold, do the thing, let go, again.
+fn Game.demonstrate(mut g: Game, mut w: bxr.World) {
+    let l = g.lesson
+    let glove = g.xr.ghost
+    let step = l.step
+    let left = g.xr.left
+    let f = flip(left)
+    let busy = l.clear || l.since < 0.9 || step < FIT || step > DISMOUNT
+    // It gets out of the way once a real hand is on the control.
+    for h in 0..2u64 { if g.xr.grab[h] != FREE || g.xr.press[h] != FREE { busy = true } }
+    w.set_shown(glove.root,!busy)
+    if busy { return }
+    let t = std.f32.rem_euclid(l.since-0.9,3.0)/3.0
+    let come = wave(t,0.0,0.24)*(1.0-wave(t,0.86,1.0))
+    let shut = wave(t,0.22,0.32)*(1.0-wave(t,0.78,0.86))
+    let act = wave(t,0.34,0.62)*(1.0-wave(t,0.80,0.90))
+    let traction = step == DISMOUNT || step == FORWARD || step == REVERSE || step == ENTER || step == CARRY || step == BACK_OUT
+    // Traction is on the other side of the seat from the hydraulics.
+    let side = if traction {-f} else {f}
+    let q = wristed(side,1.05,-0.25)
+    let curl = blend(RELAXED,GRIPPING,shut)
+    let away = v(0.02*side,0.11,0.16)
+    let at = math.Vec3.ZERO
+    if step == FIT {
+        q = hug(wristed(side,0.35),0.0)
+        at = on_rim(if left {std.f32.PI} else {0.0})
+    } else if step == DISMOUNT {
+        q = wristed(side,1.35,0.0)
+        at = door_grip(left).add(v(0.0,0.20*act,0.05*act))
+    } else if step == IGNITION {
+        curl = blend(RELAXED,PINCHING,shut)
+        q = rz(-1.05*act).mul(wristed(side,0.35,-0.12))
+        let tip = fingertips(bxr.input.Pose {pos:math.Vec3.ZERO,rot:q},side)
+        at = key_grip(left).sub(tip)
+    } else if step == HONK {
+        curl = FLAT
+        q = wristed(side,1.45,0.35)
+        let hub = WHEEL.add(fleet.wheel_rotation().mul_vec3(v(0.0,0.075+0.10*(1.0-act),0.02)))
+        at = hub
+        away = v(0.03*side,0.09,0.14)
+    } else if step == STEER {
+        let sweep = if l.turned[0] {1.0} else {-1.0}
+        let angle = (if left {std.f32.PI} else {0.0})+act*sweep*0.85
+        at = on_rim(angle)
+        q = hug(wristed(side,0.35),angle)
+    } else {
+        let push = if step == FORWARD || step == ENTER || step == CARRY || step == LOWER || step == SET_DOWN {1.0} else {-1.0}
+        at = if traction {drive_knob(left,push*act)} else {fleet.lever_position(left,0,-push*act)}
+        curl = blend(RELAXED,CUPPED,shut)
+        at = at.add(v(0.0,0.016,0.0))
+    }
+    at = at.add(away.scale(1.0-come))
+    glove.place(mut w,skeleton(bxr.input.Pose {pos:at,rot:q},side,curl))
+}
+
+/// Turn a hand the short way until it wraps the rim at `angle`.
+fn hug(q: math.Quat, angle: f32) -> math.Quat {
+    let tangent = fleet.wheel_rotation().mul_vec3(v(-std.f32.sin(angle),0.0,std.f32.cos(angle)))
+    let axis = q.mul_vec3(math.Vec3.Z)
+    let toward = if axis.dot(tangent) < 0.0 {tangent.neg()} else {tangent}
+    math.Quat.from_rotation_arc(axis,toward).mul(q)
+}

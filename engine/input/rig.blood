@@ -65,6 +65,18 @@ pub fn Rig.apply(r: Rig, mut f: Frame) {
     f.light.dir = q.mul_vec3(f.light.dir)
 }
 
+/// Moves one hand, its ray and its fingers together, for an experience that lends someone a longer reach.
+pub fn Frame.shift_hand(mut f: Frame, hand: u64, by: math.Vec3) {
+    f.hands[hand].grip.pos = f.hands[hand].grip.pos.add(by)
+    f.hands[hand].aim.pos = f.hands[hand].aim.pos.add(by)
+    if !f.has_joints(hand) { return }
+    for j in 0..bxr.abi.JOINT_COUNT {
+        let joint = f.joint(hand, j)
+        joint.pos = joint.pos.add(by)
+        put_pose(mut f.joint_words, joint_word(hand, j), joint)
+    }
+}
+
 /// A pose that was in `from`'s world, carried along to where the same point of the room now is.
 pub fn Rig.carry(to: Rig, from: Rig, p: Pose) -> Pose { to.to_world(from.to_room(p)) }
 

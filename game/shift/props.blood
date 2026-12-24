@@ -29,6 +29,7 @@ struct Workshop {
     cube: bxr.MeshId
     soft: bxr.MeshId
     round: bxr.MeshId
+    rod: bxr.MeshId
     cylinder: bxr.MeshId
     disc: bxr.MeshId
     ring: bxr.MeshId
@@ -41,6 +42,8 @@ struct Workshop {
     lamp: bxr.MaterialId
     line: bxr.MaterialId
     glow: bxr.MaterialId
+    mark: bxr.MaterialId
+    corners: bxr.MeshId
     liquid: bxr.MaterialId
     lens: bxr.MaterialId
     glass: bxr.MaterialId
@@ -48,6 +51,9 @@ struct Workshop {
     feed: bxr.MaterialId
     cabin: bxr.MaterialId
     control: bxr.MaterialId
+    board: bxr.MaterialId
+    plate: bxr.MaterialId
+    ghost: bxr.MaterialId
 }
 
 fn Workshop.new(mut w: bxr.World) -> Workshop {
@@ -56,6 +62,7 @@ fn Workshop.new(mut w: bxr.World) -> Workshop {
         cube: w.mesh(bxr.geo.cuboid(math.Vec3.ONE))
         soft: w.mesh(bxr.geo.soft_box(1))
         round: w.mesh(bxr.geo.icosphere(0.5, 1))
+        rod: w.mesh(bxr.geo.soft_rod(10, 2))
         cylinder: w.mesh(bxr.geo.cylinder(0.5, 1.0, 12))
         disc: w.mesh(bxr.geo.disc(0.5, 18))
         ring: w.mesh(bxr.geo.ring(0.42, 0.5, 32))
@@ -68,14 +75,49 @@ fn Workshop.new(mut w: bxr.World) -> Workshop {
         lamp: w.material(bxr.Material { color: one(5.0), shade: bxr.abi.SHADE_UNLIT })
         line: w.material(bxr.Material { color: one(3.20), shade: bxr.abi.SHADE_UNLIT, flags: bxr.abi.MATF_TWO_SIDED })
         glow: w.material(bxr.Material { color: one(2.0), shade: bxr.abi.SHADE_UNLIT, flags: bxr.abi.MATF_BLEND | bxr.abi.MATF_NO_DEPTH_WRITE, opacity: 0.24 })
+        mark: w.material(bxr.Material { color: one(3.0), shade: bxr.abi.SHADE_UNLIT, flags: bxr.abi.MATF_BLEND | bxr.abi.MATF_NO_DEPTH_WRITE, opacity: 0.88 })
+        corners: w.mesh(brackets())
         liquid: w.material(bxr.Material { color: v(0.032, 0.65, 0.97), roughness: 0.05, metallic: 0.42, flags: bxr.abi.MATF_BLEND, opacity: 0.82 })
         lens: w.material(bxr.Material { color: one(1.0), roughness: 0.2, metallic: 0.42 })
         glass: w.material(bxr.Material { color: v(0.50, 1.44, 1.9), roughness: 0.072, metallic: 0.77, emissive: v(0.14, 0.22, 0.29) })
         shade: w.material(bxr.Material { shade: bxr.abi.SHADE_UNLIT, color: v(0.003, 0.007, 0.011), texture: 2, flags: bxr.abi.MATF_BLEND | bxr.abi.MATF_NO_DEPTH_WRITE })
         feed: w.material(bxr.Material { shade: bxr.abi.SHADE_UNLIT, texture: 3, color: one(1.0), params: math.Vec4.new(1.0,1.0,0.0,0.0) })
-        cabin: w.material(bxr.Material { shade: bxr.abi.SHADE_UNLIT, texture: 4, layer: 1, color: one(1.0), params: math.Vec4.new(1.0,0.0,0.0,0.0), flags: bxr.abi.MATF_BLEND | bxr.abi.MATF_NO_DEPTH_WRITE })
-        control: w.material(bxr.Material { shade: bxr.abi.SHADE_UNLIT, texture: 5, layer: 2, color: one(1.0), params: math.Vec4.new(1.0,0.0,0.0,0.0), flags: bxr.abi.MATF_BLEND | bxr.abi.MATF_NO_DEPTH_WRITE })
+        // Printed matter from the page: 4 terminal, 5 job tickets, 6 notice board, 7 engraved plates.
+        cabin: printed(mut w, 4)
+        control: printed(mut w, 5)
+        board: printed(mut w, 6)
+        plate: printed(mut w, 7)
+        ghost: w.material(bxr.Material { color: v(0.30, 1.9, 2.3), shade: bxr.abi.SHADE_UNLIT, flags: bxr.abi.MATF_ROUND | bxr.abi.MATF_BLEND | bxr.abi.MATF_NO_DEPTH_WRITE, opacity: 0.42, layer: 3 })
     }
+}
+
+/// Eight corners of a box and none of its sides: what a hand is about to pick up.
+fn moved(at: math.Vec3) -> math.Transform { math.Transform {translation:at} }
+fn brackets() -> bxr.geo.Mesh {
+    let m = bxr.geo.Mesh.new()
+    let long: f32 = 0.20
+    let thin: f32 = 0.022
+    for x in HOLDS { for y in HOLDS { for z in HOLDS {
+        let at = v(x*0.5,y*0.5,z*0.5)
+        m.append(bxr.geo.cuboid(v(long,thin,thin)),moved(at.sub(v(x*long*0.5,0.0,0.0))))
+        m.append(bxr.geo.cuboid(v(thin,long,thin)),moved(at.sub(v(0.0,y*long*0.5,0.0))))
+        m.append(bxr.geo.cuboid(v(thin,thin,long)),moved(at.sub(v(0.0,0.0,z*long*0.5))))
+    } } }
+    m
+}
+
+fn printed(mut w: bxr.World, texture: u32) -> bxr.MaterialId {
+    w.material(bxr.Material { shade: bxr.abi.SHADE_UNLIT, texture, color: one(1.0), params: math.Vec4.new(1.0,0.0,0.0,0.0) })
+}
+
+/// One cell of a printed sheet, counted from its top left corner. The quad is one metre square.
+fn cell(mut w: bxr.World, x: f32, y: f32, width: f32, height: f32) -> bxr.MeshId {
+    let m = bxr.geo.quad(1.0, 1.0)
+    for i in 0..4u64 {
+        let uv = m.uv(i)
+        m.set_uv(i, math.Vec2.new(x + uv.x * width, 1.0 - y - (1.0 - uv.y) * height))
+    }
+    w.mesh(move m)
 }
 
 fn group(mut w: bxr.World, k: Workshop) -> bxr.Entity { w.spawn(k.empty, k.paint, math.Vec3.ZERO) }
@@ -93,8 +135,8 @@ fn block(mut w: bxr.World, k: Workshop, root: bxr.Entity, at: math.Vec3, size: m
     let _ = put(mut w, root, k.cube, k.paint, at, size, color, rotation)
 }
 
-fn soft(mut w: bxr.World, k: Workshop, root: bxr.Entity, at: math.Vec3, size: math.Vec3, color: u32, radius: f32 = 0.035) {
-    let e = put(mut w, root, k.soft, k.vinyl, at, size, color)
+fn soft(mut w: bxr.World, k: Workshop, root: bxr.Entity, at: math.Vec3, size: math.Vec3, color: u32, radius: f32 = 0.035, rotation: math.Quat = math.Quat.IDENTITY) {
+    let e = put(mut w, root, k.soft, k.vinyl, at, size, color, rotation)
     w.set_param(e, radius)
 }
 
@@ -169,6 +211,7 @@ fn prop(mut w: bxr.World, k: Workshop, o: haul.Object) -> bxr.Entity {
         for n in HOLDS {
             let _ = put(mut w, root, k.cylinder, k.paint, v(0.0, 0.225 + n * 0.045, 0.0), v(0.23, 0.046, 0.23), RED)
         }
+        w.set_scale(root, one(o.size.y / 1.22))
     } else if o.kind == haul.BALL {
         let _ = put(mut w, root, k.round, k.lens, math.Vec3.ZERO, o.size, [0xc63156u32, 0x5332c0, 0x138da0, 0x141d35][o.body.slot.to_u64() % 4])
     } else if o.kind == haul.FLOAT {
