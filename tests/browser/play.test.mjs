@@ -106,7 +106,7 @@ test('orientation teaches the keys one at a time and certifies the driver',{time
     const reach=n=>q.waitForFunction(n=>shiftDesk.sim.state.lesson>=n,n,{timeout:15000}).catch(async()=>{throw Error('Stuck on step '+await q.evaluate(()=>shiftDesk.sim.state.lesson)+' before '+n)});
     const on=async(key,done)=>{await q.keyboard.down(key);try{await q.waitForFunction(done,null,{timeout:20000,polling:16})}finally{await q.keyboard.up(key)}};
     await reach(4);await on('KeyH',()=>shiftDesk.sim.state.lesson>4||shiftDesk.sim.state.meter>=1);await reach(5);
-    await q.keyboard.down('KeyA');await q.waitForTimeout(900);await q.keyboard.up('KeyA');await q.keyboard.down('KeyD');await q.waitForTimeout(1200);await q.keyboard.up('KeyD');await reach(6);
+    await on('KeyA',()=>shiftDesk.sim.state.meter>=.5);await on('KeyD',()=>shiftDesk.sim.state.lesson>5||shiftDesk.sim.state.meter>=1);await reach(6);
     await on('KeyW',()=>shiftDesk.sim.state.z<9.8);await reach(7);await q.waitForTimeout(900);
     await on('KeyS',()=>shiftDesk.sim.state.z>12.3);await reach(8);await q.waitForTimeout(900);
     await on('KeyE',()=>shiftDesk.sim.state.lesson>8||shiftDesk.sim.state.meter>=1);await reach(9);
