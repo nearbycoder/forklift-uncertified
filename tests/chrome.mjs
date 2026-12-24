@@ -18,6 +18,19 @@ export async function start({width=1400,height=850,dist=false,origin=null,mobile
       ...(process.env.SOFTWARE_GL?['--use-angle=swiftshader']:[])
     ]});
     const page=await browser.newPage({viewport:{width,height},isMobile:mobile,hasTouch:mobile});
+    // A machine without a graphics chip spends its whole day drawing, and the game
+    // falls behind the hands that play it. So draw a frame every two seconds and run them all.
+    if(process.env.SOFTWARE_GL)await page.addInitScript(()=>{
+      let frame=-1,drawn=-1e9,on=true;
+      for(const k of ['drawElements','drawArrays','drawElementsInstanced','drawArraysInstanced']) {
+        const draw=WebGL2RenderingContext.prototype[k];
+        WebGL2RenderingContext.prototype[k]=function(...a){
+          const now=document.timeline.currentTime;
+          if(now!==frame){frame=now;on=now-drawn>2000;if(on)drawn=now}
+          if(on)draw.apply(this,a);
+        };
+      }
+    });
     const errors=[];
     page.on('pageerror',e=>{console.error(e);errors.push(e.message)});
     page.on('console',entry=>{

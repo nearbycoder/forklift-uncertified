@@ -54,7 +54,7 @@ Open the address it prints. VR needs HTTPS or `localhost`. For a headset on USB,
 
 ### Change the game
 
-The simulation, cab, trucks and warehouses are written in [Blood](https://github.com/anomalyco/blood). On Linux, macOS on Apple silicon, or Windows with WSL:
+The simulation, cab, trucks and warehouses are written in [Blood](https://github.com/anomalyco/blood). On Linux, macOS on Apple silicon, or Windows with WSL. You also need `clang` and `lld` from LLVM 19 or later:
 
 ```sh
 sh tools/install-blood.sh    # on Windows, run this inside WSL

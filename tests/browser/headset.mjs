@@ -20,7 +20,11 @@ export async function wear(options={}) {
   });
   await page.goto(app.origin+'/play.html');
   await page.waitForFunction(()=>window.shiftDesk?.vr&&shiftDesk.desk.visible,null,{timeout:60000});
-  const wait=ms=>page.waitForTimeout(ms);
+  // Clock time, and enough frames for the game to have noticed.
+  const wait=ms=>page.evaluate(async ms=>{
+    const end=performance.now()+ms;
+    for(let n=0;n<ms/33||performance.now()<end;n++)await new Promise(requestAnimationFrame);
+  },ms);
   const until=(f,arg,timeout=12000)=>page.waitForFunction(f,arg,{timeout});
   const me={
     app,page,wait,until,kind:'controllers',
@@ -39,7 +43,7 @@ export async function wear(options={}) {
     roll:(hand,a)=>page.evaluate(([h,a])=>device.controllers[h].quaternion.set(0,0,Math.sin(a/2),Math.cos(a/2)),[hand,a]),
     /** Moves a tracked grip, or a bare hand's pinch, to a point in the cab. Returns how far off it ended. */
     to:(hand,at)=>page.evaluate(async([kind,hand,at])=>{
-      const pause=()=>new Promise(ok=>setTimeout(ok,60)),b=()=>shiftDesk.sim.x.input,base=80+232*(hand==='left'?0:1);
+      const pause=async()=>{const end=performance.now()+60;for(let n=0;n<3||performance.now()<end;n++)await new Promise(requestAnimationFrame)},b=()=>shiftDesk.sim.x.input,base=80+232*(hand==='left'?0:1);
       const where=()=>kind==='hands'?[0,1,2].map(i=>(b()[base+32+4*8+i]+b()[base+32+9*8+i])/2):[...b().slice(base+8,base+11)];
       const s=shiftDesk.sim.state,want=[s.anchorX+at[0],s.anchorY+at[1]-1.53-s.seatUp,s.anchorZ+at[2]-.2-s.seatBack],c=device[kind][hand];
       for(let i=0;i<4;i++){await pause();const n=where();c.position.set(c.position.x+want[0]-n[0],c.position.y+want[1]-n[1],c.position.z+want[2]-n[2])}

@@ -17,7 +17,7 @@ npm ci
 npm run dev
 ```
 
-Only changes to Blood code or content need the compiler: `sh tools/install-blood.sh`, inside WSL on Windows.
+Only changes to Blood code or content need the compiler: `sh tools/install-blood.sh`, inside WSL on Windows, plus `clang` and `lld` from LLVM 19 or later.
 
 ## Before you open a pull request
 

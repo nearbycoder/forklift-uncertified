@@ -53,7 +53,7 @@ describe('a first shift with controllers',()=>{
     const s=await me.state();assert.ok(s.standY+1.2>1.5,`Eyes ${s.standY+1.2} m from the floor`);
     await me.stick('left',-.38,-.92);await me.until(()=>shiftDesk.sim.state.lesson>16||shiftDesk.sim.state.meter>=1);await me.stick('left',0,0);await me.lesson(17);await me.wait(400);
     await me.page.evaluate(()=>{for(const h of ['left','right'])device.controllers[h].quaternion.set(-.21,0,0,.978)});await me.wait(250);
-    assert.equal((await me.state()).near,15);await me.close('right');await me.wait(600);assert.ok((await me.state()).carried>1);
+    assert.equal((await me.state()).near,15);await me.close('right');await me.until(()=>shiftDesk.sim.state.carried>1);await me.wait(500);
     await me.fling('right');await me.lesson(18);await me.wait(1100);
     await me.press('left','y-button');await me.until(()=>!shiftDesk.sim.state.foot);
     await me.until(()=>shiftDesk.session.receipt,null,15000);
