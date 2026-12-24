@@ -113,7 +113,7 @@ for(const left of [false,true])describe(left?'a left-handed yard':'the yard on f
 
   if(!left)test('the seat handle moves the seat and the setting is kept',async()=>{
     const from=await me.state();await me.to('right',spot.seat);assert.equal((await me.state()).near,14);await me.close('right');
-    await me.page.evaluate(()=>{const p=device.controllers.right.position;p.set(p.x,p.y+.09,p.z)});await me.wait(700);await me.close('right',false);await me.wait(700);
+    await me.page.evaluate(()=>{const p=device.controllers.right.position;p.set(p.x,p.y+.09,p.z)});await me.until(up=>shiftDesk.sim.state.seatUp>up,from.seatUp+.05);await me.close('right',false);await me.wait(700);
     const s=await me.state();assert.ok(s.seatUp>from.seatUp+.04,`Seat rose ${s.seatUp-from.seatUp} m`);
     assert.ok(Math.abs(await me.page.evaluate(()=>shiftDesk.profile.height)-s.seatUp)<.01);
   });
