@@ -1,0 +1,60 @@
+/// Two physical seven-segment windows. Paint the existing segments in place, even while
+/// seeking through an accident replay. The segments all share the instrument needle draw.
+namespace fleet
+
+@derive(Copy)
+struct Display {
+    segments: [bxr.Entity; 21]
+    ink: u32
+    last: u32 = 1000
+}
+
+fn digital(mut w: bxr.World, k: Kit, root: bxr.Entity, s: f32, trim: u32) -> Display {
+    let q = pod_angle(s)
+    let point = pod_position(s).add(q.mul_vec3(v(-0.037 * s, -0.063, 0.067)))
+    let face = pivot(mut w, k, root, point, q)
+    let color = match trim % 4 { 1 => 0xff694bu32, 2 => ICE, 3 => 0xffb074u32, _ => AMBER }
+    block(mut w, k, face, BLACK, math.Vec3.ZERO, v(0.089, 0.066, 0.006))
+    let handles = [root; 21]
+    for digit in 0..3u64 {
+        let x = (digit.to_f32() - 1.0) * 0.025
+        for bar in 0..7u64 {
+            let offset = match bar {
+                0 => xy(0.0, 0.014)
+                1 => xy(0.008, 0.007)
+                2 => xy(0.008, -0.007)
+                3 => xy(0.0, -0.014)
+                4 => xy(-0.008, -0.007)
+                5 => xy(-0.008, 0.007)
+                _ => xy(0.0, 0.0)
+            }
+            let scale = if bar % 3 == 0 { v(0.014, 0.0034, 0.002) } else { v(0.0034, 0.0114, 0.002) }
+            let p = v(x + offset.x, offset.y + 0.0065, 0.0045)
+            handles[digit * 7 + bar] = part(mut w, face, k.box, k.dial, BLACK, p, scale)
+        }
+    }
+    let dot = v(if s < 0.0 { 0.0125 } else { -0.0125 }, -0.0075, 0.0045)
+    let _ = part(mut w, face, k.box, k.dial, color, dot, v(0.004, 0.004, 0.002))
+    Display { segments: handles, ink: tint(color) }
+}
+
+fn Display.show(mut screen: Display, mut w: bxr.World, scaled: f32) {
+    let reading = std.f32.clamp(scaled + 0.5, 0.0, 999.0).to_u32()
+    if reading == screen.last { return }
+    let numerals = [63u32, 6, 91, 79, 102, 109, 125, 7, 127, 111]
+    let off = tint(0x1b2228)
+    let place: u32 = 1
+    for i in 0..3u64 {
+        let digit = (reading / place) % 10
+        let was = (screen.last / place) % 10
+        if digit != was || screen.last == 1000 {
+            let bits = numerals[digit.to_u64()]
+            for j in 0..7u64 {
+                let lit = (bits & (1u32 << j.to_u32())) != 0
+                w.set_color(screen.segments[(2 - i) * 7 + j], if lit { screen.ink } else { off })
+            }
+        }
+        place *= 10
+    }
+    screen.last = reading
+}

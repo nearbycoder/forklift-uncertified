@@ -1,0 +1,195 @@
+namespace shift
+
+fn Game.command(mut g: Game, c: Input) {
+    let x = c.command
+    if x == 0 { return }
+    if x == 17 { g.xr.centered = false; return }
+    if g.tape.playing {
+        match x {
+            8 => { g.tape.playing = false }
+            9 => {
+                if g.tape.cursor >= g.tape.span.to_f32()-1.0 { g.tape.cursor = 0.0 }
+                g.tape.paused = !g.tape.paused
+            }
+            10 => { g.tape.seek(c.arg) }
+            11 => { g.tape.angle = c.arg.to_u32()%4 }
+            12 => { g.tape.speed = haul.clamp(c.arg,0.10,2.0) }
+            _ => {}
+        }
+        return
+    }
+    if x == 7 || x == 20 {
+        g.tape.watch(g.job.yard,x == 20)
+        return
+    }
+    if g.job.result != jobs.ACTIVE { return }
+    match x {
+        1 => { g.paused = !g.paused }
+        2 => { g.job.recover(false) }
+        3 => { g.job.recover(true) }
+        4 => { g.lights = !g.lights }
+        5 => { g.job.yard.cleanup = !g.job.yard.cleanup }
+        6 => { g.job.finish(jobs.CLOCKED_OUT) }
+        13 => { g.signal = if g.job.place(c.arg.to_u32(),c.at,c.heading,c.item) { 1 } else { 2 } }
+        14 => { g.job.undo(); g.signal = 3 }
+        15 => { if g.job.options.mode == jobs.BUILDER || g.presentation == 2 { g.job.interrupt(c.item) } }
+        16 => { if g.trucks.len() > 1 { g.job.driver = 1-g.job.driver; g.job.guide = g.job.measure() } }
+        18 => { g.paused = c.arg > 0.0 }
+        19 => { g.job.options.assist = c.arg > 0.0 }
+        _ => {}
+    }
+}
+
+fn Game.step(mut g: Game, mut w: bxr.World, input: [haul.Controls;2], auto: bool) {
+    let start = g.job.yard.notes.len()
+    if g.job.result == jobs.ACTIVE {
+        g.job.driver_input(input)
+    } else if g.tape.due > 0.0 {
+        g.job.yard.tick([haul.Controls { brake:true };2])
+    } else { return }
+    for i in start..g.job.yard.notes.len() {
+        let n = g.job.yard.notes[i]
+        if n.combo > 0 || n.kind == haul.COLLAPSE || n.kind == haul.SPILL || n.kind == haul.FRACTURE {
+            g.tape.mark(n)
+        }
+        if n.kind == haul.IMPACT || n.kind == haul.DELIVERY || n.kind == haul.BLAST {
+            let force = haul.clamp(n.speed*0.13,0.21,0.82)
+            for hand in 0..2u32 { w.haptic(hand,force,if n.kind == haul.DELIVERY {58.0} else {92.0}) }
+        }
+    }
+    if g.tape.record(g.job.yard) && auto && g.tape.price >= 12000 && g.job.yard.time-g.last_auto>12.0 {
+        g.last_auto = g.job.yard.time
+        g.tape.angle = 0
+        g.tape.watch(g.job.yard)
+    }
+}
+
+fn first_pose(mut g: Game, mut f: bxr.input.Frame) {
+    if f.mode == bxr.abi.MODE_FLAT {
+        g.xr.centered = false
+        return
+    }
+    if !g.xr.centered {
+        g.xr.anchor = f.head.pos
+        g.xr.heading = bxr.input.heading(f.head)
+        g.xr.centered = true
+        g.xr.grab = [0u32;2]
+    }
+}
+
+fn update(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, ctrl: Input) {
+    let dt = haul.clamp(f.dt,0.0,0.078)
+    let immersive = f.mode != bxr.abi.MODE_FLAT
+    let c = ctrl
+    g.signal = 0
+    g.xr.action = 0
+    g.job.yard.notes.clear()
+    if immersive { g.controls(mut w,f,mut c) }
+    g.command(c)
+    let cam = if g.presentation == 1 {4u32} else {c.cam}
+    if cam == 3 && g.camera != 3 {
+        let s = g.state(g.job.driver)
+        g.walking = s.point(v(-1.41,1.63,0.0))
+        g.look_yaw = s.yaw
+    }
+    g.camera = cam
+    if g.tape.playing {
+        g.tape.advance(dt)
+    } else if !g.paused && g.presentation != 1 {
+        let i = g.job.driver
+        if cam == 3 {
+            let d = ry(g.look_yaw+c.look.x).mul_vec3(c.walk)
+            g.walking = g.walking.add(d.scale(dt*2.76))
+            g.walking.x = haul.clamp(g.walking.x,-13.2,13.2)
+            g.walking.y = 1.63
+            g.walking.z = haul.clamp(g.walking.z,-19.1,19.1)
+            c.keys[i] = haul.Controls {brake:true}
+        }
+        c.keys[i].turn *= c.gain
+        g.special = c.keys[i].special
+        g.carry = std.f32.min(g.carry+dt*c.speed,7.0*haul.DT)
+        let auto = !immersive && c.flags&1 != 0 && g.presentation == 0 && g.trucks.len() == 1
+        while g.carry >= haul.DT && !g.tape.playing {
+            g.carry -= haul.DT
+            g.step(mut w,c.keys,auto)
+        }
+    }
+    g.render(mut w,c)
+    g.overlay(mut w,f,c,dt)
+    g.just = false
+}
+
+fn sight(eye: math.Vec3, aim: math.Vec3) -> bxr.input.Pose {
+    let d = aim.sub(eye)
+    let pitch = std.f32.atan2(d.y,std.f32.sqrt(d.x*d.x+d.z*d.z))
+    bxr.input.Pose {pos:eye,rot:ry(bxr.input.heading_of(d)).mul(rx(pitch))}
+}
+
+fn seat(c: Input) -> math.Vec3 { v(0.0,1.53+c.seat.x,0.20+c.seat.y) }
+
+fn inside(p: math.Vec3) -> math.Vec3 {
+    v(haul.clamp(p.x,-13.5,13.5),haul.clamp(p.y,0.26,8.75),haul.clamp(p.z,-19.5,19.5))
+}
+
+fn Game.lens(g: Game, c: Input, immersive: bool) -> bxr.input.Pose {
+    let i = if c.pass == 2 && g.trucks.len()>1 {1-g.job.driver} else {g.job.driver}
+    let s = g.state(i)
+    if c.pass == 1 {
+        return bxr.input.Pose {pos:s.point(v(0.0,1.85,1.08)),rot:ry(s.yaw+std.f32.PI).mul(rx(-0.27))}
+    }
+    if g.camera == 5 { return sight(c.lens,c.aim) }
+    if g.camera == 4 {
+        let focus = v(0.0,1.13,-0.36)
+        let eye = ry(c.look.x).mul(rx(c.look.y)).mul_vec3(v(0.0,0.0,5.52*c.zoom))
+        return sight(focus.add(eye),focus)
+    }
+    let look = if immersive { math.Vec2.ZERO } else { c.look }
+    let direct = ry(s.yaw+look.x)
+    let cab = bxr.input.Pose {
+        pos:s.pos.add(ry(s.yaw).mul_vec3(seat(c)))
+        rot:direct.mul(rx(if immersive {0.0} else {look.y-0.214}))
+    }
+    if g.tape.playing {
+        if g.tape.angle == 3 { return cab }
+        let center = g.tape.focus.lerp(s.forks(),0.21)
+        center.y = haul.clamp(center.y,0.72,5.78)
+        if g.tape.angle == 2 { return sight(inside(center.add(v(0.0,8.0,1.76))),center) }
+        if g.tape.angle == 1 {
+            let pos = s.pos.add(ry(s.yaw).mul_vec3(v(3.82,1.04,-4.32)))
+            return sight(inside(pos),center)
+        }
+        let angle = g.tape.cursor/std.f32.max(1.0,g.tape.span.to_f32())
+        let offset = ry(s.yaw+0.88+angle*1.13+look.x).mul_vec3(v(0.0,1.77+1.52*angle,5.25*c.zoom))
+        return sight(inside(center.add(offset)),center)
+    }
+    if g.camera == 1 {
+        let trail = direct.mul(rx(haul.clamp(look.y-0.45,-1.06,0.06)))
+        let focus = s.pos.add(v(0.0,1.24,0.0)).add(s.forward().scale(0.62))
+        return sight(inside(focus.add(trail.mul_vec3(v(0.0,0.0,5.65*c.zoom)))),focus)
+    }
+    if g.camera == 2 {
+        let target = s.forks()
+        target.y = 0.0
+        let at = inside(target.add(direct.mul_vec3(v(0.0,8.15*c.zoom,1.67))))
+        return sight(at,target)
+    }
+    if g.camera == 3 { return bxr.input.Pose {pos:g.walking,rot:ry(g.look_yaw+look.x).mul(rx(look.y))} }
+    cab
+}
+
+fn Game.rig(g: Game, c: Input) -> bxr.input.Rig {
+    let follow = g.lens(c,true)
+    let yaw = bxr.input.heading(follow)-g.xr.heading
+    bxr.input.Rig {pos:follow.pos.sub(ry(yaw).mul_vec3(g.xr.anchor)),yaw}
+}
+
+fn camera(mut g: Game, mut f: bxr.input.Frame, c: Input) {
+    if f.mode != bxr.abi.MODE_FLAT && c.pass == 0 {
+        let room = g.rig(c)
+        room.apply(mut f)
+        return
+    }
+    let p = g.lens(c,false)
+    f.head = p
+    f.views[0].view = p.rot.conjugate().to_mat4().mul(math.Mat4.from_translation(p.pos.neg()))
+}

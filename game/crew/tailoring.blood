@@ -1,0 +1,230 @@
+namespace crew
+
+// Body proportions, head proportions and wardrobe travel together in dispatch order.
+@derive(Copy)
+struct Cut {
+    id: u32
+    waist: f32
+    height: f32
+    width: f32
+    depth: f32
+    stride: f32
+    head_y: f32
+    face_w: f32
+    face_h: f32
+    skin: u32
+    rose: u32
+    hair: u32
+    shirt: u32
+    sleeve: u32
+    pants: u32
+    boot: u32 = 0x492f31
+}
+
+fn uniform(id: u32) -> Cut {
+    match id {
+        1 => Cut {
+            id, waist: 854.0, height: 495.0, width: 382.0, depth: 251.0, stride: 136.0
+            head_y: 690.0, face_w: 294.0, face_h: 391.0
+            skin: 0xf5a273, rose: 0xeb765c, hair: 0x69332a, shirt: ORANGE, sleeve: BONE, pants: 0x3a4953
+        }
+        2 => Cut {
+            id, waist: 786.0, height: 454.0, width: 489.0, depth: 295.0, stride: 179.0
+            head_y: 642.0, face_w: 361.0, face_h: 351.0
+            skin: 0xea9664, rose: 0xcc684d, hair: 0xbfcdd0, shirt: 0x215f70, sleeve: BONE, pants: 0x22576a
+        }
+        3 => Cut {
+            id, waist: 886.0, height: 480.0, width: 365.0, depth: 230.0, stride: 107.0
+            head_y: 691.0, face_w: 281.0, face_h: 393.0
+            skin: 0xa55639, rose: 0x893630, hair: 0x372635, shirt: BONE, sleeve: BONE, pants: NAVY, boot: INK
+        }
+        4 => Cut {
+            id, waist: 838.0, height: 473.0, width: 489.0, depth: 298.0, stride: 185.0
+            head_y: 654.0, face_w: 354.0, face_h: 371.0
+            skin: 0xffb482, rose: 0xe27c58, hair: 0x913a25, shirt: 0x215c68, sleeve: 0x215c68, pants: 0x354354
+        }
+        5 => Cut {
+            id, waist: 810.0, height: 454.0, width: 393.0, depth: 252.0, stride: 93.0
+            head_y: 634.0, face_w: 343.0, face_h: 353.0
+            skin: 0xe89157, rose: 0xcb5542, hair: 0x2c2939, shirt: YELLOW, sleeve: YELLOW, pants: 0x295462, boot: RED
+        }
+        6 => Cut {
+            id, waist: 841.0, height: 476.0, width: 391.0, depth: 243.0, stride: 103.0
+            head_y: 662.0, face_w: 309.0, face_h: 375.0
+            skin: 0xe4a164, rose: 0xba6340, hair: 0x353042, shirt: 0x773647, sleeve: 0x773647, pants: 0x3b2e45, boot: INK
+        }
+        7 => Cut {
+            id, waist: 863.0, height: 500.0, width: 522.0, depth: 301.0, stride: 171.0
+            head_y: 692.0, face_w: 382.0, face_h: 379.0
+            skin: 0xffac7d, rose: 0xe3785b, hair: 0xe7a341, shirt: NAVY, sleeve: NAVY, pants: 0x242b40, boot: INK
+        }
+        _ => Cut {
+            id: 0, waist: 779.0, height: 470.0, width: 409.0, depth: 255.0, stride: 153.0
+            head_y: 655.0, face_w: 327.0, face_h: 355.0
+            skin: 0xca704b, rose: 0xa84d3c, hair: 0x392632, shirt: ORANGE, sleeve: 0x1d6267, pants: 0x253848, boot: INK
+        }
+    }
+}
+
+fn lower_half(mut w: bxr.World, root: Joint, c: Cut) {
+    let k = root.k
+    root.part(mut w, k.pad, c.pants, 0.0,c.waist-30.0,0.0, c.width*0.86,175.0,c.depth*0.91)
+    for s in [-1.0f32,1.0] {
+        let front = if c.id == 5 { -22.0f32 } else { 48.0f32 }
+        let toe: f32 = match c.id { 2 => 0.31, 4 => 0.265, 5 => -0.09, 6 => 0.06, _ => 0.20 }
+        let foot = root.at(mut w, s*c.stride,0.0,s*front, ry(s*toe))
+        let shoe = if c.id == 6 { 121.0f32 } else { 143.0f32 }
+        let sole = if c.id == 5 { BONE } else { INK }
+        foot.part(mut w, k.pad, sole, 0.0,19.0,44.0, shoe+5.0,38.0,294.0)
+        foot.part(mut w, k.shoe, c.boot, 0.0,77.0,43.0, shoe,119.0,291.0)
+        foot.part(mut w, k.drum, c.boot, 0.0,112.0,0.0, shoe*0.86,71.0,138.0)
+        if c.id <= 2 || c.id == 4 || c.id == 5 {
+            foot.part(mut w, k.pad, if c.id == 5 { BONE } else { 0x302734 },
+                0.0,61.0,141.0, shoe*0.915,60.0,104.0)
+            foot.part(mut w, k.drum, if c.id == 5 { BONE } else { 0x9d5734 },
+                0.0,123.0,0.0, shoe*0.878,15.0,144.0)
+        }
+        let knee = v(s*(c.stride*0.52+c.width*0.101), c.waist*0.515, 31.0+s*front*0.42)
+        let ankle = v(s*c.stride,112.0,s*front)
+        let hip = v(s*c.width*0.202,c.waist+40.0,0.0)
+        let width = c.width*0.39
+        root.link(mut w, k.limb, c.pants, knee.sub(v(0.0,49.0,0.0)),hip, width*1.14,width*1.25)
+        let top = knee.add(v(0.0,53.0,0.0))
+        root.link(mut w,k.limb,c.pants,ankle,top,width,width*1.03)
+        let up = top.sub(ankle).normalize_or_zero()
+        root.link(mut w,k.drum,c.pants,ankle.add(up.scale(24.0)),ankle.add(up.scale(89.0)),width,width*1.04)
+        if c.id <= 2 || c.id == 4 {
+            root.link(mut w,k.drum,if c.id == 2 { ZINC } else { YELLOW },
+                ankle.add(up.scale(70.0)),ankle.add(up.scale(88.0)),width*1.017,width*1.058)
+            root.part(mut w, k.pad, 0x263849, knee.x,knee.y,knee.z+width*0.43,width*0.80,122.0,51.0)
+        }
+    }
+}
+
+// A short collar, shirt front and tie are built out from the chest in that order.
+fn neckwear(mut w: bxr.World, b: Joint, c: Cut) {
+    let k = b.k
+    let h = c.height
+    let z = c.depth * 0.5
+    let outer = c.id == 7 || c.id == 6 || c.id < 2 || c.id == 4
+    let shirt = if c.id == 0 { c.sleeve } else { BONE }
+    if outer {
+        b.part(mut w, k.point, shirt, 0.0,h-164.0,z+1.0, c.width*0.61,264.0,36.0)
+    }
+    if c.id == 1 || c.id == 3 || c.id == 7 {
+        let tie = if c.id == 7 { 83.0f32 } else { 60.0f32 }
+        b.part(mut w, k.limb, RED, 0.0,h-241.0,z+24.0, tie,277.0,28.0, rz(std.f32.PI))
+        b.part(mut w, k.point, RED, 0.0,h-386.0,z+24.0, tie*0.89,50.0,25.0)
+        b.part(mut w, k.pad, 0xec2d37, 0.0,h-105.0,z+27.0, tie,60.0,47.0)
+        if c.id == 7 { b.box(mut w, YELLOW,0.0,h-272.0,z+42.0, 93.0,17.0,14.0, 0.08) }
+    }
+    for s in [-1.0f32,1.0] {
+        let fold = if c.id == 0 { 0x38878au32 } else { 0xf3dbb3u32 }
+        b.part(mut w,k.point,fold,s*63.0,h-96.0,z+23.0,108.0,120.0,35.0,rz(s*0.42))
+        if c.id == 7 || c.id == 4 {
+            let lapel = if c.id == 7 { 0x475774u32 } else { 0x358486u32 }
+            b.part(mut w, k.point, lapel, s*c.width*0.231,h-191.0,z+14.0, 118.0,312.0,38.0, rz(-s*0.40))
+        }
+        if c.id == 6 {
+            b.oval(mut w, TEAL, s*53.0,h-111.0,z+44.0,112.0,77.0,40.0,-s*0.18)
+        }
+    }
+    if c.id == 0 {
+        for n in 0..2u64 { b.dot(mut w,BONE,-16.0,h-152.0-n.to_f32()*60.0,z+34.0,15.0,15.0) }
+    }
+    if c.id == 6 {
+        b.dot(mut w, YELLOW, 0.0,h-111.0,z+65.0, 39.0,39.0,20.0)
+        for i in 0..3u64 { b.dot(mut w, BONE, 0.0,79.0+i.to_f32()*62.0,z+22.0,19.0,19.0) }
+    }
+    if c.id == 7 {
+        b.box(mut w, YELLOW,130.0,h-168.0,z+42.0,15.0,52.0,13.0,-0.61)
+        b.part(mut w, k.point, YELLOW,147.0,h-146.0,z+42.0,51.0,34.0,15.0,rz(2.53))
+        for s in [-1.0f32,1.0] {
+            b.dot(mut w, YELLOW, s*97.0,86.0,z+4.0, 23.0,23.0,16.0)
+            b.dot(mut w, YELLOW, s*97.0,151.0,z+4.0, 23.0,23.0,16.0)
+        }
+    }
+}
+
+fn dress(mut w: bxr.World, b: Joint, c: Cut) {
+    let k = b.k
+    let h = c.height
+    let z = c.depth*0.5
+    let vest = c.id <= 1
+    let overalls = c.id == 2
+    let hoodie = c.id == 5
+    let suspenders = c.id == 3
+    b.part(mut w, k.body, if overalls { BONE } else { c.shirt }, 0.0,h*0.5,0.0, c.width,h,c.depth)
+    b.part(mut w, k.drum, c.skin, 0.0,h+26.0,5.0, c.width*0.363,196.0,155.0)
+    if !hoodie {
+        let collar = if vest { c.sleeve } else { BONE }
+        b.part(mut w,k.drum,collar,0.0,h-10.0,0.0,c.width*0.45,41.0,199.0)
+    }
+    if hoodie {
+        b.part(mut w, k.pad, 0xf4901d, 0.0,h-83.0,-92.0,344.0,229.0,226.0)
+        b.part(mut w, k.pad, 0xf88c19, 0.0,98.0,z-2.0,292.0,124.0,29.0)
+        for s in [-1.0f32,1.0] {
+            b.oval(mut w, 0xffb020, s*98.0,h-50.0,52.0,228.0,103.0,146.0,s*0.55)
+            b.box(mut w, TEAL,s*65.0,h-160.0,z+7.0,24.0,251.0,18.0,-s*0.46)
+            b.box(mut w, BONE,s*90.0,h-140.0,z+13.0,10.0,121.0,9.0,s*0.05)
+        }
+        b.box(mut w, TEAL,0.0,h-296.0,z+23.0,111.0,98.0,12.0)
+        b.box(mut w, PAPER,0.0,h-296.0,z+31.0,99.0,84.0,7.0)
+        b.dot(mut w, c.hair,-17.0,h-287.0,z+36.0,44.0,42.0)
+        b.dot(mut w, c.skin,-17.0,h-297.0,z+39.0,33.0,30.0)
+        b.box(mut w, RED,24.0,h-289.0,z+36.0,27.0,8.0,4.0)
+        return
+    }
+    if overalls {
+        b.part(mut w, k.pad,c.shirt, 0.0,137.0,0.0, c.width*0.915,295.0,c.depth+20.0)
+        b.part(mut w, k.pad,0x2c7f88, 0.0,161.0,z+15.0,221.0,124.0,25.0)
+        b.box(mut w, ZINC,0.0,204.0,z+29.0,197.0,10.0,9.0)
+    } else {
+        neckwear(mut w,b,c)
+    }
+    if vest || suspenders || overalls {
+        let stripe = if vest { YELLOW } else if overalls { c.shirt } else { TEAL }
+        let band: f32 = if vest { 74.0 } else if overalls { 65.0 } else { 40.0 }
+        let top = h-78.0
+        let bottom: f32 = if overalls { 255.0 } else { 39.0 }
+        let x = c.width*0.274
+        for s in [-1.0f32,1.0] {
+            let pos = s*x
+            b.box(mut w, stripe,pos,(top+bottom)*0.5,z-5.0,band,top-bottom,32.0)
+            b.box(mut w, stripe,pos,(top+bottom)*0.5,-z+5.0,band,top-bottom,32.0)
+            b.part(mut w, k.pad,stripe, pos,h-54.0,0.0,band,71.0,c.depth+16.0)
+            if vest {
+                b.box(mut w,BONE,pos,(top+bottom)*0.5,z+13.0,31.0,top-bottom,6.0)
+                b.box(mut w,BONE,pos,(top+bottom)*0.5,-z-13.0,31.0,top-bottom,6.0)
+            }
+            if overalls {
+                b.box(mut w,YELLOW,pos,267.0,z+26.0,73.0,57.0,25.0)
+                b.box(mut w,c.shirt,pos,266.0,z+39.0,45.0,19.0,7.0)
+            }
+        }
+    }
+    if vest {
+        b.part(mut w, k.pad,YELLOW, 0.0,114.0,0.0,c.width*0.93,65.0,c.depth+28.0)
+        b.part(mut w, k.pad,BONE, 0.0,114.0,0.0,c.width*0.94,29.0,c.depth+36.0)
+        b.box(mut w,c.sleeve, 0.0,147.0,z+23.0,17.0,258.0,15.0)
+    }
+    if suspenders {
+        for n in 0..3u64 {
+            let color = if n == 0 { RED } else if n == 1 { NAVY } else { YELLOW }
+            b.box(mut w,color,69.0+n.to_f32()*17.0,308.0,z+10.0,13.0,97.0,15.0,-0.07*n.to_f32())
+        }
+        b.box(mut w,0xf4dbb8,92.0,268.0,z+22.0,92.0,95.0,17.0)
+    }
+    if c.id == 4 {
+        // Match the parcel and speed lines sewn on Drew's cap.
+        b.box(mut w,BONE,0.0,286.0,-z-3.0,202.0,105.0,17.0)
+        b.box(mut w,ORANGE,-22.0,286.0,-z-15.0,91.0,65.0,14.0)
+        b.box(mut w,BONE,-22.0,303.0,-z-26.0,14.0,33.0,9.0)
+        for n in 0..2u64 { b.box(mut w,NAVY,57.0,274.0+n.to_f32()*21.0,-z-14.0,47.0,8.0,14.0) }
+    }
+    if c.id != 7 && !overalls {
+        b.part(mut w, k.pad,INK,0.0,13.0,0.0,c.width*0.898,52.0,c.depth+6.0)
+        b.box(mut w,if c.id == 3 { YELLOW } else { ZINC },0.0,13.0,z+10.0,72.0,47.0,23.0)
+        b.box(mut w,INK,0.0,13.0,z+24.0,39.0,20.0,8.0)
+    }
+}

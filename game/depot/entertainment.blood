@@ -1,0 +1,106 @@
+/// Stage scenery, the quay and the alley.
+namespace depot
+
+fn theatre(mut w: bxr.World, a: Mount, p: Paint, mut h: Hall, side: u64) {
+    a.face(mut w,0x1b183c,0.0,2.302,-2.138,7.298,4.502)
+    for j in 0..2u64 {
+        let d = sign_at(j)
+        for i in 0..4u64 {
+            let x = d*(2.451+0.309*i.to_f32())
+            a.tube(mut w,if i%2 == 0 { 0xd82036 } else { 0x9e1e36 },x,2.248,0.463,0.49,4.489)
+        }
+        a.tube(mut w,p.accent,2.989*d,1.816,0.478,1.419,0.147)
+    }
+    for i in 0..6u64 {
+        a.orb(mut w,0xb81427,i.to_f32()*1.247-3.079,4.329,0.511,1.664,0.826,0.697)
+    }
+    let moon = a.at(mut w,-0.472*sign_at(side),4.187,0.21)
+    moon.block(mut w,ZINC,0.0,-0.593,0.0,0.022,1.195,0.023)
+    let _ = moon.part(mut w,a.k.moon,a.k.light,0xffc74f,v(0.0,-1.885,0.0),math.Vec3.splat(1.205),rz(0.293))
+    h.track(w,moon.root,.Pendulum,v(0.0,0.0,0.132),0.817)
+    for j in 0..6u64 {
+        let x = (j.to_f32()-2.5)*0.759
+        let y = 1.058+((j*3+side)%5).to_f32()*0.561
+        let e = a.part(mut w,a.k.star,a.k.light,CREAM,v(x,y,-0.46),math.Vec3.splat(0.414+0.101*(j%2).to_f32()))
+        h.track(w,e,.Pilot,math.Vec3.ZERO,1.315,j.to_f32(),CREAM)
+    }
+    for i in 0..4u64 {
+        let y = 0.279+0.19*(i%2).to_f32()
+        a.orb(mut w,0x87bed1,(i.to_f32()-1.5)*1.146,y,0.438,1.974,0.867,0.543)
+    }
+}
+
+fn container(mut w: bxr.World, a: Mount, c: u32) {
+    a.block(mut w,c,0.0,0.0,0.0,2.913,1.214,1.133)
+    for i in 0..10u64 {
+        let x = i.to_f32()*0.298-1.335
+        a.coat(mut w,c,x,0.0,0.589,0.077,1.119,0.062)
+    }
+    for j in 0..2u64 {
+        a.block(mut w,COAL,0.0,sign_at(j)*0.577,0.572,2.938,0.064,0.068)
+        a.block(mut w,STEEL,sign_at(j)*1.431,0.0,0.572,0.074,1.216,0.083)
+    }
+    a.face(mut w,INK,0.0,0.0,0.636,1.368,0.476)
+    a.words(mut w,CREAM,0.0,0.0,0.652,0.223,1.212,"LL  FREIGHT")
+}
+
+fn shipyard(mut w: bxr.World, a: Mount, p: Paint, mut h: Hall, side: u64) {
+    a.face(mut w,0x708ea4,0.0,2.303,-2.143,7.315,4.479)
+    a.face(mut w,0x125577,0.0,0.597,-2.13,7.315,1.208)
+    a.circle(mut w,0xffad48,1.734,2.313,-2.088,1.345,1.345)
+    for j in 0..2u64 {
+        let x = sign_at(j)*2.792
+        a.bar(mut w,p.accent,v(x*1.167,0.0,-0.61),v(x*0.801,3.896,-0.61),0.215,0.253)
+        a.bar(mut w,p.accent,v(x*0.814,0.0,-0.61),v(x*0.801,3.896,-0.61),0.177,0.251)
+        a.block(mut w,COAL,x*0.915,0.242,-0.61,1.425,0.412,0.567)
+    }
+    a.coat(mut w,p.accent,0.0,3.951,-0.512,7.258,0.293,0.438)
+    a.block(mut w,COAL,0.0,3.727,-0.512,7.259,0.09,0.267)
+    let hoist = a.at(mut w,0.0,3.565,-0.262)
+    hoist.block(mut w,COAL,0.0,0.0,0.0,2.528,0.458,0.826)
+    for i in 0..2u64 {
+        hoist.tube(mut w,COAL,1.118*sign_at(i),-0.707,0.0,0.044,1.393)
+        hoist.block(mut w,GOLD,1.126*sign_at(i),-1.374,0.0,0.257,0.319,0.331)
+    }
+    let load = hoist.at(mut w,0.0,-2.009,0.0)
+    container(mut w,load,if side == 0 { 0xdb4722 } else { 0x25869c })
+    h.track(w,hoist.root,.Shuttle,v(0.759,0.0,0.0),0.59,side.to_f32()*PI)
+    for j in 0..3u64 {
+        let x = (j.to_f32()-1.0)*2.338
+        a.block(mut w,0x6a6259,x,0.192,1.231,2.268,0.373,0.496)
+        a.rim(mut w,INK,x,0.413,1.549,0.636,rx(HALF))
+    }
+}
+
+fn bowling(mut w: bxr.World, a: Mount, p: Paint, mut h: Hall, side: u64) {
+    for i in 0..7u64 {
+        let x = (i.to_f32()-3.0)*1.028
+        a.block(mut w,if i%2 == 0 { 0x9e6333 } else { 0xc1864d },x,0.15,-0.123,1.022,0.285,3.70)
+    }
+    for j in 0..5u64 {
+        let x = (j.to_f32()-2.0)*1.245
+        let z = -0.247-0.897*(j%2).to_f32()
+        let s: f32 = if j%2 == 0 { 1.686 } else { 1.42 }
+        let pin = a.at(mut w,x,0.297,z)
+        let _ = pin.part(mut w,a.k.tenpin,a.k.paint,0xf2f4ed,math.Vec3.ZERO,math.Vec3.splat(s))
+        pin.tube(mut w,RED,0.0,0.899*s,0.0,0.221*s,0.06*s)
+        pin.tube(mut w,RED,0.0,1.021*s,0.0,0.247*s,0.06*s)
+    }
+    let ball = a.at(mut w,1.021*sign_at(side),1.031,0.991)
+    ball.orb(mut w,0x7930aa,0.0,0.0,0.0,1.474,1.474,1.474)
+    for j in 0..3u64 {
+        let t = j.to_f32()*TAU/3.0
+        ball.circle(mut w,INK,std.f32.sin(t)*0.198,std.f32.cos(t)*0.198+0.13,0.748,0.161,0.161)
+    }
+    a.words(mut w,0xff89ce,0.0,3.706,-2.099,0.614,3.648,"STRIKE")
+    for i in 0..2u64 {
+        for j in 0..3u64 {
+            let x = sign_at(i)*(2.211+j.to_f32()*0.457)
+            for k in 0..2u64 {
+                let e = a.part(mut w,a.k.box,a.k.light,p.accent,v(x,3.704+0.208*sign_at(k),-1.972),
+                    v(0.116,0.588,0.045),rz(-sign_at(i)*sign_at(k)*0.538))
+                h.track(w,e,.Pilot,math.Vec3.ZERO,2.692,0.903*j.to_f32(),if j == 1 { 0x49e3f6 } else { p.accent })
+            }
+        }
+    }
+}

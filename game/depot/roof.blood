@@ -1,0 +1,72 @@
+/// The lowest hard point over the play area is above 7.8 m.
+namespace depot
+
+fn canopy(mut w: bxr.World, a: Mount, p: Paint, mut h: Hall) {
+    let roof = if h.site == 12 || h.site == 21 { 0x35384a } else { 0xa5b1ba }
+    a.block(mut w,roof,0.0,10.095,0.0,28.0,0.19,40.0)
+    for i in 0..6u64 {
+        let z = if i == 0 { -17.15 } else if i == 5 { 17.15 } else { (i.to_f32()-2.5)*7.88 }
+        let _ = a.part(mut w,a.k.truss,a.k.structure,0x465563,v(0.0,9.014,z),math.Vec3.ONE)
+    }
+    for j in 0..15u64 {
+        let x = j.to_f32()*1.96-13.72
+        a.block(mut w,STEEL,x,9.835,0.0,0.093,0.278,39.96)
+        a.block(mut w,ZINC,x,9.693,0.0,0.199,0.042,39.96)
+    }
+    for side in 0..2u64 {
+        let d = sign_at(side)
+        // Fire mains, ducting, collars and insulated lines run the full length.
+        a.tube(mut w,RED,d*12.42,8.126,0.0,0.142,39.81,rx(HALF))
+        a.tube(mut w,ZINC,d*12.72,8.16,0.0,0.077,39.81,rx(HALF))
+        a.block(mut w,0x80949c,d*10.45,8.185,0.0,0.698,0.482,39.88)
+        for j in 0..10u64 {
+            let z = j.to_f32()*3.91-17.595
+            a.block(mut w,STEEL,d*10.45,8.185,z,0.746,0.537,0.099)
+            a.block(mut w,COAL,d*12.57,8.024,z,0.539,0.044,0.061)
+            a.block(mut w,STEEL,d*12.57,8.409,z,0.028,0.766,0.029)
+        }
+        for j in 0..5u64 {
+            let z = j.to_f32()*7.88-15.76
+            let x = d*3.92
+            a.block(mut w,0x4c5f70,x,9.648,z,3.38,0.164,6.322)
+            skylight(mut w,a,p,mut h,x,z,j+side)
+            a.block(mut w,STEEL,x,9.465,z,0.077,0.092,6.111)
+            for n in 0..3u64 {
+                a.block(mut w,STEEL,x,9.471,z+1.524*(n.to_f32()-1.0),3.18,0.093,0.078)
+            }
+            if j%2 == side && !h.night && (!dark_site(h.site) || h.site == 8) {
+                let beam = a.part(mut w,a.k.rays,a.k.shaft,if h.site == 8 { 0x49ebff } else { 0xffebc9 },v(x-2.3,0.47,z+1.2),v(4.24,9.22,2.61),
+                    math.Quat.from_rotation_arc(math.Vec3.Y,v(2.3,9.0,-1.2)),j.to_f32()+3.2*d)
+                h.wire(w,beam,0)
+                w.set_pickable(beam,false)
+            }
+        }
+    }
+    for j in 0..5u64 {
+        let z = j.to_f32()*7.88-15.76
+        for i in 0..3u64 {
+            let x = (i.to_f32()-1.0)*7.85
+            let _ = a.part(mut w,a.k.lamp,a.k.polish,0x7e8a96,v(x,8.67,z),math.Vec3.ONE)
+            let e = a.part(mut w,a.k.box,a.k.light,0xfff7dd,v(x,8.583,z),v(2.98,0.075,0.365))
+            h.wire(w,e,tint(0x383737,0.12))
+            a.block(mut w,STEEL,x,8.546,z,2.97,0.036,0.041)
+            let pilot = a.part(mut w,a.k.box,a.k.light,0x982820,v(x+1.43,8.535,z+0.17),v(0.116,0.054,0.061))
+            h.wire(w,pilot,tint(RED))
+        }
+    }
+    for i in 0..2u64 {
+        let z = sign_at(i)*3.94
+        a.tube(mut w,STEEL,0.0,8.351,z,0.168,0.585)
+        a.tube(mut w,COAL,0.0,8.134,z,0.607,0.266)
+        let spinner = a.at(mut w,0.0,7.994,z)
+        for blade in 0..5u64 {
+            let q = ry(blade.to_f32()*TAU/5.0)
+            let pos = q.mul_vec3(v(1.12,0.0,0.0))
+            spinner.coat(mut w,0xa3b6c2,pos.x,0.0,pos.z,1.89,0.042,0.235,q.mul(rx(0.18)))
+            let tip = q.mul_vec3(v(2.048,0.0,0.0))
+            spinner.coat(mut w,p.accent,tip.x,0.0,tip.z,0.168,0.061,0.24,q.mul(rx(0.18)))
+        }
+        a.tube(mut w,COAL,0.0,7.965,z,0.479,0.149)
+        h.track(w,spinner.root,.Spin,math.Vec3.Y,0.78+0.23*i.to_f32())
+    }
+}

@@ -1,0 +1,129 @@
+/// Profiles drawn for the neighbouring departments. Dimensions are local to each exhibit.
+namespace depot
+
+fn xy(x: f32, y: f32) -> math.Vec2 { math.Vec2.new(x,y) }
+
+fn porcelain() -> bxr.geo.Mesh {
+    bxr.geo.lathe([
+        xy(0.0,0.0),xy(0.47,0.0),xy(0.47,0.095),xy(0.403,0.14),xy(0.412,0.26),
+        xy(0.57,0.56),xy(0.678,0.96),xy(0.659,1.153),xy(0.531,1.29),xy(0.286,1.42),
+        xy(0.213,1.53),xy(0.213,1.79),xy(0.309,1.91),xy(0.31,1.97),xy(0.255,1.97),
+        xy(0.167,1.82),xy(0.159,1.55),xy(0.0,1.49)
+    ],16)
+}
+
+fn tenpin() -> bxr.geo.Mesh {
+    bxr.geo.lathe([
+        xy(0.0,0.0),xy(0.186,0.0),xy(0.237,0.091),xy(0.292,0.286),xy(0.291,0.409),
+        xy(0.238,0.564),xy(0.125,0.805),xy(0.103,0.932),xy(0.126,1.083),xy(0.175,1.228),
+        xy(0.174,1.315),xy(0.122,1.402),xy(0.0,1.441)
+    ],14)
+}
+
+fn coupe_body() -> bxr.geo.Mesh {
+    bxr.geo.extrude([
+        xy(-2.48,0.464),xy(-2.466,0.716),xy(-2.356,1.062),xy(-1.71,1.147),
+        xy(-0.47,1.031),xy(0.673,1.01),xy(1.877,0.843),xy(2.394,0.656),
+        xy(2.538,0.493),xy(2.385,0.313),xy(-1.986,0.284)
+    ],1.731,0.4)
+}
+
+fn coupe_glass() -> bxr.geo.Mesh {
+    bxr.geo.extrude([
+        xy(-1.983,0.986),xy(-1.294,1.403),xy(-0.948,1.551),xy(-0.228,1.604),
+        xy(0.117,1.551),xy(1.045,0.923),xy(-0.494,0.901)
+    ],1.482,0.38)
+}
+
+fn fin() -> bxr.geo.Mesh {
+    bxr.geo.extrude([xy(-0.47,0.48),xy(0.345,0.071),xy(0.345,-0.058),xy(-0.47,-0.442),xy(-0.307,0.0)],0.116)
+}
+
+fn leaf() -> bxr.geo.Mesh {
+    // A palm frond with a curved spine and a crease down both sides.
+    let m = bxr.geo.Mesh.new()
+    for i in 0..=7u64 {
+        let t = i.to_f32()/7.0
+        let span = 0.022+std.f32.sin(t*PI)*0.232
+        let y = t*(1.29-1.54*t)
+        let x = t*1.57
+        for j in 0..3u64 {
+            let z = j.to_f32()-1.0
+            let n = v(-1.29+3.08*t,1.57,z*0.59).normalize_or_zero()
+            let _ = m.vertex(v(x,y-z.abs()*span*0.43,z*span),n,t,z*0.5+0.5)
+        }
+    }
+    grid_cells(mut m,2,7)
+    m
+}
+
+fn moon() -> bxr.geo.Mesh {
+    let profile: Vec<math.Vec2> = []
+    for j in 0..=18u64 {
+        let t = 0.297*PI+j.to_f32()*1.406*PI/18.0
+        profile.push(xy(std.f32.cos(t),std.f32.sin(t)))
+    }
+    for j in 1..14u64 {
+        let t = -HALF-j.to_f32()*PI/14.0
+        profile.push(xy(0.589+0.819*std.f32.cos(t),0.791*std.f32.sin(t)))
+    }
+    bxr.geo.extrude(profile,0.109)
+}
+
+fn star() -> bxr.geo.Mesh {
+    let profile: Vec<math.Vec2> = []
+    for j in 0..10u64 {
+        let t = HALF+j.to_f32()*TAU/10.0
+        let r: f32 = if j%2 == 0 { 0.5 } else { 0.232 }
+        profile.push(xy(r*std.f32.cos(t),r*std.f32.sin(t)))
+    }
+    bxr.geo.extrude(profile,0.127)
+}
+
+fn Mount.funnel(m: Mount, mut w: bxr.World, c: u32, x: f32, y: f32, z: f32,
+    dx: f32, dy: f32, dz: f32, q: math.Quat = math.Quat.IDENTITY) {
+    let _ = m.part(mut w,m.k.cone,m.k.paint,c,v(x,y,z),v(dx,dy,dz),q)
+}
+
+fn Mount.rim(m: Mount, mut w: bxr.World, c: u32, x: f32, y: f32, z: f32, d: f32, q: math.Quat = math.Quat.IDENTITY) {
+    let _ = m.part(mut w,m.k.looped,m.k.polish,c,v(x,y,z),math.Vec3.splat(d),q)
+}
+
+// A single instance covers an entire window, including four brighter diffraction spikes.
+fn stars() -> bxr.geo.Mesh {
+    let m = bxr.geo.Mesh.new()
+    let dot = bxr.geo.quad(1.0,1.0)
+    for i in 0..43u64 {
+        let x = ((i*107+i*i*71+23)%641).to_f32()/672.0-0.476
+        let y = ((i*359+i*i*i*7+9)%811).to_f32()/858.0-0.473
+        let size = 0.004+0.0024*(i%5).to_f32()
+        let at = v(x,y,0.0)
+        append_at(mut m,dot,at,v(size,size*0.74,1.0),rz(0.785))
+        if i%12 == 0 {
+            append_at(mut m,dot,at,v(0.004,0.033,1.0))
+            append_at(mut m,dot,at,v(0.039,0.003,1.0))
+        }
+    }
+    m
+}
+
+// The fish above the glass are backlit. A flat cutout fits between the pane and the mullions.
+fn swimmer() -> bxr.geo.Mesh {
+    let m = bxr.geo.Mesh.new()
+    let spine = [
+        xy(-0.73,0.249), xy(-0.581,0.154), xy(-0.406,0.036), xy(-0.201,0.128),
+        xy(-0.056,0.192), xy(0.174,0.183), xy(0.392,0.102), xy(0.51,0.018)
+    ]
+    for point in spine {
+        let _ = m.vertex(v(point.x,point.y,0.0),math.Vec3.Z,0.0,1.0)
+        let _ = m.vertex(v(point.x,-point.y,0.0),math.Vec3.Z,0.0,0.0)
+    }
+    for j in 0..7u64 {
+        let i = 2*j.to_u32()
+        m.triangle(i,i+1,i+2)
+        m.triangle(i+2,i+1,i+3)
+    }
+    let tip = m.vertex(v(-0.184,0.34,0.0),math.Vec3.Z,0.0,0.0)
+    m.triangle(8,10,tip)
+    m
+}

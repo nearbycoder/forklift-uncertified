@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#131518">
+<title>Forklift Uncertified: a physics comedy about property damage</title>
+<meta name="description" content="Drive a forklift. Deliver priceless cargo. Explain what happened to it. A free, open-source physics comedy for your browser and VR headset.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Forklift Uncertified">
+<meta property="og:description" content="Zero certification. Unlimited liability. Play free in your browser or VR headset.">
+<meta property="og:image" content="https://nearbycoder.github.io/forklift-uncertified/media/cover.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A rubber duck in a hard hat drives a forklift while a wedding cake leaves the pallet.">
+<meta property="og:url" content="https://nearbycoder.github.io/forklift-uncertified/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg">
+<link rel="preload" href="fonts/anton.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/barlow.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the paperwork</a>
+<header class="top">
+  <a class="brand" href="#main"><img src="brand.svg" width="52" height="40" alt=""><span>Liability Logistics<small>Operator training portal</small></span></a>
+  <nav aria-label="Portal">
+    <a href="#incidents">Incidents</a><a href="#fleet">Fleet</a><a href="#shifts">Shifts</a><a href="#sites">Warehouses</a><a href="#exam">Get certified-ish</a>
+    <a href="https://github.com/nearbycoder/forklift-uncertified">GitHub</a>
+  </nav>
+  <a class="btn primary" href="play.html">Play now</a>
+</header>
+
+<main id="main">
+  <section class="hero">
+    <picture>
+      <source media="(max-width:760px)" srcset="media/hero-mobile.webp" width="1440" height="1440">
+      <img src="media/hero.webp" width="3000" height="1440" fetchpriority="high" alt="A rubber duck in a hard hat takes a corner too fast in a yellow forklift. The boxes, the wedding cake and three other ducks are airborne.">
+    </picture>
+    <div class="copy">
+      <h1>Forklift<em>Uncertified</em></h1>
+      <p class="tagline">Zero certification.<br>Unlimited liability.</p>
+      <div class="flex wrap">
+        <a class="btn primary big" href="play.html">I'm Probably Qualified — Play Now</a>
+        <a class="btn secondary big" href="#film">Watch the training film</a>
+      </div>
+      <p class="small">Free. Nothing to install. Plays on desktop, phones and VR headsets.</p>
+    </div>
+  </section>
+
+  <section class="counter" aria-label="Fictional company damage counter">
+    <div class="tape"></div>
+    <div class="wide">
+      <div><h2>Property damage since midnight</h2><p class="total" id="total" aria-hidden="true">$0</p></div>
+      <div class="claims"><h3>Latest claims</h3><ol id="claims"></ol></div>
+      <p class="yours" id="yours">Your share: $0. <a href="play.html">That can be fixed.</a></p>
+    </div>
+    <div class="tape"></div>
+  </section>
+
+  <section class="film wide" id="film">
+    <div class="sectionhead"><h2>The mandatory training film</h2><p>41 seconds. All of it was filmed in the game, and all of it was preventable.</p></div>
+    <video controls preload="none" playsinline poster="media/trailer.webp" width="1280" height="720" aria-label="Gameplay trailer"><source src="media/trailer.mp4" type="video/mp4"></video>
+  </section>
+
+  <section class="incidents" id="incidents">
+    <div class="wide">
+      <div class="sectionhead"><h2>We review every incident, twice</h2><p>Smash something expensive and the cameras cut in: slow motion, four angles, an itemized bill. Save the clip and send it to whoever hired you.</p></div>
+      <div class="desk">
+        <div class="screen"><video id="replay" muted loop playsinline preload="none" width="960" height="540" aria-label="Accident replay"></video><span class="rec">Replay</span><button class="square" id="hold" aria-label="Pause replay"></button></div>
+        <article class="paper" id="report" aria-live="polite"></article>
+      </div>
+      <div class="files" id="files" role="group" aria-label="Incident files"></div>
+    </div>
+  </section>
+
+  <section class="fleet" id="fleet">
+    <div class="wide">
+      <div class="sectionhead"><h2>Thirteen ways to void a warranty</h2><p>Real models from the game. Drag to walk around them.</p></div>
+      <div class="showroom">
+        <div class="stage"><canvas id="stage" tabindex="0" aria-label="Rotating forklift model. Drag or use the arrow keys to turn it."></canvas><p id="stagenote">Finding the keys…</p></div>
+        <div class="spec">
+          <p class="kind" id="kind"></p><h3 id="model"></h3><p id="line"></p>
+          <dl id="numbers"></dl>
+          <div class="paints" id="paints" role="group" aria-label="Paint color"></div>
+          <a class="btn primary" id="drive" href="play.html">Take it to work</a>
+        </div>
+      </div>
+      <div class="picker" id="picker" role="group" aria-label="Vehicles"></div>
+    </div>
+  </section>
+
+  <section class="shifts wide" id="shifts">
+    <div class="sectionhead"><h2>Pick a shift, any shift</h2><p>Climb nine ranks from Temporary Warehouse Associate to Chief Forklift Officer. Or skip work and go bowling.</p></div>
+    <div class="modes" id="modes"></div>
+  </section>
+
+  <section class="crew">
+    <div class="wide">
+      <div class="sectionhead"><h2>Your performance has been noticed</h2><p>Quarterly reviews from the people who will be on the radio while you work.</p></div>
+      <div class="reviews" id="reviews"></div>
+    </div>
+  </section>
+
+  <section class="sites" id="sites">
+    <div class="wide sectionhead"><h2>24 warehouses, all currently standing</h2><p>Low gravity, black ice, moving floors and one league night. Pick one and try to leave it that way.</p></div>
+    <div class="gallery" id="gallery"></div>
+  </section>
+
+  <section class="exam" id="exam">
+    <div class="wide">
+      <form class="paper" id="quiz">
+        <header><img src="brand.svg" width="58" height="45" alt=""><div><h2>Operator assessment</h2><p>Form FU-1. Use black ink. Do not use the forklift.</p></div></header>
+        <div id="questions"></div>
+        <label class="name">Full name, or the name you give to inspectors<input id="name" maxlength="28" autocomplete="off" placeholder="New Hire"></label>
+        <button class="btn primary big" type="submit">Grade my paper</button>
+      </form>
+      <div class="result">
+        <canvas id="paper" width="1600" height="1130" role="img" aria-label="Your Certificate-ish of Forklift Operation"></canvas>
+        <p id="grade" aria-live="polite">Your certificate is already printed. The exam decides how embarrassed we are.</p>
+        <div class="flex wrap"><button class="btn secondary" id="save">Save certificate</button><a class="btn primary" href="play.html">Start work anyway</a></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="headset wide">
+    <div>
+      <h2>Bring your own head</h2>
+      <p>Open this page in the browser on your Quest 3, Quest 3S or Android XR headset, start the game and choose <b>Clock in with VR</b>. Grab the wheel, pull the levers and lean out of the cab to see what you hit.</p>
+      <ul>
+        <li><b>Seated first.</b> Adjustable seat, left-handed cab and a comfort vignette. Standing works too.</li>
+        <li><b>Controllers or hands.</b> Every control in the cab can be gripped. Sticks do the same jobs.</li>
+        <li><b>No headset?</b> Keyboard, gamepad and touch all play the same game.</li>
+      </ul>
+      <p class="small">VR has been tested in an emulator, not yet on a physical headset. If you have one, <a href="https://github.com/nearbycoder/forklift-uncertified/issues">tell us how it feels</a>.</p>
+    </div>
+    <img src="media/cab.webp" width="1280" height="960" loading="lazy" alt="The view from the driver's seat: steering wheel, gauges, rear camera and an antique vase on the forks.">
+  </section>
+
+  <section class="source">
+    <div class="wide">
+      <h2>The blueprints are public</h2>
+      <p>Forklift Uncertified is open source, from the hydraulics to the duck. It's written in Blood, runs on Blood XR and compiles to WebAssembly. Add a shipment, a warehouse or a terrible truck with a few lines of data.</p>
+      <dl><div><dt>shipments to break</dt><dd>288</dd></div><div><dt>vehicles</dt><dd>13</dd></div><div><dt>warehouses</dt><dd>24</dd></div><div><dt>shift types</dt><dd>13</dd></div></dl>
+      <div class="flex wrap"><a class="btn dark big" href="https://github.com/nearbycoder/forklift-uncertified">Read the source</a><a class="btn outline big" href="https://github.com/nearbycoder/forklift-uncertified/blob/main/CONTRIBUTING.md">Add your own cargo</a></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="tape"></div>
+  <div class="wide">
+    <a class="btn primary big" href="play.html">I'm Probably Qualified — Play Now</a>
+    <p>Forklift Uncertified is a video game. Liability Logistics, its staff, its damage figures and its certificates are fictional. Nothing here is safety training, and none of it will help you drive a real forklift. MIT licensed.</p>
+  </div>
+</footer>
+<noscript><p class="wide">This portal needs JavaScript for the showroom, the exam and the game.</p></noscript>
+<script type="module" src="site.mjs"></script>
+</body>
+</html>

@@ -1,0 +1,131 @@
+namespace fleet
+
+fn pod_angle(s: f32) -> math.Quat { ry(-s * 0.446).mul(rx(-0.46)) }
+fn pod_position(s: f32) -> math.Vec3 { v(s * 0.3954, 1.0458, -0.5404) }
+
+/// Centre of the illuminated headlamp switch, in the vehicle frame.
+pub fn light_position(left: bool) -> math.Vec3 {
+    let s: f32 = if left { 1.0 } else { -1.0 }
+    pod_position(s).add(pod_angle(s).mul_vec3(v(0.0487 * s, -0.051, 0.079)))
+}
+
+fn instruments(mut w: bxr.World, k: Kit, root: bxr.Entity, style: Style) -> (bxr.Entity, bxr.Entity, bxr.Entity, [bxr.Entity; 2]) {
+    let trim = style.dash % 4
+    let hand: f32 = if style.left { -1.0 } else { 1.0 }
+    let face = if style.model == 12 { 0x6b3023u32 } else if trim == 1 { 0x998976u32 }
+        else if trim == 2 { 0x173442u32 } else if trim == 3 { 0x621626u32 } else { CHARCOAL }
+    // Keep the centre of the cowl low so a seated driver can see between the wheel and the mast.
+    casework(mut w, k, root, IRON, v(0.0, 0.594, -0.640), v(1.062, 0.316, 0.204))
+    casework(mut w, k, root, BLACK, v(0.0, 0.777, -0.591), v(1.080, 0.111, 0.195), rx(-0.16))
+    casework(mut w, k, root, face, v(0.0, 0.800, -0.520), v(1.060, 0.141, 0.129), rx(-0.49))
+    paint(mut w, k, root, style.paint, v(0.0, 0.623, -0.746), v(1.105, 0.269, 0.097))
+    for s in [-1.0f32, 1.0] {
+        let q = pod_angle(s)
+        let at = pod_position(s)
+        casework(mut w, k, root, CHARCOAL, v(s * 0.398, 0.883, -0.587), v(0.204, 0.260, 0.124), rx(0.233))
+        casework(mut w, k, root, BLACK, at, v(0.241, 0.290, 0.103), q)
+        casework(mut w, k, root, face, at.add(q.mul_vec3(v(0.0, 0.0, 0.052))), v(0.227, 0.278, 0.026), q)
+        let _ = part(mut w, root, k.grille, k.satin, BLACK, v(0.364 * s, 0.879, -0.481), v(0.131, 0.053, 0.024), ry(-s * 0.287))
+        for u in [-1.0f32, 1.0] {
+            fasten(mut w, k, root, STEEL, at.add(q.mul_vec3(v(0.093 * u, -0.108, 0.066))), 0.015, q.mul(rx(RIGHT)))
+        }
+    }
+    let _ = part(mut w, root, k.units, k.dial, WHITE, math.Vec3.ZERO, math.Vec3.ONE)
+    let speed = meter(mut w, k, root, -1.0, trim, style.model == 12)
+    let lift = meter(mut w, k, root, 1.0, trim, style.model == 12)
+    if style.model == 0 {
+        // Old Reliable's only dependable indicator. The switch broke in the "on" position.
+        let turn = pod_angle(-1.0)
+        let bracket = pod_position(-1.0).add(turn.mul_vec3(v(-0.087, 0.10, 0.067)))
+        let _ = lamp(mut w, k, root, 0x53ff96, bracket, v(0.027, 0.005, 0.003), turn)
+        for sign in [-1.0f32, 1.0] {
+            let arm = bracket.add(turn.mul_vec3(v(-0.008, sign * 0.005, 0.0)))
+            let _ = lamp(mut w, k, root, 0x53ff96, arm, v(0.015, 0.005, 0.003), turn.mul(rz(sign * 0.79)))
+        }
+    }
+    let q = pod_angle(-hand)
+    let at = light_position(style.left)
+    casework(mut w, k, root, BLACK, at.sub(q.mul_vec3(v(0.0, 0.0, 0.020))), v(0.065, 0.070, 0.049), q)
+    let light = lamp(mut w, k, root, 0x6ff8db, at, v(0.048, 0.052, 0.021), q)
+    w.set_pickable(light, true)
+    // Headlamp pictogram, strakes pointing out of the reflector.
+    let faceplate = pivot(mut w, k, root, at, q)
+    block(mut w, k, faceplate, BLACK, v(-0.007, 0.0, 0.011), v(0.011, 0.020, 0.002))
+    for i in 0..3u64 {
+        block(mut w, k, faceplate, BLACK, v(0.008, (i.to_f32() - 1.0) * 0.008, 0.011), v(0.011, 0.003, 0.002))
+    }
+    let direction = pivot(mut w, k, root, light_position(!style.left), pod_angle(hand))
+    casework(mut w, k, direction, BLACK, v(0.0, 0.0, -0.016), v(0.062, 0.071, 0.05))
+    let reverse = lamp(mut w, k, direction, AMBER, v(0.0, 0.014, 0.012), v(0.043, 0.018, 0.009))
+    let forward = lamp(mut w, k, direction, 0x54e59f, v(0.0, -0.014, 0.012), v(0.043, 0.018, 0.009))
+    (light, reverse, forward, [speed, lift])
+}
+
+priv fn meter(mut w: bxr.World, k: Kit, root: bxr.Entity, s: f32, trim: u32, luxury: bool) -> bxr.Entity {
+    let q = pod_angle(s)
+    let centre = pod_position(s).add(q.mul_vec3(v(0.005 * s, 0.055, 0.078)))
+    let gauge = pivot(mut w, k, root, centre, q)
+    w.set_scale(gauge, size(0.845))
+    let dial = if trim == 1 { 0xf7ddb7u32 } else { 0x0e1822u32 }
+    let ink = if trim == 1 { IRON } else if trim == 2 { ICE } else if trim == 3 { AMBER } else { WHITE }
+    let pointer = if trim == 2 { 0xe8fffeu32 } else if trim == 3 { 0xff553du32 } else { RED }
+    rod(mut w, k, gauge, BLACK, v(0.0, 0.0, -0.018), 0.166, 0.060, rx(RIGHT))
+    trim_ring(mut w, k, gauge, if luxury { GOLD } else { CHROME }, v(0.0, 0.0, 0.014), 0.163, rx(RIGHT))
+    let _ = part(mut w, gauge, k.rod, k.dial, dial, v(0.0, 0.0, 0.012), drum(0.140, 0.006), rx(RIGHT))
+    let _ = part(mut w, gauge, k.gauge, k.dial, ink, v(0.0, 0.0, 0.0165), size(0.143))
+    if s < 0.0 {
+        stamp(mut w, k, gauge, k.logo, if trim == 1 { CRIMSON } else { WHITE }, v(0.0, -0.036, 0.017), 0.035, 0.021)
+    } else {
+        let _ = part(mut w, gauge, k.lift_sign, k.dial, ink, v(0.0, -0.036, 0.017), size(0.026))
+    }
+    for i in 0..3u64 {
+        let a = 1.93 + i.to_f32() * 0.174
+        let d = v(std.f32.sin(a), std.f32.cos(a), 0.0)
+        let _ = part(mut w, gauge, k.box, k.dial, RED, d.scale(0.062).add(v(0.0, 0.0, 0.017)), v(0.005, 0.011, 0.001), rz(-a))
+    }
+    let axle = pivot(mut w, k, gauge, v(0.0, 0.0, 0.021))
+    let _ = part(mut w, axle, k.box, k.dial, pointer, v(0.0, 0.020, 0.0), v(0.0045, 0.078, 0.003))
+    metal(mut w, k, gauge, STEEL, v(0.0, 0.0, 0.024), 0.019, 0.009, rx(RIGHT))
+    axle
+}
+
+fn upholstery(mut w: bxr.World, k: Kit, root: bxr.Entity, style: Style) {
+    let trim = style.seat % 4
+    let leather = style.model == 12
+    let cloth = if trim == 1 { 0x91302bu32 } else if trim == 2 { 0x235163u32 }
+        else if trim == 3 { 0xa25a2bu32 } else if leather { 0x8a3c25u32 } else { 0x313941u32 }
+    let piping = if leather { GOLD } else if trim == 1 { WHITE } else if trim == 2 { ICE } else { AMBER }
+    let material = if leather { k.enamel } else { k.soft }
+    // Track and suspension boot.
+    casework(mut w, k, root, IRON, v(0.0, 0.535, 0.21), v(0.428, 0.241, 0.378))
+    for i in 0..4u64 {
+        casework(mut w, k, root, BLACK, v(0.0, 0.531 + 0.034 * i.to_f32(), 0.21), v(0.458, 0.024, 0.391))
+    }
+    for s in [-1.0f32, 1.0] {
+        block(mut w, k, root, STEEL, v(s * 0.179, 0.659, 0.186), v(0.048, 0.036, 0.468))
+        metal(mut w, k, root, STEEL, v(s * 0.249, 0.777, 0.368), 0.095, 0.06, rz(RIGHT))
+    }
+    let _ = part(mut w, root, k.pad, material, cloth, v(0.0, 0.725, 0.177), v(0.531, 0.140, 0.491), rx(0.044))
+    let back = pivot(mut w, k, root, v(0.0, 1.053, 0.457), rx(0.139))
+    let _ = part(mut w, back, k.pad, k.soft, CHARCOAL, v(0.0, 0.0, 0.065), v(0.533, 0.636, 0.11))
+    let _ = part(mut w, back, k.pad, material, cloth, math.Vec3.ZERO, v(0.457, 0.602, 0.145))
+    for s in [-1.0f32, 1.0] {
+        let _ = part(mut w, root, k.pad, material, cloth, v(s * 0.238, 0.773, 0.178), v(0.098, 0.137, 0.422))
+        let _ = part(mut w, back, k.pad, material, cloth, v(s * 0.222, -0.018, -0.030), v(0.117, 0.549, 0.174), ry(-0.17 * s))
+        block(mut w, k, back, piping, v(s * 0.175, 0.007, -0.093), v(0.006, 0.371, 0.01))
+        metal(mut w, k, back, CHROME, v(s * 0.093, 0.315, 0.012), 0.022, 0.152)
+    }
+    for i in 0..5u64 {
+        let y = -0.158 + i.to_f32() * 0.064
+        let _ = part(mut w, back, k.pad, material, cloth, v(0.0, y, -0.071), v(0.311, 0.062, 0.023))
+    }
+    let _ = part(mut w, back, k.pad, material, cloth, v(0.0, 0.405, 0.007), v(0.338, 0.148, 0.133))
+    stamp(mut w, k, back, k.logo, piping, v(0.0, 0.407, -0.062), 0.112, 0.071, ry(std.f32.PI))
+    let hand: f32 = if style.left { -1.0 } else { 1.0 }
+    casework(mut w, k, root, BLACK, v(0.309 * hand, 0.788, 0.239), v(0.056, 0.152, 0.071), rx(-0.22))
+    paint(mut w, k, root, RED, v(0.309 * hand, 0.864, 0.221), v(0.054, 0.021, 0.054))
+    if !leather {
+        casework(mut w, k, root, IRON, v(-0.342 * hand, 0.855, 0.302), v(0.044, 0.224, 0.051))
+        let _ = part(mut w, root, k.pad, k.soft, CHARCOAL, v(-0.342 * hand, 0.946, 0.190), v(0.102, 0.067, 0.316))
+    }
+}

@@ -1,0 +1,57 @@
+import {modes,sites} from '../../content/dispatch.mjs';
+import {count} from './progress.mjs';
+const metres=x=>Math.max(0,x).toFixed(2)+' m';
+export const cameraNames=['Driver seat','Chase view','Overhead','On foot','Showroom','Cinema'];
+export const angles=['Incident orbit','Forkside','Overhead','Driver seat'];
+const hint=(key,main,detail)=>({key,main,detail});
+export function advice(s,o,style='keyboard'){
+  const precise=o.mode===1,aim=metres(s.targetHeight);
+  const height=s.targetHeight-s.lift;
+  const delta=Math.abs(s.cross);
+  const p2=s.driver===1&&style==='second';
+  const controls=p2?['↑','↓','I','K','← →']:style==='touch'?['↑','↓','LIFT ↑','LIFT ↓','← →']:style==='vr'?['DRIVE ↑','DRIVE ↓','PULL','PUSH','STEER']:['W','S','E','Q','A D'];
+  const [gas,back,up,down,turn]=controls;
+  if(s.cam===3)return hint('V','Inspect the floor','Walk around the load · Switch view to drive');
+  if(s.phase===5)return hint('RESET','Request a replacement','Dispatch can reissue this load for 150 credits');
+  if(s.paperwork)return hint('H','Sign the paperwork','One horn blast counts as a signature');
+  if(o.mode===2)return hint(gas,'Aim for the rack posts',s.best?'Best chain ×'+s.best:'Chain impacts within 2.3 seconds');
+  if(o.mode===9)return hint('K','Build your warehouse',s.edits+' additions · Open the builder to place objects');
+  if(s.phase===8)return hint(gas,'Gate '+Math.min(4,s.checkpoint+1)+' of 4',s.dist.toFixed(1)+' m · Drive through the gold marker');
+  if(s.phase===9)return hint(gas,'Go bowling',s.pins+' of 5 pins knocked over');
+  if(s.phase===7)return hint('N','Hand off the shipment','Switch to the other forklift');
+  if(s.phase===6||s.phase===10)return hint('','Shipment accepted','All requested merchandise accounted for');
+  if(s.phase===4)return hint(back,'Back the forks clear',s.settle>0?'Checking stability…':'Reverse at least 1.3 m from the pallet');
+  if(s.phase===3)return hint(down,'Lower into the gold bay','Fork height '+metres(s.lift)+' → '+aim);
+  if(s.phase===1)return hint(up,'Lift the pallet','Raise both runners clear · Target '+aim);
+  if(s.phase===0){
+    if(Math.abs(height)>.05 && s.dist<5)return hint(height>0?up:down,'Match the fork pockets',metres(s.lift)+' → '+aim+' · Ease in level');
+    if(s.alignment<.95&&s.dist<3.4)return hint(turn,'Square up to the pallet','Approach either end of the two open slots');
+    if(s.gap<-.48)return hint(back,'Line up behind the pallet','Reverse and approach the two slots');
+    if(delta>.225)return hint(turn,'Line up with the blue pallet',delta.toFixed(1)+' m to your '+(s.cross>0?'right':'left')+' · Ease in slowly');
+    return hint(gas,'Drive into the blue pallet',s.dist.toFixed(1)+' m · Keep both forks in the openings');
+  }
+  if(s.backing)return hint(back,'Reverse clear of the rack','Keep the forks near '+aim+' until clear');
+  if(s.dist<4.3&&height>.08)return hint(up,'Clear the loading edge','Raise the forks to '+aim);
+  if(s.lift>s.targetHeight+.67&&s.dist>2.5)return hint(down,'Lower to travel height','Aim for '+aim+' · Keep the load balanced');
+  if(s.gap<-.4&&delta<.8)return hint(back,'Reverse to the gold bay',s.dist.toFixed(1)+' m · Lower once inside');
+  if(delta>(precise?.27:.63)&&s.dist>1.05)return hint(turn,'Steer to the gold bay',delta.toFixed(1)+' m to your '+(s.cross>0?'right':'left')+' · Check the floor map');
+  return hint(gas,'Carry to the gold bay',s.dist.toFixed(1)+' m · Brake gently, then lower');
+}
+
+export function jobName(o,s,catalog) {
+  if(o.mode===2)return 'Unplanned demolition';
+  if(o.mode===7)return 'Industrial bowling';
+  if(o.mode===9)return 'Warehouse builder';
+  if(o.mode===10&&!s.total)return 'Quiet shift';
+  if(o.mode===11)return 'Operator '+(s.driver+1)+' · '+(s.relay?'Deliver':'Handoff');
+  if(s.phase===6&&o.mode===10)return 'Overtime approved';
+  const id=s.interruption===5?(s.cargo+13)%catalog.length:s.cargo;
+  return catalog[id]?.name??sites[o.site].job;
+}
+export function orderLine(o,s,catalog) {
+  if(o.mode===2)return count(s.chaos)+' chaos points · ×'+s.best+' best chain';
+  if(o.mode===7)return Math.min(s.checkpoint,4)+' gates cleared · '+s.pins+' pins down';
+  if(o.mode===9)return s.items+' objects · '+count(s.fragments)+' fragments in pool';
+  const spec=catalog[s.cargo];
+  return spec?count(spec.mass)+' kg  /  $'+count(spec.cost)+'  /  '+(s.total>1?Math.min(s.total,1+s.delivered)+' of '+s.total:'FRAGILE'):modes[o.mode].name;
+}

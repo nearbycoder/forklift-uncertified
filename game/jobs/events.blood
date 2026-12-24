@@ -1,0 +1,160 @@
+namespace jobs
+
+/// An event is one-based, so that zero is a quiet radio. Consequences of a
+/// physical delivery stay on the floor after the dispatch message expires.
+pub fn Job.interrupt(mut j: Job, number: u32) {
+    let a = j.yard.time
+    let pos = j.yard.trucks[j.driver].s.pos
+    if number == 0 || number > 12 || j.result != ACTIVE { return }
+    j.event = number
+    j.until = a + (if number == 1 { 45.0 } else if number == 7 { 13.0 } else if number == 5 { 6.0 } else { 9.0 })
+    j.next_event = j.until + 19.0 + roll(mut j, 23).to_f32()
+    let may = j.yard.items.len() < MAX_ITEMS - 22
+    match number {
+        2 => { j.paperwork = true }
+        3 => {
+            j.yard.belt_speed = -2.7
+            j.fault = a + 5.8
+        }
+        4 => { j.yard.power = false }
+        6 => {
+            let n: u64 = if j.options.quality == 0 { 48 } else if j.options.quality == 1 { 108 } else { 216 }
+            if may { j.bowling(if pos.x > 0.0 { -4.6 } else { 4.6 }, -12.6, n) }
+        }
+        7 => { j.inspected = true }
+        8 => {
+            j.yard.confused = true
+            if may { j.fixture(PROP_ROBOT, 0.0, -2.6, 1.0, 5.0, 1.8, 0.0) }
+        }
+        9 => {
+            if may { j.fixture(PROP_FLOAT, 0.0, if pos.z > 2.0 { -1.5 } else { 6.0 }, 1.0, 0.0, 0.0, 0.0) }
+        }
+        10 => {
+            if j.index < j.tasks.len() && !j.guide.inside {
+                let goal = j.tasks[j.index].goal
+                let x: f32 = if goal.x > 0.1 { -8.0 } else { 8.0 }
+                let trailer = NONE
+                for i in 0..j.yard.items.len() {
+                    let o = j.yard.items[i]
+                    if o.active && o.kind == haul.TRAILER && (o.pos.x - x).abs() < 0.1 { trailer = i }
+                }
+                if trailer == NONE && may { trailer = j.yard.trailer(point(x, 0.0, -14.4)) }
+                if trailer != NONE {
+                    j.tasks[j.index].to = trailer
+                    j.tasks[j.index].goal = point(x, RAMP, -15.08)
+                }
+            }
+        }
+        12 => {
+            if may {
+                let start = if pos.z > 0.0 { -8.4f32 } else { 9.5f32 }
+                for i in 0..18u64 {
+                    let k = j.yard.prop(haul.POST, point(-4.9 + i.to_f32() * 0.56, 0.687, start), point(0.23, 1.37, 0.64))
+                    j.yard.items[k].code = 2
+                    if i == 0 { j.yard.p.set_velocity(j.yard.items[k].body, point(0.82, 0.08, 0.0), point(0.0, 0.0, -3.0)) }
+                }
+            }
+        }
+        _ => {}
+    }
+    j.yard.notes.push(haul.Note { kind: haul.ALERT, time: a, pos, code: number })
+}
+
+fn apply_event(mut j: Job, mut c: [haul.Controls; 2]) {
+    let e = j.event
+    if e == 7 && j.yard.trucks[j.driver].s.speed.abs() > 2.24 { j.inspected = false }
+    if c[j.driver].horn && (e == 2 || e == 11) {
+        j.paperwork = false
+        j.bonus += if e == 2 { 90 } else { 200 }
+        j.event = 0
+    }
+    if j.yard.time >= j.until {
+        if e == 7 && j.inspected { j.bonus += 350 }
+        j.yard.belt_speed = 1.0
+        j.yard.confused = false
+        j.yard.power = true
+        j.event = 0
+        j.paperwork = false
+    }
+}
+
+fn surprises(mut j: Job) {
+    let now = j.yard.time
+    let mode = j.options.mode
+    if j.options.surprises && j.event == 0 && now > j.next_event && mode != QUIET && mode != BUILDER && mode != SPORTS && mode != TOWER && mode != STACK && mode != TEAM {
+        let next = 1 + roll(mut j, 12)
+        if mode == NIGHT && now < 11.0 { next = 4 }
+        if mode == WRECK { next = if next % 2 == 0 { 6 } else { 12 } }
+        if next == 10 && (j.guide.inside || j.options.site == 0 || j.yard.trucks[j.driver].spec.height < 1.07) { next = 11 }
+        j.interrupt(next)
+    }
+    if j.options.assistants > 0 && j.yard.power && now > j.next_robot {
+        j.next_robot = now + 2.2 / j.options.assistants.to_f32()
+        for d in j.yard.fragments {
+            if d.active && now - d.born > 4.2 {
+                let at = d.pos
+                let _ = j.yard.sweep(at, 1.72)
+                break
+            }
+        }
+    }
+}
+
+pub fn Job.recover(mut j: Job, reset_freight: bool) {
+    if j.result != ACTIVE { return }
+    let id = j.yard.trucks[j.driver].id
+    let at = if j.driver == 1 { point(4.0, 0.0, 4.0) } else { j.spawn }
+    if j.index < j.tasks.len() && reset_freight {
+        let k = j.index
+        let t = j.tasks[k]
+        let pos = t.start
+        let base = t.from
+        if base != NONE && !j.yard.items[base].active { pos.y = 0.0; base = NONE }
+        if base != NONE && j.yard.items[base].kind == haul.BARGE {
+            pos = j.yard.items[base].pos.add(point(0.0, 0.1, 0.0))
+        }
+        j.yard.refill(t.skid,t.stock,pos,base)
+        if t.to != NONE && !j.yard.items[t.to].active { j.tasks[k].to = NONE; j.tasks[k].goal.y = 0.0 }
+        j.tasks[k].from = base
+        j.tasks[k].start = pos
+        j.tasks[k].lifted = false
+        j.tasks[k].settle = 0.0
+        j.tasks[k].rescue += 1
+        at = pos.add(point(0.0, -pos.y, if pos.z > 14.0 { -4.0 } else { 4.0 }))
+        j.penalty += 150
+        j.accidents += 1
+    }
+    j.yard.replace(j.driver, at, 0.0, id, j.options.tune)
+    j.guide = j.measure()
+    j.yard.notes.push(haul.Note { kind: haul.RESET, time: j.yard.time, pos: at })
+}
+
+/// A placement is also the on-disk editing operation, in metres and radians.
+/// Pairs are removed together. Built-in objects cannot be erased by undo.
+pub fn Job.place(mut j: Job, kind: u32, at: math.Vec3, yaw: f32, cargo: u32) -> bool {
+    if j.options.mode != BUILDER || j.yard.items.len() + 2 >= MAX_ITEMS || j.custom.len() >= 90 { return false }
+    if at.x.abs() > 12.2 || at.z.abs() > 17.5 || at.y < 0.0 || at.y > 7.0 || !at.is_finite() || !yaw.is_finite() { return false }
+    let i = j.yard.items.len()
+    match kind {
+        0 => { let _ = j.yard.pair(at, yaw, freight(cargo % goods.COUNT)) }
+        1 => { let _ = j.yard.shelf(at, yaw) }
+        2 => { let _ = j.yard.prop(haul.BLOCK, at.add(point(0.0, 0.58, 0.0)), point(2.6, 1.16, 0.62), yaw) }
+        3 => { let _ = j.yard.prop(haul.BELT, at.add(point(0.0, 0.08, 0.0)), point(4.0, 0.16, 1.6), yaw, 0.66) }
+        4 => { let _ = j.yard.prop(haul.ROBOT, at.add(point(0.0, 0.4, 0.0)), point(1.28, 0.80, 1.06), yaw, 3.0) }
+        5 => { let _ = j.yard.prop(haul.BALL, at.add(point(0.0, 0.16, 0.0)), math.Vec3.splat(0.28), yaw) }
+        6 => { let _ = j.yard.prop(haul.LIFT, at.add(point(0.0, 0.09, 0.0)), point(3.6, 0.18, 2.32), yaw, 2.25) }
+        7 => { let _ = j.yard.trailer(at, yaw) }
+        8 => { let _ = j.yard.prop(haul.FLOAT, at.add(point(0.0, 1.0, 0.0)), math.Vec3.splat(2.0), yaw) }
+        9 => { let _ = j.yard.single(at.add(point(0.0, goods.spec(cargo % goods.COUNT).height * 0.5, 0.0)), yaw, freight(cargo % goods.COUNT)) }
+        _ => { return false }
+    }
+    j.custom.push(i)
+    true
+}
+
+pub fn Job.undo(mut j: Job) {
+    let k = j.custom.pop() ?? return
+    if k < j.custom_floor { return }
+    j.yard.remove(k)
+    if k + 1 < j.yard.items.len() && j.yard.items[k + 1].rest == k { j.yard.remove(k + 1) }
+}

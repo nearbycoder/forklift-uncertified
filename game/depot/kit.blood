@@ -1,0 +1,239 @@
+/// Shared stock for all depots. Most hardware uses the same box, shaded by instance colour.
+namespace depot
+
+const PI: f32 = std.f32.PI
+const HALF: f32 = std.f32.PI * 0.5
+const TAU: f32 = std.f32.PI * 2.0
+const COAL: u32 = 0x222934
+const INK: u32 = 0x111a25
+const STEEL: u32 = 0x647686
+const ZINC: u32 = 0xb2c0ca
+const CREAM: u32 = 0xffedd1
+const GOLD: u32 = 0xff8a0a
+const RED: u32 = 0xe91327
+const ORANGE: u32 = 0xff6208
+const WHITE: u32 = 0xffffff
+
+/// Mesh and material handles belong to the world passed to Kit.new. Reuse after World.clear.
+pub struct Kit {
+    empty: bxr.MeshId
+    box: bxr.MeshId
+    round: bxr.MeshId
+    tube: bxr.MeshId
+    cone: bxr.MeshId
+    globe: bxr.MeshId
+    looped: bxr.MeshId
+    quad: bxr.MeshId
+    disc: bxr.MeshId
+    ring: bxr.MeshId
+    ground: bxr.MeshId
+    indoor: bxr.MeshId
+    wall: bxr.MeshId
+    ribs: bxr.MeshId
+    truss: bxr.MeshId
+    slats: bxr.MeshId
+    hatching: bxr.MeshId
+    guard: bxr.MeshId
+    plate: bxr.MeshId
+    slots: bxr.MeshId
+    lamp: bxr.MeshId
+    fan: bxr.MeshId
+    rays: bxr.MeshId
+    porcelain: bxr.MeshId
+    tenpin: bxr.MeshId
+    coupe_body: bxr.MeshId
+    coupe_glass: bxr.MeshId
+    fin: bxr.MeshId
+    leaf: bxr.MeshId
+    moon: bxr.MeshId
+    star: bxr.MeshId
+    stars: bxr.MeshId
+    swimmer: bxr.MeshId
+    shade: bxr.MeshId
+    structure: bxr.MaterialId
+    paint: bxr.MaterialId
+    polish: bxr.MaterialId
+    soft: bxr.MaterialId
+    enamel: bxr.MaterialId
+    light: bxr.MaterialId
+    font: bxr.MaterialId
+    concrete: bxr.MaterialId
+    panel: bxr.MaterialId
+    leaves: bxr.MaterialId
+    shaft: bxr.MaterialId
+    contact: bxr.MaterialId
+}
+
+/// Prepares a single set of resources. All level variants use these same handles.
+pub fn Kit.new(mut w: bxr.World) -> Kit {
+    Kit {
+        empty: w.mesh(bxr.geo.Mesh.new())
+        box: w.mesh(bxr.geo.cuboid(math.Vec3.ONE))
+        round: w.mesh(bxr.geo.soft_box())
+        tube: w.mesh(bxr.geo.cylinder(0.5, 1.0, 16))
+        cone: w.mesh(bxr.geo.cone(0.5, 1.0, 14))
+        globe: w.mesh(bxr.geo.sphere(0.5, 12, 7))
+        looped: w.mesh(bxr.geo.torus(0.462, 0.038, 24, 5))
+        quad: w.mesh(bxr.geo.quad(1.0, 1.0))
+        disc: w.mesh(bxr.geo.disc(0.5, 24))
+        ring: w.mesh(bxr.geo.ring(0.415, 0.5, 32))
+        ground: w.mesh(poured_floor(true))
+        indoor: w.mesh(poured_floor(false))
+        wall: w.mesh(bay_wall())
+        ribs: w.mesh(siding())
+        truss: w.mesh(roof_truss())
+        slats: w.mesh(shutter())
+        hatching: w.mesh(stripes())
+        guard: w.mesh(railing())
+        plate: w.mesh(post())
+        slots: w.mesh(keyholes())
+        lamp: w.mesh(luminaire())
+        fan: w.mesh(impeller())
+        // The beam shader places the origin at the foot. Enclose its full length for culling.
+        rays: w.mesh(bxr.geo.quad(1.0, 2.0))
+        porcelain: w.mesh(porcelain())
+        tenpin: w.mesh(tenpin())
+        coupe_body: w.mesh(coupe_body())
+        coupe_glass: w.mesh(coupe_glass())
+        fin: w.mesh(fin())
+        leaf: w.mesh(leaf())
+        moon: w.mesh(moon())
+        star: w.mesh(star())
+        stars: w.mesh(stars())
+        swimmer: w.mesh(swimmer())
+        shade: w.mesh(contact_patch())
+        structure: w.material(bxr.Material { roughness: 0.77, metallic: 0.10 })
+        paint: w.material(bxr.Material { color: math.Vec3.splat(1.65), roughness: 0.55 })
+        polish: w.material(bxr.Material { color: math.Vec3.splat(1.24), roughness: 0.32, metallic: 0.48 })
+        soft: w.material(bxr.Material { color: math.Vec3.splat(1.5), roughness: 0.43, flags: bxr.abi.MATF_ROUND })
+        enamel: w.material(bxr.Material { shade: bxr.abi.SHADE_UNLIT, color: math.Vec3.splat(2.7) })
+        light: w.material(bxr.Material { shade: bxr.abi.SHADE_UNLIT, color: math.Vec3.splat(6.0) })
+        font: w.material(bxr.Material {
+            shade: bxr.abi.SHADE_TEXT, texture: bxr.abi.TEX_FONT, color: math.Vec3.splat(6.0)
+            flags: bxr.abi.MATF_BLEND | bxr.abi.MATF_NO_DEPTH_WRITE
+        })
+        concrete: w.material(bxr.Material {
+            shade: bxr.abi.SHADE_WORN, roughness: 0.59
+            emissive: v(0.16, 4.0, 0.0), params: math.Vec4.new(0.055, 0.0, 0.57, 0.20)
+        })
+        panel: w.material(bxr.Material { shade: bxr.abi.SHADE_MADE, roughness: 0.67 })
+        leaves: w.material(bxr.Material { color: math.Vec3.splat(1.51), flags: bxr.abi.MATF_TWO_SIDED })
+        // MADE pattern 16 reads the fraction of light reaching the ground from the vertex UV.
+        contact: w.material(bxr.Material {
+            shade: bxr.abi.SHADE_MADE, color: math.Vec3.ZERO, roughness: 1.0
+            flags: bxr.abi.MATF_BLEND | bxr.abi.MATF_NO_DEPTH_WRITE
+            params: math.Vec4.new(0.0,16.0,1.0,1.0)
+        })
+        shaft: w.material(bxr.Material {
+            shade: bxr.abi.SHADE_BEAM, flags: bxr.abi.MATF_ADDITIVE | bxr.abi.MATF_NO_DEPTH_WRITE | bxr.abi.MATF_TWO_SIDED
+            params: math.Vec4.new(0.20, 0.30, 0.32, 0.85), opacity: 0.066
+        })
+    }
+}
+
+fn v(x: f32, y: f32, z: f32) -> math.Vec3 { math.Vec3.new(x, y, z) }
+
+fn rx(r: f32) -> math.Quat { math.Quat.from_rotation_x(r) }
+fn ry(r: f32) -> math.Quat { math.Quat.from_rotation_y(r) }
+fn rz(r: f32) -> math.Quat { math.Quat.from_rotation_z(r) }
+
+fn sign_at(i: u64) -> f32 { if i == 0 { -1.0 } else { 1.0 } }
+
+// Artist swatches are 0xRRGGBB. Pack a linear albedo into the renderer's little-endian RGBA.
+fn tint(hex: u32, gain: f32 = 1.0) -> u32 {
+    let r = ((hex >> 16) & 255).to_f32() / 255.0
+    let g = ((hex >> 8) & 255).to_f32() / 255.0
+    let b = (hex & 255).to_f32() / 255.0
+    bxr.rgba(r * r * gain, g * g * gain, b * b * gain, 1.0)
+}
+
+// A local coordinate system, always with a unit-scale parent. A sign reads from +Z.
+@derive(Copy)
+struct Mount { k: view Kit, root: bxr.Entity }
+
+fn origin(mut w: bxr.World, k: Kit) -> Mount {
+    let root = w.spawn(k.empty, k.structure, math.Vec3.ZERO)
+    w.set_pickable(root, false)
+    Mount { k, root }
+}
+
+fn Mount.at(m: Mount, mut w: bxr.World, x: f32, y: f32, z: f32, rot: math.Quat = math.Quat.IDENTITY) -> Mount {
+    let a = origin(mut w, m.k)
+    w.set_parent(a.root, .Some(m.root))
+    w.set_pos(a.root, v(x, y, z))
+    w.set_rot(a.root, rot)
+    a
+}
+
+fn Mount.part(m: Mount, mut w: bxr.World, mesh: bxr.MeshId, mat: bxr.MaterialId, c: u32, p: math.Vec3, s: math.Vec3,
+    q: math.Quat = math.Quat.IDENTITY, param: f32 = 0.0) -> bxr.Entity {
+    let e = w.spawn(mesh, mat, p)
+    w.set_scale(e, s)
+    w.set_rot(e, q)
+    w.set_color(e, tint(c))
+    w.set_param(e, param)
+    w.set_parent(e, .Some(m.root))
+    e
+}
+
+fn Mount.block(m: Mount, mut w: bxr.World, c: u32, x: f32, y: f32, z: f32, dx: f32, dy: f32, dz: f32, q: math.Quat = math.Quat.IDENTITY) {
+    let _ = m.part(mut w, m.k.box, m.k.structure, c, v(x,y,z), v(dx,dy,dz), q)
+}
+
+fn Mount.coat(m: Mount, mut w: bxr.World, c: u32, x: f32, y: f32, z: f32, dx: f32, dy: f32, dz: f32, q: math.Quat = math.Quat.IDENTITY) {
+    let _ = m.part(mut w, m.k.box, m.k.paint, c, v(x,y,z), v(dx,dy,dz), q)
+}
+
+fn Mount.fillet(m: Mount, mut w: bxr.World, c: u32, x: f32, y: f32, z: f32, dx: f32, dy: f32, dz: f32, radius: f32, q: math.Quat = math.Quat.IDENTITY) {
+    let _ = m.part(mut w, m.k.round, m.k.soft, c, v(x,y,z), v(dx,dy,dz), q, radius)
+}
+
+fn Mount.bar(m: Mount, mut w: bxr.World, c: u32, a: math.Vec3, b: math.Vec3, width: f32, depth: f32) {
+    let d = b.sub(a)
+    m.block(mut w, c, (a.x+b.x)*0.5, (a.y+b.y)*0.5, (a.z+b.z)*0.5, width, d.length(), depth,
+        math.Quat.from_rotation_arc(math.Vec3.Y, d.normalize_or_zero()))
+}
+
+fn Mount.tube(m: Mount, mut w: bxr.World, c: u32, x: f32, y: f32, z: f32, diameter: f32, len: f32, q: math.Quat = math.Quat.IDENTITY) {
+    let _ = m.part(mut w, m.k.tube, m.k.polish, c, v(x,y,z), v(diameter,len,diameter), q)
+}
+
+fn Mount.orb(m: Mount, mut w: bxr.World, c: u32, x: f32, y: f32, z: f32, dx: f32, dy: f32, dz: f32, q: math.Quat = math.Quat.IDENTITY) {
+    let _ = m.part(mut w, m.k.globe, m.k.paint, c, v(x,y,z), v(dx,dy,dz), q)
+}
+
+fn Mount.face(m: Mount, mut w: bxr.World, c: u32, x: f32, y: f32, z: f32, dx: f32, dy: f32, angle: f32 = 0.0) {
+    let _ = m.part(mut w, m.k.quad, m.k.enamel, c, v(x,y,z), v(dx,dy,1.0), rz(angle))
+}
+
+fn Mount.circle(m: Mount, mut w: bxr.World, c: u32, x: f32, y: f32, z: f32, dx: f32, dy: f32, angle: f32 = 0.0) {
+    let _ = m.part(mut w, m.k.disc, m.k.enamel, c, v(x,y,z), v(dx,1.0,dy), rz(angle).mul(rx(HALF)))
+}
+
+fn Mount.hoop(m: Mount, mut w: bxr.World, c: u32, x: f32, y: f32, z: f32, d: f32) {
+    let _ = m.part(mut w, m.k.ring, m.k.enamel, c, v(x,y,z), v(d,1.0,d), rx(HALF))
+}
+
+fn Mount.lens(m: Mount, mut w: bxr.World, c: u32, x: f32, y: f32, z: f32, dx: f32, dy: f32, dz: f32, q: math.Quat = math.Quat.IDENTITY) {
+    let _ = m.part(mut w, m.k.box, m.k.light, c, v(x,y,z), v(dx,dy,dz), q)
+}
+
+fn Mount.shadow(m: Mount, mut w: bxr.World, p: math.Vec3, width: f32, depth: f32, strength: f32) {
+    let e = m.part(mut w,m.k.shade,m.k.contact,WHITE,p,v(width,1.0,depth))
+    w.set_color(e,bxr.rgba(1.0,1.0,1.0,strength))
+    w.set_pickable(e,false)
+}
+
+// Each atlas letter is a child too, so hiding or removing a hall also handles all its words.
+fn Mount.words(m: Mount, mut w: bxr.World, c: u32, x: f32, y: f32, z: f32, height: f32, width: f32, s: str) {
+    let glyphs: Vec<bxr.ui.Glyph> = []
+    let size = std.f32.min(height, width / std.f32.max(bxr.ui.measure(s, 1.0), 0.01))
+    let _ = bxr.ui.layout(s, bxr.ui.TextStyle { size, align: .Center, anchor: .Middle, line_height: 1.4 }, mut glyphs)
+    let scale = math.Vec3.splat(bxr.ui.font.CELL * size)
+    let rgb = bxr.ui.light(c, 1.0).scale(1.0/6.0)
+    for glyph in glyphs {
+        let e = m.part(mut w, m.k.quad, m.k.font, WHITE, v(x+glyph.x, y+glyph.y, z), scale, math.Quat.IDENTITY, glyph.cell.to_f32())
+        w.set_color(e, bxr.rgba(rgb.x,rgb.y,rgb.z,1.0))
+        w.set_pickable(e, false)
+    }
+}

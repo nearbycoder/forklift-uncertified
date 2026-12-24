@@ -1,0 +1,226 @@
+namespace jobs
+
+/// Make six distinct assortments on an aisle. The slot on a lower shelf
+/// checks height as well as width so a random shipment can't spawn wedged.
+fn Job.aisle(mut j: Job, x: f32, z: f32, degrees: f32) {
+    let yaw = degrees * std.f32.PI / 180.0
+    let pos = point(x, 0.0, z)
+    let root = j.yard.shelf(pos, yaw)
+    let rot = math.Quat.from_rotation_y(yaw)
+    let levels: u64 = if j.options.quality == 0 { 2 } else { 3 }
+    for i in 0..levels {
+        let index = if levels == 2 && i == 1 { 3u64 } else { i + 1 }
+        let height = 2.1 * index.to_f32()
+        let id = roll(mut j, goods.COUNT)
+        if j.options.mode == WRECK && index == 2 { id = [0u32, 14, 19, 6][roll(mut j, 4).to_u64()] }
+        let spec = freight(id)
+        if spec.size.y > 1.89 && index < 3 { spec = freight(22) }
+        if spec.size.z > 1.48 { spec = freight(14) }
+        let twin = spec.size.x < 1.24 && (j.options.quality == 2 || j.options.mode == WRECK)
+        let center = pos.add(point(0.0, height + spec.size.y * 0.5, 0.0))
+        let dx = rot.mul_vec3(point(if twin { 0.67 } else { 0.0 }, 0.0, 0.0))
+        let _ = j.yard.single(center.sub(dx), yaw, spec, root)
+        if twin { let _ = j.yard.single(center.add(dx), yaw, spec, root) }
+    }
+}
+
+fn sides(mut j: Job) {
+    let wreck = j.options.mode == WRECK
+    for side in 0..2u64 {
+        let sign: f32 = if side == 0 { -1.0 } else { 1.0 }
+        for row in 0..6u64 {
+            if j.options.quality == 0 && (row == 2 || row == 4) && !wreck { continue }
+            j.aisle(sign * 12.1, -10.2 + row.to_f32() * 4.0, -sign * 90.0)
+        }
+    }
+    if j.options.mode == TEAM || j.options.mode == BUILDER || j.options.mode == SPORTS { return }
+    for x in [-8.0f32, 0.0, 8.0] {
+        if (j.route.start.y == RAMP && j.route.start.x == x) || (j.route.goal.y == RAMP && j.route.goal.x == x) { continue }
+        if j.options.mode == WRECK || x == 0.0 { continue }
+        let _ = j.yard.trailer(point(x, 0.0, -14.4))
+    }
+}
+
+/// Fixture arguments and the stable type table live in tools/plans.mjs.
+fn Job.fixture(mut j: Job, kind: u32, x: f32, z: f32, width: f32, span: f32, phase: f32, angle: f32) {
+    let yaw = angle * std.f32.PI / 180.0
+    if kind == PROP_WET { j.yard.pour(point(x, 0.23, z), math.Vec3.ZERO); return }
+    if kind == PROP_BOX || kind == PROP_CRATE {
+        let spec = freight(22)
+        let _ = j.yard.single(point(x, spec.size.y * 0.5, z), yaw, spec)
+        return
+    }
+    if kind == PROP_PINS { j.pyramid(x, z); return }
+    if kind == PROP_BALLS { j.bowling(x, z, 18); return }
+    let type = match kind {
+        PROP_SIGN => haul.SIGN
+        PROP_BELT => haul.BELT
+        PROP_BLOCK => haul.BLOCK
+        PROP_GATE => haul.GATE
+        PROP_ROBOT => haul.ROBOT
+        PROP_FLOAT => haul.FLOAT
+        PROP_PIN => haul.PIN
+        PROP_BARGE => haul.BARGE
+        PROP_HORSE => haul.HORSE
+        PROP_LIFT => haul.LIFT
+        _ => haul.POST
+    }
+    let size = match type {
+        haul.SIGN => point(0.79, 1.25, 0.36)
+        haul.BELT => point(width, 0.16, 1.56)
+        haul.BLOCK => point(width, 1.15, 0.64)
+        haul.GATE => point(width, 3.25, 0.28)
+        haul.ROBOT => point(1.28, 0.8, 1.06)
+        haul.FLOAT => math.Vec3.splat(2.0)
+        haul.PIN => point(0.41, 1.22, 0.41)
+        haul.BARGE => point(width, 0.20, 1.95)
+        haul.LIFT => point(width, 0.18, 2.32)
+        haul.HORSE => point(width, 0.32, 4.0)
+        _ => point(0.31, 1.04, 0.31)
+    }
+    let pos = point(x, size.y * 0.5, z)
+    if type == haul.BARGE || type == haul.ROBOT { pos.x += std.f32.sin(phase * (if type == haul.ROBOT { 0.72 } else { 0.49 })) * span }
+    if type == haul.LIFT || type == haul.GATE { pos.y += span * haul.clamp(0.5 - 0.77 * std.f32.cos(phase * (if type == haul.LIFT { 0.53 } else { 0.77 })), 0.0, 1.0) }
+    let i = j.yard.prop(type, pos, size, yaw, span, phase)
+    j.yard.items[i].origin = point(x, size.y * 0.5, z)
+    if type == haul.LIFT || (type == haul.BARGE && z < 0.0) { j.goal = i }
+    if (type == haul.BARGE && z > 0.0) || (type == haul.BELT && j.route.kind == SITE_BELT) { j.pickup = i }
+}
+
+fn Job.pyramid(mut j: Job, x: f32, z: f32) {
+    for row in 0..4u64 {
+        for col in 0..row + 1 {
+            let at = point(x + (col.to_f32() - row.to_f32() * 0.5) * 0.65, 0.61, z - row.to_f32() * 0.74)
+            let _ = j.yard.prop(haul.PIN, at, point(0.41, 1.22, 0.41))
+        }
+    }
+}
+
+fn Job.bowling(mut j: Job, x: f32, z: f32, count: u64) {
+    for i in 0..count {
+        if j.yard.items.len() >= MAX_ITEMS { break }
+        let at = point(x + (i % 9).to_f32() * 0.32 - 1.28, 0.21 + (i / 54).to_f32() * 0.30, z + (i / 9 % 6).to_f32() * 0.30)
+        let k = j.yard.prop(haul.BALL, at, math.Vec3.splat(0.236))
+        let body = j.yard.items[k].body
+        let scatter = point(j.yard.random() * 1.2 - 0.6, 0.25, 3.4 * j.yard.random() + 0.6)
+        j.yard.p.set_velocity(body, scatter, math.Vec3.ZERO)
+    }
+}
+
+fn prepare(mut j: Job) {
+    let r = j.route
+    let a = r.start
+    let b = r.goal
+    j.spawn = a.add(point(0.0, -a.y, 4.0))
+    if r.kind == SITE_RACK || r.kind == SITE_FINAL {
+        j.pickup = j.yard.shelf(point(a.x, 0.0, a.z), 0.0)
+        for tier in 1..4u64 {
+            let y = tier.to_f32() * 2.1
+            if (y - a.y).abs() > 0.15 {
+                let _ = j.yard.single(point(a.x, y + 0.43, a.z), 0.0, freight(22), j.pickup)
+            }
+        }
+    }
+    if r.kind == SITE_STORE { j.goal = j.yard.shelf(point(b.x, 0.0, b.z), 0.0) }
+    if r.kind == SITE_LOAD || r.kind == SITE_FINAL { j.goal = j.yard.trailer(point(b.x, 0.0, b.z + 0.68)) }
+    if r.kind == SITE_UNLOAD { j.pickup = j.yard.trailer(point(a.x, 0.0, a.z + 0.68)) }
+    if r.kind == SITE_ORBIT {
+        j.yard.p.gravity.y = -4.9
+        j.yard.fluid.spec.gravity.y = -4.9
+    }
+    j.order(a, b, r.cargo, j.pickup, j.goal)
+}
+
+fn alternative(mut j: Job) {
+    let mode = j.options.mode
+    let cargo = j.route.cargo
+    let a = point(0.0, 0.0, 8.0)
+    let b = point(0.0, 0.0, -6.0)
+    if mode == BUILDER {
+        if j.options.layout != 1 { let _ = j.yard.pair(a, 0.0, freight(cargo)) }
+        return
+    }
+    if mode == WRECK {
+        j.aisle(-1.39, 3.0, 0.0)
+        j.aisle(1.72, 3.0, 0.0)
+        for lane in 0..4u64 {
+            let z = 0.0 - lane.to_f32() * 3.9
+            j.aisle(-4.0, z, 90.0)
+            j.aisle(4.0, z, -90.0)
+            let _ = j.yard.pair(point(0.0, 0.0, z), 0.0, freight([14u32, 3, 19, 2][lane]))
+        }
+        j.pyramid(6.0, 9.0)
+        j.pyramid(-6.0, 9.0)
+        return
+    }
+    if mode == STACK {
+        j.order(a, b, 43)
+        let top = b.add(point(0.0, haul.DECK + goods.spec(43).height, 0.0))
+        j.order(point(4.0, 0.0, 8.0), top, 22, NONE, j.tasks[0].stock)
+        j.fixture(PROP_POST, -1.8, -6.0, 1.0, 0.0, 0.0, 0.0)
+        j.fixture(PROP_POST, 1.8, -6.0, 1.0, 0.0, 0.0, 0.0)
+        return
+    }
+    if mode == TOWER {
+        let pos = point(0.0, 0.0, 5.0)
+        let layers: u64 = if j.options.site > 11 { 4 } else { 3 }
+        j.tower = j.yard.items.len()
+        for i in 0..layers {
+            let at = pos.add(point(0.0, 0.35 + i.to_f32() * 0.70, 0.0))
+            let yaw = if i % 2 == 0 { 0.0f32 } else { RIGHT }
+            for n in 0..3u64 {
+                let x = (n.to_f32() - 1.0) * 0.53
+                let body = j.yard.prop(haul.POST, at.add(math.Quat.from_rotation_y(yaw).mul_vec3(point(x, 0.0, 0.0))), point(0.51, 0.70, 1.59), yaw)
+                j.yard.items[body].code = 1
+                j.deck.push(body)
+            }
+        }
+        j.order(pos.add(point(0.0, layers.to_f32() * 0.70, 0.0)), point(0.0, 0.0, 13.5), 4)
+        j.spawn = point(0.0, 0.0, 9.0)
+        return
+    }
+    if mode == SPORTS {
+        j.spawn = point(0.0, 0.0, 14.0)
+        for i in 0..4u64 {
+            let x = [0.0f32, -3.0, 2.6, 0.0][i]
+            let z = 10.0 - i.to_f32() * 5.5
+            j.gates.push(point(x, 0.0, z))
+            for s in [-1.0f32, 1.0] { j.fixture(PROP_POST, x + s * 2.22, z, 1.0, 0.0, 0.0, 0.0) }
+        }
+        j.pyramid(0.0, -12.0)
+        return
+    }
+    if mode == TEAM {
+        j.order(a, point(0.0, 0.0, 0.0), 22)
+        j.aisle(6.8, 1.0, -90.0)
+        j.aisle(-6.8, 1.0, 90.0)
+        return
+    }
+    if mode == RUSH || mode == QUIET {
+        j.order(a, b, if mode == QUIET { 22 } else { cargo })
+        j.order(point(4.0, 0.0, 8.0), point(4.0, 0.0, -6.0), 13)
+        if mode == QUIET { j.order(point(-4.0, 0.0, 8.0), point(-4.0, 0.0, -6.0), 14) }
+        return
+    }
+    if mode == MILLION {
+        let id = [0u32, 11, 18, 66, 96, 107, 144, 162, 210, 240, 251, 258][roll(mut j, 12).to_u64()]
+        j.order(a, point(0.0, 0.0, -12.0), id)
+        j.fixture(PROP_BLOCK, 1.0, 2.0, 5.2, 0.0, 0.0, 0.0)
+        j.fixture(PROP_BLOCK, -1.7, -4.0, 5.9, 0.0, 0.0, 0.0)
+        j.fixture(PROP_GATE, 0.0, -8.0, 6.4, 3.6, 1.0, 0.0)
+        return
+    }
+    // Daily routes have a guaranteed open center path. Side shelves, gate
+    // phases, products and target positions all come from the date seed.
+    let x = roll(mut j, 7).to_f32() - 3.0
+    let pick = roll(mut j, goods.COUNT)
+    j.order(a, point(x, 0.0, -9.5), pick)
+    for lane in 0..4u64 {
+        let sign: f32 = if lane % 2 == 0 { -1.0 } else { 1.0 }
+        let dx = 4.5 + roll(mut j, 27).to_f32() * 0.10
+        j.aisle(sign * dx, 5.0 - lane.to_f32() * 3.4, sign * 90.0)
+    }
+    let first = roll(mut j, 9).to_f32()
+    j.fixture(PROP_GATE, 0.0, 1.0, 5.0, 3.8, first, 0.0)
+    j.fixture(PROP_ROBOT, 0.0, -4.2, 1.0, 3.0, first + 1.0, 0.0)
+}

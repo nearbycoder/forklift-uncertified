@@ -1,0 +1,124 @@
+namespace fleet
+
+fn body(mut w: bxr.World, k: Kit, root: bxr.Entity, style: Style) {
+    let stripped = style.model == 6 || style.model == 7
+    let tall = style.model == 9
+    let fender = match style.model { 1 => CHARCOAL, 2 => IRON, 11 => 0xb9d1d9u32, _ => style.paint }
+    let sill: f32 = if tall { 0.371 } else { 0.235 }
+    casework(mut w, k, root, BLACK, v(0.0, sill, -0.002), v(0.783, 0.224, 1.897))
+    casework(mut w, k, root, IRON, v(0.0, 0.391, -0.126), v(1.045, 0.092, 1.525))
+    casework(mut w, k, root, CHARCOAL, v(0.0, 0.418, -0.032), v(1.192, 0.046, 0.874))
+    paint(mut w, k, root, style.paint, v(0.0, 0.446, -0.706), v(1.214, 0.099, 0.467))
+    // Pressed footholds and non-slip channels, visible looking down from the driver's position.
+    let _ = part(mut w, root, k.grille, k.satin, BLACK, v(0.0, 0.441, -0.268), v(0.731, 0.414, 0.012), rx(RIGHT))
+    for s in [-1.0f32, 1.0] {
+        let pedal = pivot(mut w, k, root, v(0.164 * s, 0.497, -0.410), rx(-0.52))
+        casework(mut w, k, pedal, IRON, v(0.0, -0.026, 0.0), v(0.086, 0.158, 0.033))
+        casework(mut w, k, pedal, BLACK, v(0.0, 0.035, 0.017), v(0.107, 0.124, 0.039))
+        for i in 0..4u64 {
+            block(mut w, k, pedal, STEEL, v(0.0, -0.008 + i.to_f32() * 0.028, 0.037), v(0.087, 0.007, 0.006))
+        }
+        let wheelhouse = ry(s * RIGHT)
+        if !tall {
+            let tyre = track_width(style.model)
+            for z in [-0.72f32, 0.70] {
+                let _ = part(mut w, root, k.guard, k.enamel, BLACK, v((tyre - 0.023) * s, 0.326, z), v(0.776, 0.796, 0.246), wheelhouse)
+                let _ = part(mut w, root, k.guard, k.enamel, fender, v(tyre * s, 0.333, z), v(0.792, 0.806, 0.219), wheelhouse)
+                if style.model == 1 || style.model == 12 {
+                    let line = if style.model == 1 { style.paint } else { GOLD }
+                    let _ = part(mut w, root, k.guard, k.enamel, line, v((tyre + 0.11) * s, 0.333, z), v(0.783, 0.797, 0.006), wheelhouse)
+                }
+            }
+            casework(mut w, k, root, IRON, v(0.499 * s, 0.290, 0.0), v(0.124, 0.245, 0.855))
+            paint(mut w, k, root, style.paint, v(0.538 * s, 0.187, 0.0), v(0.229, 0.086, 0.806))
+            casework(mut w, k, root, BLACK, v(0.587 * s, 0.234, -0.018), v(0.160, 0.029, 0.672))
+            let _ = part(mut w, root, k.grille, k.satin, STEEL, v(0.606 * s, 0.251, -0.018), v(0.118, 0.62, 0.010), rx(RIGHT))
+            casework(mut w, k, root, BLACK, v(0.551 * s, 0.411, -0.062), v(0.156, 0.062, 0.607))
+            stamp(mut w, k, root, k.slash, AMBER, v(0.631 * s, 0.410, -0.062), 0.464, 0.045, wheelhouse)
+        }
+        // Front fender, marker, access latch.
+        paint(mut w, k, root, style.paint, v(0.545 * s, 0.747, -0.672), v(0.165, 0.126, 0.374))
+        casework(mut w, k, root, BLACK, v(0.626 * s, 0.772, -0.731), v(0.021, 0.067, 0.126))
+        let indicator = lamp(mut w, k, root, 0xff8a16, v(0.638 * s, 0.772, -0.731), v(0.011, 0.039, 0.096))
+        w.set_param(indicator, if style.model == 0 && s < 0.0 { 1.7 } else { -0.68 })
+        fasten(mut w, k, root, STEEL, v(0.631 * s, 0.772, -0.554), 0.038, rz(RIGHT))
+    }
+    let h: f32 = if stripped { 0.565 } else { 0.632 }
+    let scale = if stripped { v(0.884, 0.666, 0.853) } else { math.Vec3.ONE }
+    let _ = part(mut w, root, k.nose, k.enamel, style.paint, v(0.0, h, 1.044 - scale.z * 0.40), scale)
+    let _ = part(mut w, root, k.nose, k.satin, CHARCOAL, v(0.0, 0.371, 0.717), v(0.711, 0.522, 0.862))
+    casework(mut w, k, root, BLACK, v(0.0, 0.249, 0.959), v(0.747, 0.181, 0.198))
+    casework(mut w, k, root, IRON, v(0.0, 0.193, 1.012), v(0.218, 0.115, 0.094))
+    metal(mut w, k, root, CHROME, v(0.0, 0.188, 1.055), 0.036, 0.100)
+    casework(mut w, k, root, BLACK, v(0.0, 0.351, 1.048), v(0.617, 0.137, 0.025))
+    let _ = part(mut w, root, k.grille, k.satin, STEEL, v(0.0, 0.351, 1.063), v(0.552, 0.096, 0.018))
+    rear_badge(mut w, k, root, h, style)
+    for s in [-1.0f32, 1.0] {
+        flank(mut w, k, root, style, s, stripped)
+    }
+}
+
+priv fn rear_badge(mut w: bxr.World, k: Kit, root: bxr.Entity, h: f32, style: Style) {
+    let black = v(0.0, h, 1.045)
+    let retro = style.model == 12
+    let ink = if retro { GOLD } else { WHITE }
+    casework(mut w, k, root, BLACK, black, v(0.688, 0.177, 0.020))
+    paint(mut w, k, root, if retro { IRON } else { CRIMSON }, v(-0.231, h, 1.055), v(0.193, 0.144, 0.011))
+    stamp(mut w, k, root, k.logo, ink, v(-0.231, h, 1.063), 0.150, 0.097)
+    stamp(mut w, k, root, k.brand, ink, v(0.093, h + 0.012, 1.057), 0.383, 0.040)
+    block(mut w, k, root, if retro { GOLD } else { AMBER }, v(0.093, h - 0.035, 1.057), v(0.382, 0.010, 0.002))
+    for s in [-1.0f32, 1.0] {
+        fasten(mut w, k, root, STEEL, v(s * 0.330, h, 1.055), 0.017, rx(RIGHT))
+    }
+    if style.model == 0 {
+        stamp(mut w, k, root, k.chip, IRON, v(-0.170, h - 0.113, 1.045), 0.287, 0.059)
+        stamp(mut w, k, root, k.chip, 0x744124, v(0.301, h + 0.110, 1.045), 0.180, 0.041)
+    }
+}
+
+priv fn flank(mut w: bxr.World, k: Kit, root: bxr.Entity, style: Style, s: f32, small: bool) {
+    let q = ry(s * RIGHT)
+    let h: f32 = if small { 0.761 } else { 0.808 }
+    let x: f32 = if small { 0.567 } else { 0.631 }
+    let length: f32 = if small { 0.710 } else { 0.881 }
+    let height: f32 = if small { 0.233 } else { 0.383 }
+    let z: f32 = if small { 0.521 } else { 0.472 }
+    let _ = part(mut w, root, k.panel, k.enamel, style.paint, v(x * s, h, z), v(length, height, 0.044), ry(RIGHT))
+    let skin = x + 0.023
+    let band = if style.model == 12 { GOLD } else { CHARCOAL }
+    casework(mut w, k, root, band, v(s * skin, h - height * 0.323, z), v(0.014, 0.037, length * 0.91))
+    let grille = v((skin + 0.002) * s, h + 0.026, z + 0.210)
+    casework(mut w, k, root, BLACK, grille, v(0.189, height * 0.496, 0.008), q)
+    let _ = part(mut w, root, k.grille, k.satin, IRON, grille.add(v(0.008 * s, 0.0, 0.0)), v(0.151, height * 0.411, 0.014), q)
+    let badge = pivot(mut w, k, root, v(s * skin, h + 0.009, z - 0.095), q)
+    let kind = style.decal % 4
+    let wide: f32 = if small { 0.302 } else { 0.381 }
+    let tall: f32 = if small { 0.128 } else { 0.187 }
+    casework(mut w, k, badge, if kind == 1 { RED } else { BLACK }, math.Vec3.ZERO, v(wide, tall, 0.012))
+    if kind == 0 {
+        stamp(mut w, k, badge, k.logo, WHITE, v(-0.060, 0.0, 0.008), tall * 1.014, tall * 0.699)
+        for j in 0..2u64 {
+            block(mut w, k, badge, RED, v(0.074 + j.to_f32() * 0.037, 0.0, 0.008), v(0.021, tall * 0.694, 0.005), rz(-0.197))
+        }
+    } else if kind == 1 {
+        stamp(mut w, k, badge, k.bolt, AMBER, v(0.0, 0.0, 0.009), 0.140, tall * 0.836)
+        for u in [-1.0f32, 1.0] {
+            block(mut w, k, badge, WHITE, v(0.102 * u, 0.0, 0.008), v(0.070, 0.012, 0.005))
+        }
+    } else if kind == 2 {
+        stamp(mut w, k, badge, k.slash, AMBER, v(0.0, 0.0, 0.009), wide * 0.947, tall * 0.694)
+    } else {
+        // A dubious gold executive award, flanked by pinstripes.
+        stamp(mut w, k, badge, k.logo, GOLD, v(0.0, 0.0, 0.009), tall * 0.851, tall * 0.496)
+        for u in [-1.0f32, 1.0] {
+            block(mut w, k, badge, GOLD, v(0.0, tall * 0.375 * u, 0.008), v(wide * 0.897, 0.007, 0.005))
+        }
+    }
+    if style.model == 0 {
+        stamp(mut w, k, root, k.chip, IRON, v(s * 0.711, 0.707, -0.721), 0.171, 0.044, q)
+        stamp(mut w, k, root, k.chip, STEEL, v(s * 0.711, 0.618, 0.953), 0.102, 0.030, q.mul(rz(0.721 * s)))
+        stamp(mut w, k, root, k.chip, IRON, v(s * skin, h - 0.153, z - 0.164), 0.361, 0.045, q)
+        stamp(mut w, k, root, k.chip, 0x874627, v(s * skin, h + 0.133, z + 0.124), 0.219, 0.043, q)
+        stamp(mut w, k, root, k.chip, STEEL, v(s * 0.654, 0.190, -0.032), 0.511, 0.057, q)
+    }
+}

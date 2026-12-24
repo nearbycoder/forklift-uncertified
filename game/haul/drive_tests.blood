@@ -1,0 +1,67 @@
+namespace haul
+
+fn steps(mut p: bxr.phys.Physics, mut t: Truck, controls: Controls, n: u64) {
+    for _ in 0..n {
+        t.drive(mut p, controls, DT)
+        p.step(DT)
+        t.sense(p)
+    }
+}
+
+fn at(p: bxr.phys.Physics, body: bxr.phys.BodyId) -> math.Vec3 {
+    let (point, _) = p.pose(body)
+    point
+}
+
+fn status(p: bxr.phys.Physics, t: Truck, a: bxr.phys.BodyId, b: bxr.phys.BodyId) {
+    let s = t.s
+    let prongs = at(p, t.forks)
+    let skid = at(p, a)
+    let box = at(p, b)
+    dbg("truck ${s.pos.x} ${s.pos.y} ${s.pos.z} yaw ${s.yaw} speed ${s.speed} lift ${s.lift} tilt ${s.tilt}")
+    let _ = dbg("fork ${prongs.y} ${prongs.z} deck ${skid.y} ${skid.z} box ${box.y} ${box.z}")
+}
+
+test "fork entry and first load" {
+    let p = bxr.phys.Physics.new()
+    let _ = floor(mut p)
+    let t = truck(mut p, v(0.0, 0.0, 3.6), 0.0, 0, 1)
+    let a = pallet(mut p, math.Vec3.ZERO)
+    let b = cargo(mut p, v(0.0, DECK + 0.55, 0.0), Freight { size: v(1.0, 1.10, 0.9), kg: 345.0, offset: 0.08 })
+    steps(mut p, mut t, Controls {}, 120)
+    status(p, t, a, b)
+    steps(mut p, mut t, Controls { gas: 1.0, fine: true }, 206)
+    status(p, t, a, b)
+    steps(mut p, mut t, Controls {}, 45)
+    status(p, t, a, b)
+    steps(mut p, mut t, Controls { rise: 1.0 }, 53)
+    steps(mut p, mut t, Controls {}, 60)
+    status(p, t, a, b)
+    steps(mut p, mut t, Controls { gas: -1.0 }, 93)
+    steps(mut p, mut t, Controls {}, 95)
+    status(p, t, a, b)
+    assert at(p, a).y > 0.38
+    assert at(p, b).y > 1.12
+    assert at(p, b).z > 1.2
+    steps(mut p, mut t, Controls { rise: -1.0 }, 80)
+    steps(mut p, mut t, Controls {}, 45)
+    status(p, t, a, b)
+    let deposited = at(p, b)
+    steps(mut p, mut t, Controls { gas: -1.0 }, 100)
+    steps(mut p, mut t, Controls {}, 100)
+    assert at(p, b).distance(deposited) < 0.14
+}
+
+test "steering reverses direction when backing up" {
+    let p = bxr.phys.Physics.new()
+    let _ = floor(mut p)
+    let t = truck(mut p, math.Vec3.ZERO, 0.0, 0, 1)
+    steps(mut p, mut t, Controls { turn: 0.7, gas: 0.6 }, 130)
+    dbg(t.s.yaw)
+    assert t.s.yaw < -0.36 && t.s.pos.x > 0.08
+    steps(mut p, mut t, Controls { brake: true }, 70)
+    assert t.s.speed.abs() < 0.1
+    let before = t.s.yaw
+    steps(mut p, mut t, Controls { turn: 0.7, gas: -0.6 }, 130)
+    assert t.s.yaw > before + 0.2
+}

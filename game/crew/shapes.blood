@@ -1,0 +1,143 @@
+namespace crew
+
+fn pt(x: f32, y: f32) -> math.Vec2 { math.Vec2.new(x,y) }
+
+// Horizontal superellipse sections let the cheeks turn into a broad forehead while
+// leaving a nearly flat patch for the eyes. Each row holds half-width, height and half-depth.
+fn loft(rows: [math.Vec3], shift: f32 = 0.0) -> bxr.geo.Mesh {
+    let m = bxr.geo.Mesh.new()
+    let sides = 16u32
+    for i in 0..rows.len {
+        let row = rows[i]
+        for k in 0..sides {
+            let (x,z) = std.f32.sin_cos(std.f32.TAU * k.to_f32() / sides.to_f32())
+            let r = 1.0 / std.f32.sqrt(std.f32.sqrt(x*x*x*x + z*z*z*z))
+            let p = v(row.x * r*x, row.y, row.z * r*z + shift * (row.y + 0.5))
+            let _ = m.vertex(p, math.Vec3.Y, 0.0, 0.0)
+        }
+        if i == 0 { continue }
+        let first = (i.to_u32() - 1) * sides
+        for k in 0..sides {
+            let a = first + k
+            let b = first + (k + 1) % sides
+            m.triangle(a, b, b+sides)
+            m.triangle(a, b+sides, a+sides)
+        }
+    }
+    let last = (rows.len.to_u32() - 1) * sides
+    let low = m.vertex(v(0.0,-0.5,0.0), math.Vec3.NEG_Y, 0.0, 0.0)
+    let high = m.vertex(v(0.0,0.5,shift), math.Vec3.Y, 0.0, 0.0)
+    for k in 0..sides {
+        let n = (k+1) % sides
+        m.triangle(low, n, k)
+        m.triangle(high, last+k, last+n)
+    }
+    m.recompute_normals()
+    m
+}
+
+fn skull(square: bool) -> bxr.geo.Mesh {
+    let chin: f32 = if square { 0.355 } else { 0.190 }
+    let jaw: f32 = if square { 0.467 } else { 0.352 }
+    loft([
+        v(chin,-0.47,0.32), v(jaw,-0.37,0.446), v(0.5,-0.14,0.5),
+        v(0.493,0.16,0.5), v(0.448,0.34,0.448), v(0.32,0.455,0.32)
+    ])
+}
+
+fn torso() -> bxr.geo.Mesh {
+    loft([
+        v(0.36,-0.488,0.39), v(0.436,-0.423,0.49), v(0.452,-0.05,0.50),
+        v(0.5,0.275,0.5), v(0.456,0.406,0.424), v(0.27,0.49,0.286)
+    ])
+}
+
+fn boot() -> bxr.geo.Mesh {
+    loft([
+        v(0.47,-0.5,0.462), v(0.5,-0.36,0.5), v(0.48,0.08,0.448),
+        v(0.438,0.33,0.345), v(0.38,0.5,0.263)
+    ], -0.14)
+}
+
+fn sleeve() -> bxr.geo.Mesh {
+    bxr.geo.lathe([
+        pt(0.0,-0.5), pt(0.322,-0.49), pt(0.422,-0.397), pt(0.50,0.25),
+        pt(0.462,0.39), pt(0.32,0.468), pt(0.0,0.5)
+    ], 10, 1.4)
+}
+
+fn helmet() -> bxr.geo.Mesh {
+    bxr.geo.lathe([
+        pt(0.0,-0.5), pt(0.49,-0.5), pt(0.50,-0.43), pt(0.465,0.02),
+        pt(0.395,0.25), pt(0.264,0.418), pt(0.0,0.5)
+    ], 16, 1.0)
+}
+
+// A tapered lock swept up to the right. Also serves for the ends of moustaches.
+fn curl() -> bxr.geo.Mesh {
+    let m = bxr.geo.sphere(0.5, 12, 6)
+    for i in 0..m.vertex_count() {
+        let p = m.position(i)
+        let u = p.x + 0.5
+        let fall = 1.18 - u * 0.54
+        m.set_position(i, v(p.x, p.y*fall + u*u*u*0.52 - 0.09, p.z*fall))
+    }
+    m.recompute_normals()
+    m
+}
+
+fn triangle() -> bxr.geo.Mesh {
+    bxr.geo.extrude([pt(-0.5,0.5), pt(0.5,0.5), pt(0.0,-0.5)], 1.0)
+}
+
+fn smile() -> bxr.geo.Mesh {
+    bxr.geo.extrude([
+        pt(-0.50,0.49), pt(-0.29,0.32), pt(0.0,0.245), pt(0.29,0.32), pt(0.50,0.49),
+        pt(0.432,0.06), pt(0.32,-0.246), pt(0.164,-0.43), pt(0.0,-0.5),
+        pt(-0.164,-0.43), pt(-0.32,-0.246), pt(-0.432,0.06)
+    ], 1.0)
+}
+
+fn sparkle() -> bxr.geo.Mesh {
+    bxr.geo.extrude([
+        pt(0.0,0.5), pt(0.105,0.108), pt(0.5,0.0), pt(0.105,-0.108),
+        pt(0.0,-0.5), pt(-0.105,-0.108), pt(-0.5,0.0), pt(-0.105,0.108)
+    ], 1.0)
+}
+
+// Four octagonal rims connected into a hollow frame so the eyes can look through.
+fn frames() -> bxr.geo.Mesh {
+    let m = bxr.geo.Mesh.new()
+    let rim = [
+        pt(0.4,0.5), pt(-0.4,0.5), pt(-0.50,0.38), pt(-0.48,-0.27),
+        pt(-0.30,-0.50), pt(0.30,-0.50), pt(0.48,-0.27), pt(0.50,0.38)
+    ]
+    for edge in [pt(1.0,0.5), pt(0.77,0.5), pt(0.77,-0.5), pt(1.0,-0.5)] {
+        for p in rim { let _ = m.vertex(v(p.x*edge.x,p.y*edge.x,edge.y), math.Vec3.Z, 0.0, 0.0) }
+    }
+    for i in 0..4u32 {
+        let j = (i+1) % 4
+        for k in 0..8u32 {
+            let n = (k+1) % 8
+            m.triangle(i*8+k, i*8+n, j*8+n)
+            m.triangle(i*8+k, j*8+n, j*8+k)
+        }
+    }
+    m.flat_shaded()
+}
+
+fn spanner() -> bxr.geo.Mesh {
+    bxr.geo.extrude([
+        pt(-0.113,-0.5), pt(0.113,-0.5), pt(0.113,0.164),
+        pt(0.36,0.204), pt(0.5,0.3), pt(0.46,0.424), pt(0.248,0.5),
+        pt(0.248,0.327), pt(0.0,0.28), pt(-0.248,0.327), pt(-0.248,0.5),
+        pt(-0.46,0.424), pt(-0.5,0.3), pt(-0.36,0.204), pt(-0.113,0.164)
+    ], 1.0)
+}
+
+fn lowered_lid() -> bxr.geo.Mesh {
+    bxr.geo.extrude([
+        pt(-0.50,0.44),pt(0.50,0.44),pt(0.47,0.11),pt(0.37,-0.20),pt(0.23,-0.393),
+        pt(0.0,-0.5),pt(-0.23,-0.393),pt(-0.37,-0.20),pt(-0.47,0.11)
+    ],1.0)
+}

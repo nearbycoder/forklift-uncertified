@@ -1,0 +1,224 @@
+/// A power unit, sprung wheels, a hinged mast and its sliding carriage. Each
+/// contact feeds back into the same solver, including weight on the fork tips.
+namespace haul
+
+pub const HZ: f32 = 90.0
+pub const DT: f32 = 1.0 / HZ
+pub const LOW: f32 = 0.093
+pub const REAR: f32 = 0.20
+pub const CENTER: f32 = 1.68
+pub const FORWARD: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: -1.0 }
+
+pub fn v(x: f32, y: f32, z: f32) -> math.Vec3 { math.Vec3.new(x, y, z) }
+pub fn clamp(x: f32, lo: f32, hi: f32) -> f32 { std.f32.clamp(x, lo, hi) }
+pub fn toward(x: f32, y: f32, amount: f32) -> f32 { x + clamp(y - x, -amount, amount) }
+
+@derive(Copy)
+pub struct Controls {
+    pub gas: f32 = 0.0
+    pub turn: f32 = 0.0
+    pub rise: f32 = 0.0
+    pub tilt: f32 = 0.0
+    pub extend: f32 = 0.0
+    pub brake: bool = false
+    pub fine: bool = false
+    pub special: bool = false
+    pub horn: bool = false
+    pub boost: bool = false
+}
+
+@derive(Copy)
+pub struct Tuning {
+    pub motor: u32 = 0
+    pub oil: u32 = 0
+    pub tyres: u32 = 0
+    pub ballast: u32 = 0
+}
+
+@derive(Copy)
+pub struct State {
+    pub pos: math.Vec3 = math.Vec3.ZERO
+    pub rot: math.Quat = math.Quat.IDENTITY
+    pub speed: f32 = 0.0
+    pub yaw: f32 = 0.0
+    pub steer: f32 = 0.0
+    pub lift: f32 = LOW
+    pub tilt: f32 = 0.0
+    pub reach: f32 = 0.0
+    pub roll: f32 = 0.0
+    pub compression: f32 = 0.0
+    pub load: f32 = 0.0
+    pub lever: f32 = 0.0
+    pub pitch: f32 = 0.0
+    pub boost: f32 = 1.0
+    pub firing: bool = false
+    pub horn: bool = false
+}
+
+pub fn State.point(s: State, local: math.Vec3) -> math.Vec3 { s.pos.add(s.rot.mul_vec3(local)) }
+pub fn State.local(s: State, point: math.Vec3) -> math.Vec3 { s.rot.conjugate().mul_vec3(point.sub(s.pos)) }
+pub fn State.forward(s: State) -> math.Vec3 { s.rot.mul_vec3(FORWARD) }
+pub fn State.forks(s: State) -> math.Vec3 {
+    s.point(v(0.0, 0.0, -1.0 - s.reach).add(math.Quat.from_rotation_x(s.tilt).mul_vec3(v(0.0, s.lift, -0.68))))
+}
+
+pub struct Truck {
+    pub id: u32
+    pub spec: Model
+    pub chassis: bxr.phys.BodyId
+    pub mast: bxr.phys.BodyId
+    pub forks: bxr.phys.BodyId
+    pub wheels: Vec<bxr.phys.WheelId> = []
+    pub hinge: bxr.phys.LinkId
+    pub ram: bxr.phys.LinkId
+    pub boom: Option<bxr.phys.LinkId> = .None
+    pub anchor: bxr.phys.BodyId
+    pub s: State
+    pub high: f32 = LOW
+    pub rake: f32 = 0.0
+    pub out: f32 = 0.0
+    pub fuel_lock: bool = false
+    pub family: u32
+}
+
+fn piece(x: f32, y: f32, z: f32, w: f32, h: f32, d: f32, kg: f32) -> bxr.phys.Piece {
+    bxr.phys.Piece { pos: v(x, y, z), shape: .Box { half: v(w, h, d).scale(0.5) }, mass: kg }
+}
+
+pub fn truck(mut p: bxr.phys.Physics, pos: math.Vec3, yaw: f32, id: u32, family: u32, mods: Tuning = Tuning {}) -> Truck {
+    let m = model(id)
+    m.top *= 1.0 + 0.065 * mods.motor.to_f32()
+    m.accel *= 1.0 + 0.09 * mods.motor.to_f32()
+    m.rise *= 1.0 + 0.1 * mods.oil.to_f32()
+    m.grip *= 1.0 + 0.09 * mods.tyres.to_f32()
+    m.capacity *= 1.0 + 0.13 * mods.ballast.to_f32()
+    m.mass *= 1.0 + 0.09 * mods.ballast.to_f32()
+    let rot = math.Quat.from_rotation_y(yaw)
+    let state = State { pos, rot, yaw }
+    let small = id == 6 || id == 7
+    let width: f32 = if small { 1.04 } else if id == 8 || id == 9 { 1.69 } else { 1.36 }
+    let q = p.add_pieces(bxr.phys.Body {
+        shape: .Nothing, pos, rot, family, mass: m.mass, angular_damping: 1.1, linear_damping: 0.085
+    }, [
+        piece(0.0, 0.40, 0.05, width, 0.53, 1.945, 62.0)
+        piece(0.0, 0.70, 0.74, width * 0.94, 0.68, 0.64, 34.0)
+        piece(0.0, if small { 1.08 } else { 2.07 }, 0.05, width * 0.94, 0.10, 1.46, 4.0)
+    ])
+    let pivot = state.point(v(0.0, 0.0, -1.0))
+    let mast_mass = m.mass * 0.108
+    let tall: f32 = if small { 1.29 } else { 2.24 }
+    let mast = p.add_pieces(bxr.phys.Body { shape: .Nothing, pos: pivot, rot, family, mass: mast_mass }, [
+        piece(-0.49, tall * 0.5 + 0.13, 0.06, 0.12, tall, 0.15, 40.0)
+        piece( 0.49, tall * 0.5 + 0.13, 0.06, 0.12, tall, 0.15, 40.0)
+        piece(0.0, 0.33, 0.065, 0.98, 0.24, 0.14, 20.0)
+    ])
+    let anchor = q
+    let slide: Option<bxr.phys.LinkId> = .None
+    if m.reach > 0.0 {
+        anchor = p.add(bxr.phys.Body { shape: .Box { half: v(0.50, 0.14, 0.28) }, mass: mast_mass, family, rot, pos: state.point(v(0.0, 0.45, -0.69)) })
+        slide = .Some(p.link(bxr.phys.Link { a: q, b: anchor, kind: .Slider, at: pivot, axis: state.forward(), low: 0.0, high: m.reach }))
+    }
+    let hinge = p.link(bxr.phys.Link { a: anchor, b: mast, kind: .Hinge, at: pivot, axis: rot.mul_vec3(math.Vec3.X), low: -0.14, high: 0.22 })
+    let base = pivot.add(v(0.0, LOW, 0.0))
+    let forks = p.add_pieces(bxr.phys.Body {
+        shape: .Nothing, pos: base, rot, family, mass: m.mass * 0.082, friction: 1.14
+    }, [
+        piece(-0.335, -0.0275, -0.68, 0.13, 0.055, 1.36, 26.0)
+        piece(0.335, -0.0275, -0.68, 0.13, 0.055, 1.36, 26.0)
+        piece(0.0, 0.30, -0.015, 1.05, 0.62, 0.065, 48.0)
+    ])
+    let ram = p.link(bxr.phys.Link { a: mast, b: forks, kind: .Slider, at: base, axis: math.Vec3.Y, low: 0.0, high: m.height - LOW })
+    let t = Truck { id, spec: m, chassis: q, mast, forks, hinge, ram, anchor, boom: slide, s: state, family }
+    let all = m.mass * (if m.reach > 0.0 { 1.298 } else { 1.19 })
+    for i in 0..4u64 {
+        let side: f32 = if i % 2 == 0 { -1.0 } else { 1.0 }
+        t.wheels.push(p.add_wheel(bxr.phys.Wheel {
+            body: q, at: v(side * (width * 0.5 - 0.08), 0.32, if i < 2 { -0.72 } else { 0.70 })
+            radius: 0.32, travel: if id == 9 { 0.32 } else { 0.16 }
+            load: all * (if i < 2 { 0.24 } else { 0.26 })
+            spring: if id == 9 { 2.9 } else { 5.4 }, damping: 0.86, grip: m.grip, mass: m.mass * 0.011
+        }))
+    }
+    t.drive(mut p, Controls {}, 0.0)
+    t
+}
+
+/// The cylinder has a real force limit. Don't wind up an impossible target when blocked.
+pub fn Truck.drive(mut t: Truck, mut p: bxr.phys.Physics, c: Controls, dt: f32, traction: f32 = 1.0) {
+    let s = t.s
+    let m = t.spec
+    let fine: f32 = if c.fine { 0.26 } else { 1.0 }
+    let strain = clamp(s.load / m.capacity, 0.0, 1.4)
+    let lift_speed = (m.rise * fine) / (1.0 + strain * 0.38)
+    let min_tilt = if s.lift < 0.31 { -std.f32.max(0.0, (s.lift - LOW) * 0.56) } else { -0.135 }
+    s.lever = toward(s.lever, c.rise, dt * 8.0)
+    s.pitch = toward(s.pitch, c.tilt, dt * 7.0)
+    t.high = clamp(t.high + s.lever * lift_speed * dt, LOW, std.f32.min(m.height, s.lift + 0.12))
+    t.rake = clamp(t.rake + s.pitch * fine * dt * 0.38, min_tilt, 0.21)
+    t.out = clamp(t.out + c.extend * dt * fine * 0.90, 0.0, m.reach)
+    if t.boom is .Some(link) {
+        p.drive(link, .Goal { at: t.out, speed: 0.92, force: 110000.0 })
+    }
+    p.drive(t.hinge, .Goal { at: t.rake, speed: 0.41, force: m.capacity * 20.0 + 14000.0 })
+    p.drive(t.ram, .Goal { at: t.high - LOW, speed: m.rise * 1.05, force: (m.capacity + m.mass * 0.082 + 90.0) * 10.4 })
+    s.steer = toward(s.steer, clamp(c.turn, -1.0, 1.0), dt * (if c.turn.abs() < 0.01 { 3.9 } else { 2.65 }))
+    let steer = s.steer * m.turn / (1.0 + s.speed.abs() * 0.084)
+    let crab = c.special && t.id == 4
+    let firing = c.special && t.id == 10 && !t.fuel_lock && !c.brake
+    if firing {
+        p.push(t.chassis, s.forward().scale(m.mass * 13.0), p.center(t.chassis))
+        s.boost = std.f32.max(0.0, s.boost - 0.55 * dt)
+        if s.boost < 0.01 { t.fuel_lock = true }
+    } else {
+        s.boost = std.f32.min(1.0, s.boost + 0.18 * dt)
+        if s.boost > 0.35 { t.fuel_lock = false }
+    }
+    s.firing = firing
+    s.horn = c.horn
+    let max_v = m.top * (if c.gas < 0.0 { 0.73 } else if c.boost { 1.28 } else { 1.0 })
+    let top = if c.fine { 0.88 } else { max_v }
+    let target = if c.brake { 0.0 } else { clamp(c.gas, -1.0, 1.0) * top }
+    let braking = c.brake || (target.abs() < 0.03 && !firing)
+    let accel = m.accel * (if c.fine { 0.58 } else { 1.0 }) * traction
+    let force = clamp((target - s.speed) * 4.3, -accel, accel)
+    let total = m.mass * 1.19
+    let drag = if c.brake { 8.9 } else if c.fine { 4.12 } else { 3.85 }
+    for i in 0..4u64 {
+        p.set_wheel(t.wheels[i], bxr.phys.Pedals {
+            steer: if crab { -s.steer * 1.42 } else if i > 1 { steer } else { 0.0 }
+            torque: if braking || firing { 0.0 } else { total * force * 0.08 }
+            top: if firing { 21.0 } else { top + 0.28 }
+            brake: if braking { total * drag * 0.08 * traction } else { 0.0 }
+        })
+    }
+    t.s = s
+}
+
+/// Read actual poses after the solver. Never infer where the forks are from a key press.
+pub fn Truck.sense(mut t: Truck, p: bxr.phys.Physics) {
+    let (pos, rot) = p.pose(t.chassis)
+    let s = t.s
+    s.pos = pos
+    s.rot = rot
+    let front = s.forward()
+    s.yaw = std.f32.atan2(-front.x, -front.z)
+    s.speed = p.velocity(t.chassis).dot(front)
+    s.lift = p.link_at(t.ram) + LOW
+    s.tilt = p.link_at(t.hinge)
+    if t.boom is .Some(link) { s.reach = p.link_at(link) }
+    s.roll = p.wheel(t.wheels[0]).turned
+    s.compression = (p.wheel(t.wheels[0]).lift + p.wheel(t.wheels[1]).lift) * 0.5
+    t.s = s
+}
+
+pub fn Truck.belongs(t: Truck, id: bxr.phys.BodyId) -> bool {
+    id == t.chassis || id == t.forks || id == t.mast || id == t.anchor
+}
+
+pub fn Truck.remove(t: Truck, mut p: bxr.phys.Physics) {
+    for w in t.wheels { p.remove_wheel(w) }
+    p.remove(t.forks)
+    p.remove(t.mast)
+    if t.anchor != t.chassis { p.remove(t.anchor) }
+    p.remove(t.chassis)
+}

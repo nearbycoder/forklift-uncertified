@@ -1,0 +1,157 @@
+namespace depot
+
+// A conservative oriented box using exactly the transforms and mesh bounds the engine keeps.
+fn footprint(w: bxr.World, e: bxr.Entity) -> math.Aabb {
+    let (lo, hi) = w.mesh_bounds(w.mesh_of(e))
+    let t = math.Transform.from_scale_rotation_translation(w.world_scale(e), w.world_rot(e), w.world_pos(e))
+    let bounds = math.Aabb.EMPTY
+    for i in 0..8u64 {
+        let p = v(if i&1==0 { lo.x } else { hi.x }, if i&2==0 { lo.y } else { hi.y }, if i&4==0 { lo.z } else { hi.z })
+        bounds = bounds.expand(t.transform_point3(p))
+    }
+    bounds
+}
+
+fn mesh_data(w: bxr.World, id: u32) -> bxr.geo.Mesh {
+    let info = [0u32;5]
+    w.mesh_info(id,mut info)
+    let m = bxr.geo.Mesh {
+        verts: Vec.filled(info[0].to_u64()*bxr.abi.VERTEX_STRIDE,0.0)
+        indices: Vec.filled(info[1].to_u64(),0)
+    }
+    w.copy_mesh(id,mut m.verts,mut m.indices)
+    m
+}
+
+test "finished meshes are finite and every triangle faces its authored normals" {
+    let w = bxr.World.new()
+    let kit = Kit.new(mut w)
+    for i in 0..w.mesh_count() {
+        let m = mesh_data(w,i.to_u32())
+        if i == kit.empty.raw.to_u64() {
+            assert m.indices.is_empty() && m.verts.is_empty()
+            continue
+        }
+        assert m.indices.len()%3 == 0 && m.vertex_count() > 0
+        for j in 0..m.vertex_count() {
+            assert m.position(j).is_finite() && m.normal(j).is_finite()
+            assert m.uv(j).is_finite()
+            assert (m.normal(j).length_sq()-1.0).abs() < 0.003
+            // MATF_ROUND expands coincident edge vertices in the vertex shader.
+            if i == kit.round.raw.to_u64() {
+                let at = m.position(j).scale(0.8).add(m.normal(j).scale(0.1))
+                m.set_position(j,at)
+            }
+        }
+        for j in 0..m.triangle_count() {
+            let ia = m.indices[j*3].to_u64()
+            let ib = m.indices[j*3+1].to_u64()
+            let ic = m.indices[j*3+2].to_u64()
+            let a = m.position(ia)
+            let normal = m.position(ib).sub(a).cross(m.position(ic).sub(a))
+            let dot = normal.dot(m.normal(ia).add(m.normal(ib)).add(m.normal(ic)))
+            if dot <= 0.0 { dbg("mesh $i triangle $j winding $dot") }
+            assert dot > 0.0
+        }
+    }
+}
+
+test "all moving and static architecture clears the warehouse volume" {
+    let w = bxr.World.new()
+    let k = Kit.new(mut w)
+    let groups: Vec<bool> = Vec.filled(w.mesh_count()*w.material_count(),false)
+    let failures = 0u64
+    for i in 0..48u64 {
+        let h = build(mut w,k,(i%24).to_u32(),i >= 24)
+        for t in [0.0f32,1.13,3.742,8.35,22.9] {
+            h.animate(mut w,t,t == 3.742)
+            for j in 0..w.slots() {
+                let .Some(e) = w.entity_at(j) else { continue }
+                let mesh = w.mesh_of(e)
+                groups[mesh.raw.to_u64()*w.material_count()+w.material_of(e).raw.to_u64()] = true
+                let size = w.scale(e)
+                assert size.x > 0.0 && size.y > 0.0 && size.z > 0.0
+                assert w.pos(e).is_finite() && size.is_finite()
+                assert (w.rot(e).length_sq()-1.0).abs() < 0.0001
+                if mesh == k.empty || mesh == k.ground || mesh == k.indoor || mesh == k.rays { continue }
+                if mesh == k.box && !w.pickable(e) {
+                    assert size.x <= 0.029 && size.y <= 0.029 && size.z <= 0.029
+                    continue
+                }
+                let b = footprint(w,e)
+                if b.min.y > 7.8 || b.max.y <= 0.0051 { continue }
+                if b.min.x >= 13.7999 || b.max.x <= -13.7999 || b.min.z >= 19.7999 || b.max.z <= -19.7999 { continue }
+                if failures < 9 {
+                    dbg("site $i time $t slot $j mesh ${mesh.raw} bounds ${b.min.x} ${b.min.y} ${b.min.z} to ${b.max.x} ${b.max.y} ${b.max.z}")
+                }
+                failures += 1
+            }
+        }
+        w.clear()
+        // The previous scene's generation is now stale.
+        h.animate(mut w,10.0,true)
+        assert w.count() == 0
+    }
+    let used = 0u64
+    for g in groups { if g { used += 1 } }
+    dbg("$used groups across all halls, $failures clearance failures")
+    assert failures == 0 && used < 80
+}
+
+test "the rack has the specified outer corners, clear ends and three exact deck tops" {
+    let w = bxr.World.new()
+    let kit = Kit.new(mut w)
+    let root = rack(mut w,kit,0)
+    let whole = math.Aabb.EMPTY
+    let posts = 0u64
+    let decks = 0u64
+    for i in 0..w.slots() {
+        let .Some(e) = w.entity_at(i) else { assert false; return }
+        if e == root { continue }
+        let b = footprint(w,e)
+        whole = whole.expand(b.min).expand(b.max)
+        if w.mesh_of(e) == kit.plate {
+            posts += 1
+            assert b.max.sub(b.min).distance(v(0.11,6.45,0.11)) < 0.0001
+            assert (w.pos(e).x.abs()-1.445).abs() < 0.0001
+            assert (w.pos(e).z.abs()-0.670).abs() < 0.0001
+        }
+        // No braces or trim across the clear fork path between the two end frames.
+        if b.min.x < 1.3899 && b.max.x > -1.3899 {
+            let level = std.f32.ceil((b.max.y-0.0001)/2.10)*2.10
+            assert level >= 2.0999 && level <= 6.3001
+            assert b.min.y >= level-0.1301 && b.max.y <= level+0.0001
+        }
+        if b.min.x < -1.38 && b.max.x > 1.38 && b.min.z < -0.60 && b.max.z > 0.60 {
+            decks += 1
+            assert (b.max.y-2.10*decks.to_f32()).abs() < 0.0001
+        }
+    }
+    assert posts == 4 && decks == 3
+    assert whole.min.distance(v(-1.5,0.0,-0.725)) < 0.0001
+    assert whole.max.distance(v(1.5,6.45,0.725)) < 0.0001
+}
+
+test "no trailer trim or fixtures obstruct the complete loading pocket" {
+    let w = bxr.World.new()
+    let k = Kit.new(mut w)
+    let root = trailer(mut w,k,0)
+    let deck = math.Aabb.EMPTY
+    let ceiling = false
+    for i in 0..w.slots() {
+        let .Some(e) = w.entity_at(i) else { assert false; return }
+        if e == root { continue }
+        let b = footprint(w,e)
+        if (b.max.y-0.76).abs() < 0.0001 { deck = deck.expand(b.min).expand(b.max) }
+        if (b.min.y-4.0).abs() < 0.0001 && b.min.x < -1.55 && b.max.x > 1.55 { ceiling = true }
+        if b.max.y <= 0.7601 || b.min.y >= 3.9999 || b.max.z <= -3.9999 { continue }
+        if b.min.x < 1.5499 && b.max.x > -1.5499 {
+            dbg("trailer slot $i intrudes at ${b.min.x} ${b.min.y} ${b.min.z}")
+            assert false
+        }
+    }
+    assert ceiling
+    assert (deck.max.y-0.76).abs() < 0.0001 && deck.max.z.abs() < 0.0001
+    assert (deck.min.z+4.0).abs() < 0.0001
+    assert (deck.min.x+1.55).abs() < 0.0001 && (deck.max.x-1.55).abs() < 0.0001
+}

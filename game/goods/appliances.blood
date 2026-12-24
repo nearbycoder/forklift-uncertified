@@ -1,0 +1,171 @@
+namespace goods
+
+namespace goods
+
+// Leave room in front of the casing for doors and buttons. The back touches -Z.
+fn Model.cabinet(a: Model, mut w: bxr.World, depth: f32) {
+    a.put(mut w, a.k.shell, a.c, 0.0, 0.5, depth * 0.5 - 0.5, 1.0, 1.0, depth)
+}
+
+fn Model.vendor(a: Model, mut w: bxr.World) {
+    let k = a.k
+    a.cabinet(mut w, 0.897)
+    a.put(mut w, k.shell, INK, -0.103, 0.614, 0.404, 0.686, 0.538, 0.046)
+    a.put(mut w, k.plate, SLATE, 0.352, 0.611, 0.427, 0.164, 0.529, 0.061)
+    a.put(mut w, k.pad, CARBON, -0.098, 0.194, 0.439, 0.668, 0.172, if a.hi { 0.092 } else { 0.122 })
+    a.put(mut w, k.light, pastel(a.c), -0.103, 0.917, 0.407, 0.621, 0.044, 0.038)
+    for j in 0..3u64 {
+        let y = 0.394 + 0.157 * j.to_f32()
+        a.put(mut w, k.plate, CHROME, -0.103, y, 0.448, 0.615, 0.031, 0.078)
+        if !a.hi { continue }
+        for i in 0..4u64 {
+            let x = -0.326 + 0.148 * i.to_f32()
+            let swatch = accent(i.to_u32() + j.to_u32() + a.style)
+            a.put(mut w, k.rod, swatch, x, y + 0.073, 0.455, 0.101, 0.115, 0.072)
+            a.put(mut w, k.rod, MILK, x, y + 0.109, 0.455, 0.107, 0.014, 0.079)
+            a.put(mut w, k.cube, MILK, x, y + 0.071, 0.488, 0.048, 0.032, 0.016)
+        }
+    }
+    a.put(mut w, k.light, MINT, 0.352, 0.805, 0.462, 0.103, 0.042, 0.017)
+    if !a.hi { return }
+    a.put(mut w, k.cube, SLATE, -0.097, 0.206, 0.488, 0.519, 0.069, 0.011)
+    a.put(mut w, k.cube, CHROME, -0.097, 0.237, 0.494, 0.508, 0.022, 0.012)
+    a.put(mut w, k.plate, CARBON, 0.353, 0.417, 0.462, 0.119, 0.077, 0.038)
+    a.put(mut w, k.cube, CHROME, 0.353, 0.416, 0.481, 0.017, 0.057, 0.019)
+    for i in 0..8u64 {
+        let x = 0.321 + (i % 2).to_f32() * 0.063
+        let y = 0.559 + (i / 2).to_f32() * 0.046
+        a.put(mut w, k.shell, if i == 0 { RED } else { BONE }, x, y, 0.452, 0.051, 0.034, 0.048)
+    }
+    a.put(mut w, k.bolt, LEMON, 0.343, 0.207, 0.413, 0.151, 0.129, 0.038)
+    a.put(mut w, k.plate, INK, 0.0, 0.057, 0.404, 0.916, 0.026, 0.054)
+}
+
+fn Model.washer(a: Model, mut w: bxr.World) {
+    let k = a.k
+    a.cabinet(mut w, 0.895)
+    a.put(mut w, k.shell, MILK, 0.0, 0.866, 0.399, 0.931, 0.163, 0.069)
+    a.put(mut w, k.cube, SLATE, -0.241, 0.855, 0.435, 0.286, 0.061, 0.048)
+    a.face(mut w, k.drum, INK, 0.0, 0.451, 0.397, 0.739, 0.622, 0.102)
+    a.face(mut w, if a.hi { k.hoop } else { k.band }, CHROME, 0.0, 0.451, 0.456, 0.766, 0.644, 0.088)
+    a.face(mut w, k.drum, 0x22506a, 0.0, 0.451, 0.443, 0.601, 0.482, 0.047)
+    a.face(mut w, k.rod, a.c, 0.053, 0.864, 0.443, 0.167, 0.128, 0.077)
+    a.put(mut w, k.light, MINT, 0.307, 0.862, 0.439, 0.182, 0.07, 0.027)
+    a.put(mut w, k.glint, MILK, 0.125, 0.569, 0.478, 0.092, 0.126, 0.018)
+    if !a.hi { return }
+    a.face(mut w, k.band, SLATE, 0.0, 0.451, 0.469, 0.653, 0.531, 0.041)
+    a.put(mut w, k.plate, CHROME, 0.278, 0.441, 0.469, 0.088, 0.159, 0.06)
+    a.put(mut w, k.cube, INK, 0.081, 0.89, 0.481, 0.018, 0.047, 0.012, turn(-0.49))
+    a.put(mut w, k.plate, CHROME, -0.238, 0.866, 0.46, 0.254, 0.023, 0.024)
+    a.put(mut w, k.cube, SLATE, 0.0, 0.092, 0.407, 0.916, 0.022, 0.032)
+    a.face(mut w, k.drum, BONE, -0.364, 0.195, 0.411, 0.123, 0.098, 0.031)
+    for i in 0..5u64 {
+        a.put(mut w, k.cube, INK, 0.239 + 0.034 * i.to_f32(), 0.864, 0.454, 0.016, 0.027, 0.007)
+    }
+    // The matching sock is missing.
+    a.put(mut w, k.pad, accent(a.style + 2), -0.101, 0.493, 0.472, 0.091, 0.181, 0.031, turn(-0.643))
+    a.put(mut w, k.pad, accent(a.style + 2), -0.109, 0.416, 0.472, 0.145, 0.066, 0.031, turn(-0.64))
+    for i in 0..9u64 {
+        let x = -0.189 + i.to_f32() * 0.047
+        let y = 0.324 + (i % 3).to_f32() * 0.027
+        a.put(mut w, k.bead, if i % 2 == 0 { ICE } else { TROPIC }, x, y, 0.471, 0.091, 0.086, 0.041)
+    }
+}
+
+fn Model.bath(a: Model, mut w: bxr.World) {
+    let k = a.k
+    let taps = if a.style == 1 { GOLD } else { CHROME }
+    for s in SIDES {
+        for d in SIDES {
+            a.put(mut w, k.stud, taps, s * 0.328, 0.117, d * 0.304, 0.108, 0.234, 0.206)
+        }
+    }
+    a.put(mut w, k.pad, a.c, 0.0, 0.406, 0.0, 0.927, 0.48, 0.912)
+    a.put(mut w, k.pad, pastel(a.c), 0.0, 0.652, 0.0, 1.0, 0.125, 1.0)
+    a.put(mut w, k.pad, TROPIC, 0.0, 0.683, 0.0, 0.856, 0.118, 0.782)
+    a.put(mut w, k.rim, taps, -0.407, 0.844, 0.0, 0.061, 0.311, 0.106)
+    a.put(mut w, k.plate, taps, -0.338, 0.964, 0.0, 0.189, 0.072, 0.116)
+    if !a.hi { return }
+    a.put(mut w, k.rim, taps, -0.269, 0.915, 0.0, 0.053, 0.118, 0.117)
+    for s in SIDES {
+        a.put(mut w, k.rim, taps, -0.411, 0.772, s * 0.229, 0.051, 0.176, 0.097)
+        a.put(mut w, k.rim, taps, -0.411, 0.851, s * 0.229, 0.079, 0.051, 0.154)
+        a.put(mut w, k.rod, if s < 0.0 { BLUE } else { RED }, -0.411, 0.876, s * 0.229, 0.047, 0.021, 0.073)
+    }
+    for i in 0..21u64 {
+        let x = (i % 7).to_f32() * 0.101 - 0.306
+        let z = (i / 7).to_f32() * 0.178 - 0.193
+        let size = 0.088 + ((i * 3 + a.style.to_u64()) % 5).to_f32() * 0.012
+        a.put(mut w, k.bead, if i % 3 == 0 { ICE } else { MILK }, x, 0.742, z, size, size, size * 1.74)
+    }
+    a.put(mut w, k.ball, LEMON, 0.18, 0.816, 0.104, 0.178, 0.149, 0.272)
+    a.put(mut w, k.bead, LEMON, 0.148, 0.909, 0.153, 0.094, 0.16, 0.126)
+    a.put(mut w, k.pad, ORANGE, 0.117, 0.892, 0.231, 0.077, 0.043, 0.074)
+    a.put(mut w, k.bead, INK, 0.149, 0.933, 0.214, 0.017, 0.033, 0.031)
+}
+
+fn Model.signal(a: Model, mut w: bxr.World) {
+    let k = a.k
+    a.put(mut w, k.shell, INK, 0.0, 0.049, 0.0, 1.0, 0.098, 1.0)
+    a.put(mut w, k.rim, CHROME, 0.0, 0.153, 0.0, 0.217, 0.207, 0.226)
+    a.put(mut w, k.shell, a.c, 0.0, 0.596, -0.056, 0.731, 0.808, 0.47)
+    for i in 0..3u64 {
+        let y = 0.343 + i.to_f32() * 0.255
+        let light = [MINT, 0xffb62du32, RED][i]
+        a.face(mut w, k.drum, CARBON, 0.0, y, 0.21, 0.531, 0.224, 0.169)
+        a.put(mut w, k.bulb, if i.to_u32() == 2 - (a.style % 3) { light } else { shade(light) }, 0.0, y, 0.288, 0.417, 0.174, 0.221)
+        if !a.hi { continue }
+        a.face(mut w, k.band, INK, 0.0, y, 0.323, 0.512, 0.207, 0.108)
+        a.put(mut w, k.pad, shade(a.c), 0.0, y + 0.105, 0.281, 0.536, 0.036, 0.347)
+        a.put(mut w, k.bead, pastel(light), -0.073, y + 0.033, 0.381, 0.084, 0.021, 0.031)
+    }
+    if !a.hi { return }
+    for s in SIDES {
+        a.put(mut w, k.plate, CHROME, s * 0.288, 0.587, -0.293, 0.058, 0.721, 0.061)
+        for d in SIDES {
+            a.face(mut w, k.rod, CHROME, s * 0.301, 0.593 + 0.354 * d, 0.184, 0.047, 0.021, 0.044)
+            a.put(mut w, k.rim, CHROME, s * 0.36, 0.099, d * 0.357, 0.079, 0.034, 0.093)
+        }
+    }
+    a.put(mut w, k.drum, GOLD, 0.0, 0.113, 0.0, 0.351, 0.031, 0.353)
+}
+
+fn Model.arcade(a: Model, mut w: bxr.World) {
+    let k = a.k
+    let trim = accent(a.style)
+    a.put(mut w, k.shell, INK, 0.0, 0.048, 0.0, 1.0, 0.096, 1.0)
+    a.put(mut w, k.shell, a.c, 0.0, 0.257, -0.015, 0.95, 0.387, 0.855)
+    a.put(mut w, k.plate, SLATE, 0.0, 0.445, 0.0, 0.994, 0.071, 0.989)
+    a.put(mut w, k.shell, a.c, 0.0, 0.724, -0.137, 0.955, 0.531, 0.701)
+    a.put(mut w, k.shell, INK, 0.0, 0.686, 0.214, 0.823, 0.359, 0.113)
+    a.put(mut w, k.pad, 0x0a4660, 0.0, 0.687, 0.264, 0.741, 0.318, 0.049)
+    a.put(mut w, k.shell, INK, 0.0, 0.938, -0.045, 0.976, 0.124, 0.891)
+    a.put(mut w, k.light, trim, 0.0, 0.937, 0.407, 0.838, 0.076, 0.039)
+    a.put(mut w, k.rod, CHROME, -0.231, 0.509, 0.383, 0.042, 0.081, 0.049)
+    a.put(mut w, k.bead, RED, -0.231, 0.559, 0.383, 0.113, 0.066, 0.118)
+    if !a.hi { return }
+    a.put(mut w, k.plate, INK, 0.0, 0.255, 0.409, 0.513, 0.214, 0.063)
+    a.put(mut w, k.shell, CARBON, 0.0, 0.231, 0.438, 0.34, 0.068, 0.054)
+    for s in SIDES {
+        a.put(mut w, k.plate, CHROME, s * 0.096, 0.303, 0.441, 0.107, 0.064, 0.038)
+        a.put(mut w, k.light, RED, s * 0.096, 0.303, 0.461, 0.026, 0.041, 0.012)
+        a.put(mut w, k.cube, trim, s * 0.453, 0.671, 0.213, 0.028, 0.411, 0.053)
+        a.put(mut w, k.bolt, shade(trim), s * 0.302, 0.936, 0.433, 0.102, 0.064, 0.019)
+    }
+    for j in 0..3u64 {
+        a.put(mut w, k.rod, accent(j.to_u32() + a.style), 0.065 + 0.115 * j.to_f32(), 0.489, 0.377, 0.083, 0.032, 0.081)
+    }
+    // A tiny fork truck dodging a falling parcel is the cabinet's attract screen.
+    a.put(mut w, k.light, LEMON, -0.115, 0.606, 0.291, 0.239, 0.045, 0.013)
+    a.put(mut w, k.light, LEMON, -0.144, 0.647, 0.291, 0.094, 0.068, 0.013)
+    a.put(mut w, k.light, MILK, 0.024, 0.655, 0.291, 0.027, 0.141, 0.013)
+    a.put(mut w, k.light, MILK, 0.102, 0.609, 0.291, 0.143, 0.014, 0.013)
+    a.put(mut w, k.light, ORANGE, 0.15, 0.756, 0.291, 0.143, 0.085, 0.013)
+    a.put(mut w, k.light, MILK, 0.15, 0.778, 0.298, 0.027, 0.039, 0.008)
+    for s in SIDES {
+        a.face(mut w, k.rod, CARBON, -0.116 + s * 0.083, 0.581, 0.298, 0.072, 0.041, 0.012)
+    }
+    for i in 0..3u64 {
+        a.put(mut w, k.glint, MINT, -0.302 + 0.075 * i.to_f32(), 0.789, 0.292, 0.049, 0.031, 0.007)
+    }
+}

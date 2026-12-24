@@ -1,0 +1,125 @@
+/// Wall modules. Deep exhibits, stair and office furniture live behind the collision walls.
+namespace depot
+
+fn panes(mut w: bxr.World, a: Mount, p: Paint, mut h: Hall) {
+    a.block(mut w,COAL,0.0,7.421,0.053,7.66,1.725,0.084)
+    for i in 0..5u64 {
+        let x = 1.50*(i.to_f32()-2.0)
+        window(mut w,a,p,mut h,v(x,7.421,0.104),v(1.412,1.537,1.0),i)
+    }
+    a.block(mut w,STEEL,0.0,7.63,0.132,7.597,0.048,0.044)
+    a.block(mut w,STEEL,0.0,6.52,0.082,7.795,0.102,0.161)
+}
+
+fn service_wall(mut w: bxr.World, a: Mount, p: Paint, mut h: Hall) {
+    let _ = a.part(mut w,a.k.wall,a.k.panel,p.wall,math.Vec3.ZERO,math.Vec3.ONE)
+    let _ = a.part(mut w,a.k.ribs,a.k.structure,p.wall,math.Vec3.ZERO,math.Vec3.ONE)
+    a.block(mut w,p.belt,0.0,0.83,0.027,7.99,1.66,0.041)
+    a.coat(mut w,p.accent,0.0,1.746,0.028,7.98,0.122,0.047)
+    a.block(mut w,COAL,0.0,0.13,0.047,8.0,0.26,0.064)
+    panes(mut w,a,p,mut h)
+}
+
+fn ventilator(mut w: bxr.World, a: Mount, mut h: Hall, x: f32) {
+    a.block(mut w,STEEL,x,4.338,0.071,2.514,2.544,0.067)
+    a.circle(mut w,INK,x,4.338,0.112,2.317,2.317)
+    let fan = a.part(mut w,a.k.fan,a.k.polish,0x98afbd,v(x,4.338,0.145),v(2.24,2.24,0.25))
+    h.track(w,fan,.Spin,math.Vec3.Z,0.60+0.16*x,0.4)
+    a.circle(mut w,COAL,x,4.338,0.166,0.501,0.501)
+    a.circle(mut w,0x596879,x,4.338,0.179,0.298,0.298)
+    for i in 0..5u64 {
+        let dx = (i.to_f32()-2.0)*0.407
+        a.block(mut w,COAL,x+dx,4.338,0.184,0.034,2.302,0.021)
+    }
+}
+
+fn warning(mut w: bxr.World, a: Mount, site: u32, variant: bool) {
+    // A screen-printed poster with a large pictogram, visible even before the type resolves.
+    a.block(mut w,INK,0.0,4.072,0.067,4.56,4.125,0.067)
+    a.face(mut w,0xf4dfae,0.0,4.072,0.106,4.415,3.984)
+    a.face(mut w,RED,0.0,5.544,0.113,4.415,1.04)
+    a.words(mut w,WHITE,0.0,5.536,0.14,0.543,4.044,if variant { "REMEMBER" } else { "CAUTION" })
+    if variant {
+        // Little forklift with its rear wheels off the ground.
+        let icon = a.at(mut w,0.0,4.173,0.111,rz(-0.182))
+        icon.face(mut w,INK,-0.32,-0.089,0.005,1.52,0.418)
+        icon.face(mut w,INK,-0.24,0.358,0.006,0.997,0.098)
+        icon.face(mut w,INK,-0.639,0.159,0.011,0.095,0.444)
+        icon.face(mut w,INK,0.284,0.119,0.011,0.085,0.521)
+        icon.face(mut w,INK,0.539,0.134,0.005,0.147,1.149)
+        icon.face(mut w,INK,1.093,-0.339,0.008,1.183,0.080)
+        icon.face(mut w,RED,1.144,0.12,0.013,0.736,0.737,0.12)
+        for i in 0..2u64 {
+            let x = -0.794+i.to_f32()*1.05
+            icon.circle(mut w,INK,x,-0.354,0.018,0.448,0.448)
+            icon.circle(mut w,CREAM,x,-0.354,0.022,0.174,0.174)
+        }
+        a.words(mut w,INK,0.0,2.772,0.139,0.348,3.993,"GRAVITY WORKS\nEVERY SHIFT")
+    } else {
+        a.circle(mut w,INK,0.0,4.111,0.115,1.477,1.477)
+        a.circle(mut w,GOLD,0.0,4.111,0.120,1.233,1.233)
+        a.face(mut w,INK,0.0,4.254,0.124,0.219,0.577)
+        a.circle(mut w,INK,0.0,3.777,0.134,0.234,0.234)
+        a.words(mut w,INK,0.0,2.759,0.139,0.361,4.012,notice(site))
+    }
+    for i in 0..2u64 {
+        let x = sign_at(i)*1.743
+        for j in 0..2u64 { a.face(mut w,INK,x-sign_at(i)*0.29*j.to_f32(),4.113,0.121,0.127,0.839,-0.331) }
+    }
+}
+
+fn showcase(mut w: bxr.World, a: Mount, p: Paint, mut h: Hall, side: u64) {
+    // A full-depth, recessed viewing bay. Positive Z goes back into the warehouse.
+    a.block(mut w,p.belt,0.0,0.774,-0.105,8.0,1.548,0.274)
+    a.block(mut w,p.wall,0.0,8.103,-0.105,8.0,3.794,0.274)
+    for j in 0..2u64 {
+        let d = sign_at(j)
+        a.block(mut w,p.wall,d*3.839,3.87,-0.055,0.322,4.716,0.114)
+        a.block(mut w,STEEL,d*3.648,3.854,0.034,0.167,4.745,0.145)
+        a.block(mut w,COAL,d*3.755,3.84,-2.07,0.18,4.78,4.28)
+    }
+    a.block(mut w,0x495863,0.0,1.475,-2.051,7.41,0.178,4.202)
+    a.block(mut w,INK,0.0,6.266,-2.101,7.48,0.169,4.228)
+    a.block(mut w,COAL,0.0,3.851,-4.161,7.54,4.80,0.091)
+    a.block(mut w,INK,0.0,1.554,0.024,7.589,0.283,0.249)
+    a.coat(mut w,p.accent,0.0,1.528,0.163,7.573,0.114,0.029)
+    a.block(mut w,INK,0.0,6.145,0.031,7.59,0.214,0.226)
+    a.coat(mut w,p.accent,0.0,6.153,0.153,7.577,0.061,0.018)
+    a.block(mut w,INK,0.0,0.114,0.046,8.0,0.228,0.09)
+    a.words(mut w,CREAM,0.0,0.876,0.056,0.339,6.79,division(h.site))
+    panes(mut w,a,p,mut h)
+    let stage = a.at(mut w,0.0,1.566,-1.87)
+    display(mut w,stage,p,mut h,side)
+}
+
+fn walls(mut w: bxr.World, a: Mount, p: Paint, mut h: Hall) {
+    for side in 0..2u64 {
+        let d = sign_at(side)
+        let flank = a.at(mut w,14.0*d,0.0,0.0,ry(-HALF*d))
+        for j in 0..5u64 {
+            let bay = flank.at(mut w,(j.to_f32()-2.0)*8.0*d,0.0,0.0)
+            // The outer-rack rows occupy z = -10.2..9.8. Keep the dock windows and signage visible beyond them.
+            if j == 0 || j == 2 {
+                showcase(mut w,bay,p,mut h,if j == 0 { side } else { 1-side })
+            } else {
+                service_wall(mut w,bay,p,mut h)
+                if j == 4 {
+                    warning(mut w,bay,h.site,side == 1)
+                } else {
+                    ventilator(mut w,bay,mut h,if j == 1 { -1.93 } else { 1.91 })
+                    let x: f32 = if j == 1 { 1.457 } else { -1.457 }
+                    bay.block(mut w,p.belt,x,4.337,0.068,3.842,2.549,0.08)
+                    logo(mut w,bay,x,4.532,0.122,1.258)
+                    bay.words(mut w,CREAM,x,3.52,0.131,0.242,3.504,"LIABILITY")
+                }
+            }
+        }
+        for j in 0..6u64 {
+            let x = (j.to_f32()-2.5)*7.941
+            flank.block(mut w,STEEL,x,5.0,0.076,0.213,10.0,0.150)
+            flank.block(mut w,0x9cb1bc,x,5.0,0.164,0.273,10.0,0.048)
+            flank.coat(mut w,GOLD,x,0.607,0.181,0.285,1.214,0.025)
+        }
+    }
+    back_wall(mut w,a,p,mut h)
+}

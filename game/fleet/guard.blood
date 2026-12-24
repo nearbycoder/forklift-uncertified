@@ -1,0 +1,133 @@
+namespace fleet
+
+@derive(Copy)
+struct Lamps {
+    fronts: [bxr.Entity; 2]
+    tails: [bxr.Entity; 2]
+    strobe: bxr.Entity
+    rotor: bxr.Entity
+}
+
+fn roof_level(model: u32) -> f32 {
+    if model == 1 { 1.902 } else if model == 2 { 2.091 } else if model == 3 { 2.197 }
+    else if model == 7 { 1.922 } else if model == 8 { 2.235 } else if model == 9 { 2.138 }
+    else if model == 11 { 1.926 } else { 2.007 }
+}
+
+// The back of the mast sweeps towards the cab by tan(0.22) metres per metre of height.
+// Leave clearance for the upper tie and hose guards at the mechanical stop.
+fn canopy_front(h: f32) -> f32 { -0.318 + (h - 2.0) * 0.225 }
+
+const POST_X: f32 = 0.595
+
+fn upright(h: f32, y: f32) -> f32 {
+    -0.646 + (canopy_front(h) + 0.731) * (y - 0.572) / (h - 0.572)
+}
+
+fn guard(mut w: bxr.World, k: Kit, root: bxr.Entity, style: Style) -> Lamps {
+    let model = style.model
+    let jack = model == 6
+    let bare = model == 7 || model == 9 || model == 10
+    let h = roof_level(model)
+    let edge = canopy_front(h)
+    let front_z = upright(h, h)
+    let lean = std.f32.atan2(front_z + 0.646, h - 0.572)
+    let rail = if model == 12 { GOLD } else if model == 9 { RED } else { CHARCOAL }
+    let side_paint = if model == 7 || model == 11 { IRON } else { style.paint }
+    if !jack {
+        for s in [-1.0f32, 1.0] {
+            let foot = v(POST_X * s, 0.572, upright(h, 0.572))
+            let front = v(POST_X * s, h, front_z)
+            let back = v(0.527 * s, h, 0.574)
+            let rear = v(0.531 * s, 0.608, 0.715)
+            let stock: f32 = if model == 2 || model == 8 { 0.101 } else { 0.067 }
+            if bare {
+                bar(mut w, k, root, rail, foot, front, stock)
+                bar(mut w, k, root, rail, front, back, stock)
+                bar(mut w, k, root, rail, back, rear, stock)
+                for p in [front, back] { let _ = part(mut w, root, k.ball, k.enamel, rail, p, size(stock)) }
+            } else {
+                beam(mut w, k, root, rail, foot, front, stock, stock * 1.081)
+                beam(mut w, k, root, rail, rear, back, stock * 1.25, stock * 1.38)
+                let middle = (0.745 + edge) * 0.5
+                casework(mut w, k, root, rail, v(0.533 * s, h, middle), v(0.102, 0.084, 0.745 - edge))
+                paint(mut w, k, root, side_paint, v(0.572 * s, h + 0.013, middle), v(0.034, 0.072, 0.653 - edge))
+                casework(mut w, k, root, CHARCOAL, v(0.533 * s, 0.875, 0.675), v(0.138, 0.195, 0.190))
+                fasten(mut w, k, root, STEEL, v(0.605 * s, 0.90, 0.677), 0.057, rz(RIGHT))
+                beam(mut w, k, root, rail, v(0.527 * s, h - 0.338, 0.611), v(0.527 * s, h - 0.008, 0.278), stock, stock)
+                // Keep the telehandler sleeve's path clear through the full reach stroke.
+                if model != 5 || (s < 0.0) != style.left {
+                    let a = v((POST_X + 0.074) * s, 1.142, upright(h, 1.142) + 0.026)
+                    let b = v((POST_X + 0.074) * s, 1.523, upright(h, 1.523) + 0.026)
+                    bar(mut w, k, root, IRON, a, b, 0.036)
+                    bar(mut w, k, root, STEEL, a, a.add(v(-0.081 * s, 0.0, -0.026)), 0.029)
+                    bar(mut w, k, root, STEEL, b, b.add(v(-0.081 * s, 0.0, -0.026)), 0.029)
+                }
+            }
+            for y in [0.794f32, h - 0.156] {
+                casework(mut w, k, root, if model == 12 { CHARCOAL } else { STEEL }, v(POST_X * s, y, upright(h, y)), v(0.087, 0.075, 0.090), rx(lean))
+            }
+        }
+        if bare {
+            bar(mut w, k, root, rail, v(-POST_X, h, front_z), v(POST_X, h, front_z), 0.069)
+            bar(mut w, k, root, rail, v(-0.527, h, 0.574), v(0.527, h, 0.574), 0.069)
+            bar(mut w, k, root, rail, v(-POST_X, h, front_z), v(0.527, h, 0.574), 0.048)
+            bar(mut w, k, root, rail, v(-0.527, h, 0.574), v(POST_X, h, front_z), 0.048)
+        } else {
+            casework(mut w, k, root, rail, v(0.0, h, front_z), v(1.235, 0.090, 0.170))
+            casework(mut w, k, root, rail, v(0.0, h, 0.651), v(1.116, 0.090, 0.170))
+            for i in 0..6u64 {
+                let x = (i.to_f32() - 2.5) * 0.163
+                casework(mut w, k, root, IRON, v(x, h - 0.010, (0.613 + front_z) * 0.5), v(0.074, 0.048, 0.613 - front_z))
+            }
+        }
+        // The camera housing sits behind the guard. Its sightline starts beyond the body.
+        bar(mut w, k, root, CHARCOAL, v(0.0, h, 0.557), v(0.0, 1.869, 0.985), 0.042)
+    } else {
+        let x: f32 = if style.left { 0.529 } else { -0.529 }
+        bar(mut w, k, root, IRON, v(x, 0.610, -0.629), v(x, 1.295, -0.629), 0.052)
+        bar(mut w, k, root, IRON, v(0.0, 0.690, 0.903), v(0.0, 1.851, 0.988), 0.039)
+    }
+    casework(mut w, k, root, CHARCOAL, v(0.0, 1.851, 1.004), v(0.156, 0.085, 0.095))
+    metal(mut w, k, root, CHROME, v(0.0, 1.850, 1.051), 0.057, 0.021, rx(RIGHT))
+    rod(mut w, k, root, 0x152134, v(0.0, 1.850, 1.063), 0.041, 0.012, rx(RIGHT))
+    let fronts = [root; 2]
+    let tails = [root; 2]
+    for i in 0..2u64 {
+        let s = side(i)
+        let y: f32 = if jack { 0.862 } else { h - 0.084 }
+        let z: f32 = if jack { -0.626 } else { front_z }
+        let mount = pivot(mut w, k, root, v(s * 0.267, y, z), rx(-0.071))
+        casework(mut w, k, mount, BLACK, math.Vec3.ZERO, v(0.202, 0.125, 0.120))
+        casework(mut w, k, mount, STEEL, v(0.0, 0.0, -0.061), v(0.174, 0.098, 0.019))
+        fronts[i] = lamp(mut w, k, mount, 0xffedb7, v(0.0, 0.0, -0.073), v(0.155, 0.081, 0.018))
+        for r in [-1.0f32, 1.0] {
+            block(mut w, k, mount, IRON, v(r * 0.028, 0.0, -0.083), v(0.005, 0.081, 0.004))
+        }
+        casework(mut w, k, mount, CHARCOAL, v(0.0, 0.061, -0.040), v(0.210, 0.017, 0.132))
+        let back: f32 = if jack || model == 7 { 0.565 } else { 0.632 }
+        let tail = pivot(mut w, k, root, v(s * 0.428, back, 1.042))
+        casework(mut w, k, tail, BLACK, math.Vec3.ZERO, v(0.121, 0.159, 0.032))
+        let _ = lamp(mut w, k, tail, 0xd11929, v(0.0, 0.030, 0.019), v(0.099, 0.073, 0.017))
+        let indicator = lamp(mut w, k, tail, 0xff8a16, v(0.0, -0.014, 0.019), v(0.099, 0.012, 0.017))
+        w.set_param(indicator, if model == 0 && i == 0 { 1.7 } else { -0.68 })
+        tails[i] = lamp(mut w, k, tail, WHITE, v(0.0, -0.044, 0.019), v(0.099, 0.044, 0.017))
+    }
+    let at = if jack { v(0.0, 1.897, 1.009) } else { v(0.462, h + 0.049, 0.568) }
+    rod(mut w, k, root, BLACK, at, 0.171, 0.073)
+    let strobe = part(mut w, root, k.rod, k.lens, 0xff8910, at.add(v(0.0, 0.097, 0.0)), drum(0.133, 0.117))
+    let rotor = pivot(mut w, k, root, at.add(v(0.0, 0.096, 0.0)))
+    let _ = lamp(mut w, k, rotor, AMBER, v(0.0, 0.0, 0.064), v(0.051, 0.107, 0.012))
+    metal(mut w, k, root, IRON, at.add(v(0.0, 0.158, 0.0)), 0.126, 0.018)
+    Lamps { fronts, tails, strobe, rotor }
+}
+
+fn Lamps.apply(l: Lamps, mut w: bxr.World, pose: Pose) {
+    for i in 0..2u64 {
+        w.set_param(l.fronts[i], if pose.lights { 2.7 } else { -0.84 })
+        w.set_param(l.tails[i], if pose.speed < -0.05 { 1.4 } else { -0.92 })
+    }
+    let phase = pose.time * 4.25
+    w.set_rot(l.rotor, ry(phase))
+    w.set_param(l.strobe, if pose.horn { 1.8 } else { 0.18 + 0.34 * std.f32.sin(phase) })
+}

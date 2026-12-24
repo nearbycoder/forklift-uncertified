@@ -1,0 +1,164 @@
+namespace goods
+
+const INK: u32 = 0x172036
+const SLATE: u32 = 0x3b485b
+const CARBON: u32 = 0x101826
+const BONE: u32 = 0xffeed1
+const MILK: u32 = 0xfffbf0
+const ICE: u32 = 0xbcf3ff
+const CHROME: u32 = 0xc7d4e3
+const GOLD: u32 = 0xffba36
+const BRONZE: u32 = 0xab6126
+const RED: u32 = 0xf7393f
+const ROSE: u32 = 0xff7193
+const LEMON: u32 = 0xffdd46
+const MINT: u32 = 0x35ebae
+const TROPIC: u32 = 0x17acd4
+const BLUE: u32 = 0x2360db
+const ORANGE: u32 = 0xff7935
+const PLUM: u32 = 0x8239b0
+const TEAL: u32 = 0x086875
+const WALNUT: u32 = 0x69391d
+const SIDES: [f32; 2] = [-1.0, 1.0]
+
+// Catalogue colours are RGB swatches. The renderer multiplies the finish by a linear RGBA tint.
+fn tint(c: u32) -> u32 {
+    let r = ((c >> 16) & 255).to_f32() / 255.0
+    let g = ((c >> 8) & 255).to_f32() / 255.0
+    let b = (c & 255).to_f32() / 255.0
+    bxr.rgba(r * r, g * g, b * b, 1.0)
+}
+
+fn shade(c: u32) -> u32 { (c >> 1) & 0x7f7f7f }
+fn pastel(c: u32) -> u32 { shade(c) + 0x808080 }
+
+fn accent(i: u32) -> u32 {
+    let palette = [GOLD, MINT, RED, TROPIC, ROSE, PLUM]
+    palette[(i % 6).to_u64()]
+}
+
+fn flip(side: f32) -> math.Quat {
+    if side < 0.0 { math.Quat.from_rotation_y(std.f32.PI) } else { math.Quat.IDENTITY }
+}
+
+fn turn(angle: f32) -> math.Quat { math.Quat.from_rotation_z(angle) }
+
+// X and Z run from -0.5 to 0.5. Recipe heights run from 0 at the support to 1 at the top.
+// All scaling happens here, leaving the root at unit scale for the game's wobble.
+@derive(Copy)
+struct Model {
+    k: view Kit
+    root: bxr.Entity
+    dims: math.Vec3
+    c: u32
+    style: u32
+    hi: bool
+}
+
+fn Model.point(a: Model, x: f32, y: f32, z: f32) -> math.Vec3 {
+    v(x, y - 0.5, z).mul(a.dims)
+}
+
+fn Model.piece(a: Model, mut w: bxr.World, f: Part, rgb: u32, at: math.Vec3, size: math.Vec3, q: math.Quat) {
+    let e = w.spawn(f.mesh, f.finish, at)
+    w.set_color(e, tint(rgb))
+    w.set_scale(e, size)
+    w.set_rot(e, q)
+    w.set_parent(e, .Some(a.root))
+}
+
+fn Model.put(a: Model, mut w: bxr.World, f: Part, rgb: u32, x: f32, y: f32, z: f32,
+             sx: f32, sy: f32, sz: f32, q: math.Quat = math.Quat.IDENTITY) {
+    a.piece(mut w, f, rgb, a.point(x, y, z), v(sx, sy, sz).mul(a.dims), q)
+}
+
+// A wheel, dial or roundel with its circular face in the XY plane.
+fn Model.face(a: Model, mut w: bxr.World, f: Part, rgb: u32, x: f32, y: f32, z: f32,
+              sx: f32, sy: f32, sz: f32) {
+    let size = v(sx * a.dims.x, sz * a.dims.z, sy * a.dims.y)
+    a.piece(mut w, f, rgb, a.point(x, y, z), size, math.Quat.from_rotation_x(std.f32.HALF_PI))
+}
+
+// Endpoints are scaled before aiming the strut. It still lands on its joints on a taller load.
+fn Model.bar(a: Model, mut w: bxr.World, f: Part, rgb: u32, x: f32, y: f32, z: f32,
+             xx: f32, yy: f32, zz: f32, width: f32) {
+    let start = a.point(x, y, z)
+    let end = a.point(xx, yy, zz)
+    let delta = end.sub(start)
+    let size = width * std.f32.min(a.dims.x, std.f32.min(a.dims.y, a.dims.z))
+    let q = math.Quat.from_rotation_arc(math.Vec3.Y, delta.normalize_or_zero())
+    a.piece(mut w, f, rgb, start.add(end).scale(0.5), v(size, delta.length(), size), q)
+}
+
+// A raised shipping ticket. Even the warning glass has a chipped rim.
+fn Model.label(a: Model, mut w: bxr.World, x: f32, y: f32, z: f32, width: f32, height: f32) {
+    let k = a.k
+    a.put(mut w, k.cube, MILK, x, y, z, width, height, 0.009)
+    a.put(mut w, k.fragile, RED, x - width * 0.285, y, z + 0.006, width * 0.245, height * 0.72, 0.004)
+    a.put(mut w, k.cube, INK, x + width * 0.16, y + height * 0.25, z + 0.006, width * 0.51, height * 0.13, 0.004)
+    a.put(mut w, k.barcode, CARBON, x + width * 0.16, y - height * 0.15, z + 0.006, width * 0.51, height * 0.34, 0.004)
+}
+
+/// Makes a shipment centred at the origin. The empty root can be moved, scaled, hidden or
+/// despawned as a unit. Its front faces +Z. Use detail for handled loads and false for scenery.
+pub fn build(mut w: bxr.World, kit: Kit, id: u32, detail: bool) -> bxr.Entity {
+    let s = spec(id)
+    let root = w.spawn(kit.pivot.mesh, kit.pivot.finish, math.Vec3.ZERO)
+    let a = Model {
+        k: kit, root, dims: v(s.width, s.height, s.depth), c: s.color
+        style: if id < COUNT { (id / 48) % 6 } else { 0 }
+        hi: detail
+    }
+    match s.kind {
+        0 => a.relic(mut w),
+        1 => a.television(mut w),
+        2 => a.cake(mut w),
+        3 => a.tank(mut w),
+        4 => a.china(mut w),
+        5 => a.chandelier(mut w),
+        6 => a.sculpture(mut w),
+        7 => a.mirror(mut w),
+        8 => a.roadster(mut w),
+        9 => a.toast(mut w),
+        10 => a.bricks(mut w),
+        11 => a.idol(mut w),
+        12 => a.gel(mut w),
+        13 => a.ducks(mut w),
+        14 => a.eggs(mut w),
+        15 => a.dominoes(mut w),
+        16 => a.instrument(mut w),
+        17 => a.greeter(mut w),
+        18 => a.skeleton(mut w),
+        19 => a.flasks(mut w),
+        20 => a.freight(mut w),
+        21 => a.bowling(mut w),
+        22 => a.pack(mut w),
+        23 => a.safety(mut w),
+        24 => a.vendor(mut w),
+        25 => a.washer(mut w),
+        26 => a.bath(mut w),
+        27 => a.signal(mut w),
+        28 => a.trophy(mut w),
+        29 => a.burger(mut w),
+        30 => a.rocket(mut w),
+        31 => a.cactus(mut w),
+        32 => a.scope(mut w),
+        33 => a.arcade(mut w),
+        34 => a.reel(mut w),
+        35 => a.pencil(mut w),
+        36 => a.sundae(mut w),
+        37 => a.target(mut w),
+        38 => a.clock(mut w),
+        39 => a.arm(mut w),
+        40 => a.doughnuts(mut w),
+        41 => a.espresso(mut w),
+        42 => a.winter(mut w),
+        43 => a.barrels(mut w),
+        44 => a.chest(mut w),
+        45 => a.mushrooms(mut w),
+        46 => a.tanks(mut w),
+        47 => a.present(mut w),
+        _ => { assert false },
+    }
+    root
+}

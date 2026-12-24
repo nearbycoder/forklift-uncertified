@@ -1,0 +1,238 @@
+namespace jobs
+
+fn support(j: Job, task: Task) -> math.Vec3 {
+    if task.to >= j.yard.items.len() { return task.goal }
+    let target = j.yard.items[task.to]
+    if target.kind == haul.LIFT || target.kind == haul.BARGE || target.kind == haul.STOCK {
+        return target.pos.add(point(0.0, target.size.y * 0.5, 0.0))
+    }
+    task.goal
+}
+
+fn broken(j: Job, task: Task) -> bool {
+    let a = j.yard.items[task.skid]
+    let b = j.yard.items[task.stock]
+    if !a.active || !b.active { return true }
+    if math.Vec3.Y.dot(a.rot.mul_vec3(math.Vec3.Y)) < 0.36 { return true }
+    let relative = a.rot.conjugate().mul_vec3(b.pos.sub(a.pos))
+    relative.x.abs() > 0.91 || relative.z.abs() > 0.79 || relative.y < haul.DECK - 0.095
+}
+
+pub fn Job.measure(j: Job) -> Guide {
+    let g = Guide {}
+    let s = j.yard.trucks[j.driver].s
+    if j.options.mode == SPORTS {
+        g.phase = if j.checkpoint < j.gates.len() { CHECKPOINT } else { STRIKE }
+        g.aim = if g.phase == STRIKE { point(0.0, 0.0, -12.0) } else { j.gates[j.checkpoint] }
+        g.target = g.aim
+        g.dist = distance(g.aim, s.pos)
+        return g
+    }
+    if j.index >= j.tasks.len() {
+        g.phase = if j.tasks.len() == 0 { INSPECT } else { DONE }
+        g.aim = s.forks()
+        return g
+    }
+    let job = j.tasks[j.index]
+    let a = j.yard.items[job.skid]
+    let b = j.yard.items[job.stock]
+    let goal = support(j, job)
+    g.pos = a.pos
+    g.target = goal
+    g.aim = a.pos
+    g.height = std.f32.max(haul.LOW, a.pos.y + haul.LOW)
+    g.engaged = j.yard.on_forks(j.driver, job.skid)
+    let front = s.forward()
+    let dot = front.dot(a.rot.mul_vec3(haul.FORWARD)).abs()
+    g.alignment = dot
+    let entry = a.rot.conjugate().mul_vec3(s.forks().sub(a.pos))
+    // The ferry edge meets the mast before the pocket centre can reach the
+    // heels. Both tines still overlap the runners for more than 90 cm.
+    let ferry = job.from < j.yard.items.len() && j.yard.items[job.from].kind == haul.BARGE
+    g.aligned = dot > 0.963 && entry.x.abs() < 0.194 && entry.z.abs() < (if ferry {0.42} else {0.27}) && entry.y > 0.042 && entry.y < 0.19
+    let standing = b.rot.mul_vec3(math.Vec3.Y).y > 0.86 && a.rot.mul_vec3(math.Vec3.Y).y > 0.94
+    let dx = (goal.x - a.pos.x).abs()
+    let dz = (goal.z - a.pos.z).abs()
+    let train = goal.y > RAMP - 0.03 && goal.y < RAMP + 0.03
+    let tol: f32 = if j.options.mode == PRECISE { 0.29 } else if train { 0.63 } else if goal.y > 0.18 { 0.55 } else { 0.8 }
+    g.inside = dx < tol && dz < (if train { 0.28 } else if goal.y > 1.9 { 0.25 } else { tol })
+    let docked = g.inside && (a.pos.y - goal.y).abs() < 0.048 && standing
+    let untouched = a.drift.sub(if job.to < j.yard.items.len() { j.yard.items[job.to].drift } else { math.Vec3.ZERO }).length() < 0.42
+    g.valid = docked && untouched && !g.engaged && distance(s.forks(), a.pos) > 1.30 && job.lifted && !j.paperwork
+    if broken(j, job) {
+        g.phase = REISSUE
+    } else if job.delivered {
+        g.phase = DONE
+    } else if job.relay && job.first == j.driver {
+        g.phase = WAIT
+    } else if job.lifted && docked {
+        g.aim = goal
+        g.phase = if g.engaged { DEPOSIT } else { WITHDRAW }
+        g.height = goal.y + haul.LOW
+        g.backing = true
+    } else if g.engaged && job.lifted {
+        g.phase = if g.inside { DEPOSIT } else { CARRY }
+        g.aim = goal
+        g.height = if g.inside { goal.y + haul.LOW } else { std.f32.max(0.40, goal.y + 0.245) }
+        if (job.from < j.yard.items.len() || j.options.mode == TOWER) && distance(a.pos, job.start) < 1.48 {
+            g.height = job.start.y + 0.255
+            g.backing = true
+        }
+    } else if g.aligned || g.engaged {
+        g.phase = RAISE
+        g.height = std.f32.max(0.42, a.pos.y + 0.27)
+    } else {
+        g.phase = APPROACH
+    }
+    let local = s.rot.conjugate().mul_vec3(g.aim.sub(s.forks()))
+    g.gap = -local.z
+    g.cross = local.x
+    g.dist = distance(g.aim, s.forks())
+    g
+}
+
+/// This assist only changes pedals and hydraulic input. It never moves a
+/// body, teleports the cargo, or fakes a successful interaction.
+pub fn Job.aid(j: Job, raw: haul.Controls) -> haul.Controls {
+    let c = raw
+    if !j.options.assist || j.index >= j.tasks.len() || c.boost { return c }
+    let g = j.guide
+    let truck = j.yard.trucks[j.driver]
+    let s = truck.s
+    let picking = g.phase == APPROACH || g.phase == RAISE
+    let moving = g.phase == CARRY || g.phase == DEPOSIT
+    // Limit speed, not momentum. Tall loads still tip on an emergency stop.
+    if moving && !c.fine {
+        let box = j.yard.items[j.tasks[j.index].stock].size
+        let safe = haul.clamp(2.45 * box.z / box.y + 1.55 - s.lift * 0.14, 1.75, 4.4)
+        c.gas = haul.clamp(c.gas, -safe / (truck.spec.top * 0.73), safe / truck.spec.top)
+    }
+    if (picking || moving) && g.gap > -0.3 && g.gap < 7.7 && g.cross.abs() < (if picking { 0.48 } else { 0.94 }) && c.gas > 0.0 {
+        let max_speed = std.f32.sqrt(std.f32.max(0.10, (g.gap - 0.07) * (if moving { 3.1 } else { 4.1 })))
+        c.gas = std.f32.min(c.gas, max_speed / truck.spec.top)
+        if s.speed > max_speed + 0.66 { c.brake = true }
+        if g.gap < 0.127 && g.cross.abs() < (if picking { 0.20 } else { 0.53 }) {
+            c.gas = 0.0
+            c.brake = true
+        }
+    }
+    if picking && g.phase == APPROACH && g.dist < 3.0 && g.height > haul.LOW + 0.05 {
+        if (s.lift - g.height).abs() < 0.17 {
+            if (g.height - s.lift) * c.rise > 0.0 {
+                c.rise *= haul.clamp((g.height - s.lift).abs() * 4.3, 0.0, 0.62)
+            }
+            if (g.height - s.lift).abs() < 0.016 { c.rise = 0.0 }
+        }
+    }
+    if (g.phase == DEPOSIT || g.phase == WITHDRAW) && c.rise < 0.0 && g.height > 0.105 {
+        let left = s.lift - g.height
+        if left < 0.26 { c.rise *= haul.clamp(left * 4.5, 0.0, 1.0) }
+    }
+    if g.phase == WITHDRAW && c.gas > 0.0 && g.dist < 0.67 { c.gas = 0.0 }
+    c
+}
+
+pub fn Job.finish(mut j: Job, result: u32) {
+    if j.result != ACTIVE { return }
+    j.result = result
+    j.finished = j.yard.time
+    j.yard.notes.push(haul.Note { kind: haul.LEVEL, time: j.yard.time, code: result, pos: j.yard.trucks[j.driver].s.pos })
+}
+
+fn deliver(mut j: Job) {
+    let t = j.tasks[j.index]
+    let b = j.yard.items[t.stock]
+    if j.options.mode == TEAM && !t.relay {
+        j.tasks[j.index].relay = true
+        j.tasks[j.index].lifted = false
+        j.tasks[j.index].goal = point(0.0, 0.0, -9.0)
+        j.tasks[j.index].start = j.yard.items[t.skid].pos
+        j.tasks[j.index].settle = 0.0
+        j.yard.notes.push(haul.Note { kind: haul.DELIVERY, index: t.stock, pos: b.pos, time: j.yard.time, code: 2 })
+        j.driver = 1 - t.first
+        return
+    }
+    let alignment = distance(j.yard.items[t.skid].pos, support(j, t))
+    let points = haul.clamp(1000.0 - alignment * 520.0 - b.damage * 620.0 - t.rescue.to_f32() * 135.0, 50.0, 1000.0).to_u32()
+    j.yard.ledger.precision += points
+    j.tasks[j.index].delivered = true
+    j.tasks[j.index].score = points
+    j.tasks[j.index].offset = alignment
+    j.delivered += 1
+    j.index += 1
+    if j.event == 1 && j.yard.time < j.until { j.bonus += 450; j.event = 0 }
+    j.yard.notes.push(haul.Note { kind: haul.DELIVERY, index: t.stock, pos: b.pos, time: j.yard.time, code: 1, amount: points })
+    if j.index == j.tasks.len() && j.options.mode != QUIET { j.finish(SUCCESS) }
+}
+
+fn evaluate(mut j: Job) {
+    let mode = j.options.mode
+    if j.result != ACTIVE { return }
+    if j.deadline > 0.0 && j.yard.time >= j.deadline {
+        j.finish(if mode == WRECK && j.yard.ledger.gross > 0 { SUCCESS } else { EXPIRED })
+        return
+    }
+    if mode == PRECISE && j.yard.ledger.gross != 0 { j.finish(DAMAGED); return }
+    if mode == TOWER {
+        for k in j.deck {
+            let pillar = j.yard.items[k]
+            if !pillar.active || pillar.pos.distance(pillar.origin) > 0.42 {
+                j.finish(COLLAPSED)
+                return
+            }
+        }
+    }
+    if mode == SPORTS {
+        if j.checkpoint < j.gates.len() {
+            if distance(j.yard.trucks[0].s.pos, j.gates[j.checkpoint]) < 2.0 {
+                j.checkpoint += 1
+                j.yard.ledger.precision += 250
+                j.yard.notes.push(haul.Note { kind: haul.DELIVERY, pos: j.yard.trucks[0].s.pos, time: j.yard.time, code: 3 })
+            }
+        } else {
+            let count: u32 = 0
+            for item in j.yard.items {
+                if item.kind == haul.PIN && (item.rot.mul_vec3(math.Vec3.Y).y < 0.50 || item.pos.y < 0.35) { count += 1 }
+            }
+            if count > j.pins { j.yard.ledger.precision += (count - j.pins) * 100; j.pins = count }
+            if j.pins >= 5 { j.finish(SUCCESS) }
+        }
+    }
+    if j.index >= j.tasks.len() { return }
+    if mode == STACK && j.index == 1 {
+        let base = j.tasks[0]
+        if broken(j, base) || distance(j.yard.items[base.skid].pos, base.goal) > 0.95 { j.finish(COLLAPSED); return }
+    }
+    let g = j.guide
+    let k = j.index
+    let t = j.tasks[k]
+    let skid = j.yard.items[t.skid]
+    if g.phase == REISSUE {
+        if mode == MILLION { j.finish(DAMAGED) }
+        return
+    }
+    if g.phase == WAIT { return }
+    if g.engaged && !t.lifted && (skid.pos.y > t.start.y + 0.055 || distance(skid.pos, t.start) > 0.34 && skid.pos.y > 0.06) {
+        j.tasks[k].lifted = true
+        if t.first == NONE { j.tasks[k].first = j.driver }
+        j.yard.notes.push(haul.Note { kind: haul.DELIVERY, index: t.stock, pos: skid.pos, time: j.yard.time, code: 0 })
+    }
+    j.tasks[k].phase = g.phase
+    if g.valid {
+        j.tasks[k].settle += haul.DT
+        if j.tasks[k].settle > 0.38 { deliver(mut j) }
+    } else { j.tasks[k].settle = 0.0 }
+}
+
+pub fn Job.driver_input(mut j: Job, input: [haul.Controls; 2]) {
+    if j.result != ACTIVE { return }
+    let c = input
+    c[j.driver] = j.aid(input[j.driver])
+    if j.event != 0 { apply_event(mut j, mut c) }
+    if j.yard.time < j.fault { c[j.driver].rise *= 0.27; c[j.driver].tilt = 0.0 }
+    j.yard.tick(c)
+    surprises(mut j)
+    j.guide = j.measure()
+    evaluate(mut j)
+    if j.result != ACTIVE || j.index > 0 || j.options.mode == TEAM { j.guide = j.measure() }
+}

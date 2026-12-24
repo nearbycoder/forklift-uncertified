@@ -1,0 +1,149 @@
+namespace fleet
+
+priv struct FrameBuffers {
+    out: Vec<u32>
+    inst: Vec<f32>
+    draws: Vec<u32>
+    events: Vec<u32>
+    env: Vec<f32>
+}
+
+priv fn buffers(capacity: u64) -> FrameBuffers {
+    FrameBuffers {
+        out: Vec.filled(bxr.abi.OUT_WORDS, 0)
+        inst: Vec.filled(bxr.abi.INSTANCE_STRIDE * capacity, 0.0)
+        draws: Vec.filled(bxr.abi.DRAW_STRIDE * 128, 0)
+        events: Vec.filled(bxr.abi.EVENT_STRIDE * 16, 0)
+        env: Vec.filled(bxr.abi.ENV_WORDS, 0.0)
+    }
+}
+
+priv fn wide_view() -> bxr.input.Frame {
+    let input: Vec<f32> = Vec.filled(bxr.abi.IN_WORDS, 0.0)
+    let f = bxr.input.Frame.decode(input)
+    f.view_count = 1
+    f.views[0] = bxr.input.View {
+        view: math.Mat4.IDENTITY
+        proj: math.Mat4.perspective_rh_no(1.4, 1.4, 0.05, 100.0)
+    }
+    f
+}
+
+priv fn render(mut t: Truck, mut w: bxr.World, pose: Pose, f: bxr.input.Frame, mut b: FrameBuffers) {
+    w.begin()
+    t.animate(mut w, pose)
+    w.finish(f, mut b.out, mut b.inst, mut b.draws, mut b.events, mut b.env)
+}
+
+test "every model and trim draws completely, moves without allocations and returns its slots" {
+    let w = bxr.World.new()
+    let kit = Kit.new(mut w)
+    let resources = w.mesh_count()
+    let finishes = w.material_count()
+    let f = wide_view()
+    let b = buffers(800)
+    let max_entities: u64 = 0
+    for model in 0..13u64 {
+        let count: u64 = 0
+        let draws: u32 = 0
+        let triangles: u32 = 0
+        for choice in 0..4u64 {
+            let trim = choice.to_u32()
+            let style = Style { model: model.to_u32(), wheels: trim, dash: trim, seat: trim, decal: trim, left: choice % 2 == 1 }
+            let t = build(mut w, kit, style)
+            let position = v(0.8, -3.25, -14.0)
+            let pose = Pose {
+                pos: position, rot: ry(-0.86), lift: 7.30, tilt: 0.20, steer: 0.79, roll: 5.5, raise: 0.66,
+                pitch: -0.84, speed: -3.02, time: 12.3, lights: true, horn: true, compression: 0.057,
+                reach: 1.70, firing: true, crab: true
+            }
+            render(mut t, mut w, pose, f, mut b)
+            assert w.dropped() == 0 && b.out[bxr.abi.OUT_CULLED] == 0
+            assert b.out[bxr.abi.OUT_INSTANCES] > 200
+            count = std.num.max(count, w.count())
+            draws = std.num.max(draws, b.out[bxr.abi.OUT_DRAWS])
+            triangles = std.num.max(triangles, b.out[bxr.abi.OUT_TRIANGLES])
+            assert w.world_pos(t.wheel).distance(position.add(pose.rot.mul_vec3(v(0.0, 1.13, -0.32)))) < 0.00001
+            let measured = w.world_pos(t.mast.forks[1])
+            let previous = std.perf.heap_allocs()
+            for step in 0..32u64 {
+                let phase = step.to_f32() / 31.0
+                let frame = Pose {
+                    lift: 0.093 + 7.207 * phase, tilt: -0.12 + 0.33 * phase, roll: phase * 17.0, steer: phase * 2.0 - 1.0,
+                    raise: 1.0 - phase, pitch: -phase, reach: phase * 1.70, compression: 0.14 * phase - 0.07,
+                    lights: step % 2 == 0, horn: step % 3 == 0, time: phase * 4.0, speed: 5.4 * phase,
+                    firing: step % 4 != 0, crab: step % 2 == 1, pos: position, rot: ry(phase * 6.0)
+                }
+                render(mut t, mut w, frame, f, mut b)
+            }
+            render(mut t, mut w, pose, f, mut b)
+            assert std.perf.heap_allocs() == previous
+            assert measured.distance(w.world_pos(t.mast.forks[1])) < 0.00001
+            assert w.mesh_count() == resources && w.material_count() == finishes
+            assert w.world_scale(t.screen).distance(v(0.256, 0.144, 1.0)) < 0.00001
+            assert w.shown(t.screen)
+            max_entities = std.num.max(max_entities, w.count())
+            w.set_shown(t.root, false)
+            render(mut t, mut w, pose, f, mut b)
+            assert b.out[bxr.abi.OUT_INSTANCES] == 0
+            w.despawn(t.root)
+            assert !w.alive(t.carriage) && !w.alive(t.screen) && w.count() == 0
+            assert w.slots() <= max_entities
+        }
+        dbg("model ${model} peak entities ${count}, draws ${draws}, triangles ${triangles}")
+        assert draws < 55 && count < 750 && triangles < 70000
+    }
+}
+
+test "all 13 models batch together with one kit and an optional host camera material" {
+    let w = bxr.World.new()
+    let kit = Kit.new(mut w)
+    let feed = w.material(bxr.Material { shade: bxr.abi.SHADE_UNLIT, params: math.Vec4.new(1.0, 1.0, 0.0, 0.0) })
+    let shapes = w.mesh_count()
+    let finishes = w.material_count()
+    let f = wide_view()
+    let b = buffers(13 * 750)
+    w.begin()
+    for i in 0..13u64 {
+        let choice = (i % 4).to_u32()
+        let t = build(mut w, kit, Style { model: i.to_u32(), wheels: choice, dash: choice, seat: choice, decal: choice })
+        if i == 0 {
+            w.set_material(t.screen, feed)
+            w.set_color(t.screen, 0xffffffff)
+        }
+        t.animate(mut w, Pose { pos: v((i.to_f32() - 6.0) * 3.0, -1.0, -24.0), firing: true, lights: true })
+        if i == 0 { assert w.material_of(t.screen) == feed && w.color(t.screen) == 0xffffffff }
+    }
+    w.finish(f, mut b.out, mut b.inst, mut b.draws, mut b.events, mut b.env)
+    assert w.dropped() == 0 && b.out[bxr.abi.OUT_CULLED] == 0
+    assert w.mesh_count() == shapes && w.material_count() == finishes
+    let groups = b.out[bxr.abi.OUT_DRAWS]
+    let visible = b.out[bxr.abi.OUT_INSTANCES]
+    dbg("13 trucks with a host feed, ${shapes} meshes, ${finishes} materials, ${visible} instances, ${groups} draws")
+    assert visible > 13 * 200 && groups < 55
+}
+
+test "hand locations match the visual grip centres and scale with the vehicle" {
+    let w = bxr.World.new()
+    let kit = Kit.new(mut w)
+    for left in [false, true] {
+        let truck = build(mut w, kit, Style { left })
+        w.set_scale(truck.root, size(0.62))
+        let pose = Pose { pos: v(1.8, 0.0, -2.7), rot: ry(0.77), steer: 1.0, roll: 3.17, raise: -0.78, pitch: 0.45 }
+        truck.animate(mut w, pose)
+        let inputs = [pose.raise, pose.pitch]
+        for i in 0..2u64 {
+            let local = lever_position(left, i.to_u32(), inputs[i])
+            let grip_at = pose.pos.add(pose.rot.mul_vec3(local.scale(0.62)))
+            assert w.world_pos(truck.cab.knobs[i]).distance(grip_at) < 0.00001
+        }
+        let normal = w.world_rot(truck.screen).mul_vec3(math.Vec3.Z)
+        let eye = pose.pos.add(pose.rot.mul_vec3(v(0.0, 1.53, 0.20).scale(0.62)))
+        assert normal.dot(eye.sub(w.world_pos(truck.screen)).normalize_or_zero()) > 0.99
+        assert w.scale(truck.root).distance(size(0.62)) < 0.00001
+        let axle = w.rot(truck.suspension.axles[2]).mul_vec3(math.Vec3.X)
+        assert axle.z < -0.50
+        assert w.rot(truck.suspension.axles[0]).mul_vec3(math.Vec3.X).distance(math.Vec3.X) < 0.00001
+        w.despawn(truck.root)
+    }
+}

@@ -1,0 +1,10 @@
+/// The simulation has no dependency on a renderer or an input device.
+Package {
+    name: "haul"
+    deps: [
+        Dep { name: "math", source: .Blood }
+        Dep { name: "bxr.fluid", source: .Path { path: "../../engine/fluid" } }
+        Dep { name: "bxr.phys", source: .Path { path: "../../engine/phys" } }
+    ]
+    caps: []
+}

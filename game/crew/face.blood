@@ -1,0 +1,190 @@
+namespace crew
+
+@derive(Copy)
+struct Eye {
+    lids: bxr.Entity
+    pupil: bxr.Entity
+    rim: bxr.Entity
+    white: bxr.Entity
+    closed: bxr.Entity
+    brow: bxr.Entity
+    tilt: f32
+    lift: f32
+    aperture: f32
+}
+
+@derive(Copy)
+struct Face {
+    head: bxr.Entity
+    round: bxr.MeshId
+    flat: bxr.MeshId
+    left: Eye
+    right: Eye
+    lips: bxr.Entity
+    lip_y: f32
+    jaw: Option<bxr.Entity>
+    open: bxr.Entity
+    accent: Option<bxr.Entity>
+}
+
+fn eye(mut w: bxr.World, head: Joint, c: Cut, s: f32) -> Eye {
+    let k = head.k
+    let id = c.id
+    let side = s < 0.0
+    let width: f32 = if id == 5 { 103.0 } else if id == 7 { 87.0 } else { 82.0 }
+    let x = s * 65.0
+    let tilt: f32 = match id {
+        0 => if side { -0.16 } else { 0.26 }
+        1 => s*0.32
+        2 => if side { 0.09 } else { 0.24 }
+        3 => -s*0.18
+        4 => 0.04
+        5 => -s*0.41
+        6 => s*0.20
+        _ => -s*0.12
+    }
+    let aperture: f32 = match id {
+        0 => 0.57
+        1 => 0.63
+        2 => if side { 0.035 } else { 0.59 }
+        3 => 1.07
+        4 => 0.40
+        5 => 1.40
+        6 => 0.49
+        _ => 0.035
+    }
+    let lift: f32 = if id == 5 || (id == 0 && side) || id == 3 { 64.0 } else { 45.0 }
+    let lids = head.at(mut w, x,if id == 6 { 13.0 } else { 0.0 },0.0)
+    let rim = lids.draw(mut w,k.spot,INK,v(0.0,0.0,130.0),v(width+10.0,77.0,38.0))
+    let white = lids.draw(mut w,k.spot,PAPER,v(0.0,-1.0,149.0),v(width,65.0,5.0))
+    let pupil = lids.at(mut w, 0.0,0.0,0.0)
+    let iris: f32 = if id == 5 { 45.0 } else { 37.0 }
+    pupil.dot(mut w, INK, 0.0,1.0,153.5,iris,53.0,4.0)
+    pupil.dot(mut w, PAPER, 6.0,11.0,156.5,12.0,12.0,3.0)
+    let brow = head.at(mut w,x,lift,0.0)
+    brow.part(mut w,k.pad,if id == 2 { PAPER } else if id == 7 { 0x83452cu32 } else { INK },
+        0.0,0.0,140.0,90.0,if id == 6 { 13.0 } else { 22.0 },36.0)
+    let closed = head.draw(mut w,k.grin,INK,v(x,if id == 6 { 13.0 } else { 2.0 },141.0),
+        v(width,18.0,24.0),rz(std.f32.PI))
+    Eye { lids: lids.e, pupil: pupil.e, rim, white, closed, brow: brow.e, tilt, lift, aperture }
+}
+
+fn spectacles(mut w: bxr.World, head: Joint, c: Cut) {
+    let id = c.id
+    let cat = id == 6
+    let thick = id == 3
+    let color = if cat { RED } else if thick { 0x169c91u32 } else { INK }
+    let y: f32 = if cat { -33.0 } else { -2.0 }
+    let h: f32 = if cat { 58.0 } else if thick { 111.0 } else { 92.0 }
+    for s in [-1.0f32,1.0] {
+        let angle = s*(if cat { 0.23f32 } else if thick { 0.0f32 } else { 0.058f32 })
+        let lens = head.at(mut w, s*75.0,y,164.0,rz(angle))
+        lens.part(mut w,head.k.specs,color,0.0,0.0,0.0,136.0,h,18.0)
+        let side = s*(c.face_w*0.50+6.0)
+        head.link(mut w,head.k.box,color,v(s*134.0,y+h*0.29,164.0),v(side,16.0,-12.0),18.0,16.0)
+        if cat {
+            lens.part(mut w,head.k.point,RED,s*62.0,16.0,0.0,38.0,43.0,20.0,rz(-s*0.51))
+            lens.part(mut w,head.k.stripe,ZINC,4.0,0.0,12.0,10.0,41.0,4.0,rz(-0.60))
+        } else if !thick {
+            lens.part(mut w,head.k.stripe,ZINC,s*40.0,13.0,11.0,9.0,31.0,4.0,rz(-0.56))
+        } else if s > 0.0 {
+            for i in 0..3u64 {
+                let n = i.to_f32()
+                lens.part(mut w,head.k.stripe,0x2bc47b,18.0+n*12.0,-25.0+n*6.0,11.0,8.0,15.0+n*12.0,4.0)
+            }
+        }
+    }
+    head.box(mut w,color,0.0,y+12.0,165.0,38.0,16.0,23.0)
+}
+
+fn expression(mut w: bxr.World, head: Joint, c: Cut) -> Face {
+    let k = head.k
+    let id = c.id
+    let smile = id == 2 || id == 3 || id == 7
+    let left = eye(mut w,head,c,-1.0)
+    let right = eye(mut w,head,c,1.0)
+    if id == 1 || id == 3 || id == 6 { spectacles(mut w,head,c) }
+    let long = id == 1 || id == 3
+    let size: f32 = if long { 71.0 } else if id == 5 { 42.0 } else { 63.0 }
+    head.part(mut w,k.limb,c.skin, 0.0,-26.0,151.0, 40.0,76.0,46.0,rx(-0.43))
+    head.oval(mut w,if id == 4 || id == 7 { c.rose } else { c.skin },
+        0.0,-45.0,if long { 188.0 } else { 170.0 },size,42.0,size*0.91)
+    let y: f32 = if id == 1 || id == 4 { -113.0 } else if id == 7 { -98.0 } else { -94.0 }
+    let grin = head.at(mut w,0.0,y,143.0)
+    let jaw: Option<bxr.Entity> = .None
+    if smile {
+        let wide: f32 = if id == 7 { 199.0 } else if id == 3 { 148.0 } else { 144.0 }
+        let high: f32 = if id == 7 { 84.0 } else if id == 3 { 71.0 } else { 49.0 }
+        let lower = grin.at(mut w,0.0,0.0,0.0)
+        jaw = .Some(lower.e)
+        lower.part(mut w,k.grin,INK,0.0,0.0,-10.0,wide,high,36.0)
+        grin.part(mut w,k.grin,PAPER,0.0,2.0,10.0,wide-24.0,high-19.0,9.0)
+        if id != 2 {
+            for s in [-1.0f32,1.0] {
+                grin.part(mut w,k.stripe,0xaf7152,s*wide*0.142,-2.0,15.0,3.5,high*0.53,3.0,rz(-s*0.10))
+            }
+        }
+    } else if id == 5 {
+        let lower = grin.at(mut w,0.0,0.0,0.0)
+        jaw = .Some(lower.e)
+        lower.part(mut w,k.pad,INK,0.0,0.0,-4.0,91.0,39.0,31.0)
+        grin.box(mut w,BONE,0.0,5.0,12.0,66.0,14.0,5.0)
+        grin.box(mut w,INK,-4.0,7.0,16.0,7.0,13.0,6.0)
+    } else {
+        let red = id == 0 || id == 6
+        if red {
+            grin.dot(mut w,0x9d2537,0.0,-2.0,-5.0,94.0,26.0,25.0)
+            grin.dot(mut w,0xff7863,1.0,-9.0,8.0,40.0,4.0)
+        }
+        if id == 0 { w.set_rot(grin.e,rz(0.105)) }
+        let angle = if id == 1 { std.f32.PI } else { 0.0f32 }
+        grin.part(mut w,k.grin,INK,0.0,2.0,9.0,108.0,16.0,8.0,rz(angle))
+    }
+    let open = head.at(mut w,0.0,y-14.0,141.0)
+    open.dot(mut w,0x391321,0.0,0.0,-12.0,77.0,72.0,38.0)
+    open.dot(mut w,0xe55a5a,0.0,-17.0,8.0,45.0,18.0,2.0)
+    let accent: Option<bxr.Entity> = .None
+    if id == 4 {
+        let bubble = head.at(mut w,54.0,-101.0,226.0)
+        bubble.oval(mut w,0xff6b95,0.0,0.0,0.0,145.0,145.0,145.0)
+        bubble.oval(mut w,0xffebd7,-24.0,35.0,51.0,17.0,32.0,22.0,-0.65)
+        bubble.oval(mut w,PAPER,-1.0,45.0,53.0,9.0,9.0,9.0)
+        accent = .Some(bubble.e)
+    } else if id == 7 {
+        accent = .Some(head.draw(mut w,k.star,PAPER,v(77.0,-80.0,168.0),v(53.0,71.0,6.0)))
+    }
+    Face { head: head.e, round: k.spot.mesh, flat: k.lid.mesh, left, right, lips: grin.e, lip_y: y*0.001, jaw, open: open.e, accent }
+}
+
+fn portrait(mut w: bxr.World, head: Joint, c: Cut) -> Face {
+    let k = head.k
+    let id = c.id
+    let broad = id == 2 || id == 4 || id == 7
+    head.part(mut w,if broad { k.jaw } else { k.face },c.skin,0.0,0.0,0.0,c.face_w,c.face_h,288.0)
+    for s in [-1.0f32,1.0] {
+        let x = s*c.face_w*0.50
+        head.oval(mut w,c.skin,x,-20.0,6.0,73.0,91.0,69.0,-s*0.34)
+        head.oval(mut w,c.rose,x+s*9.0,-19.0,32.0,36.0,50.0,24.0,-s*0.34)
+        if id == 0 {
+            head.part(mut w,k.hoop,YELLOW,x+s*11.0,-72.0,38.0,41.0,58.0,57.0,rx(HALF))
+        }
+        if id == 2 || id == 6 {
+            head.oval(mut w,if id == 6 { PAPER } else { YELLOW },x,-58.0,38.0,33.0,33.0,33.0)
+        }
+        if id == 2 || id == 4 {
+            head.box(mut w,0x965044,s*68.0,-31.0,141.0,42.0,5.0,18.0,s*0.13)
+        }
+        if id == 2 || id == 7 {
+            head.box(mut w,c.rose,s*105.0,-78.0,128.0,26.0,7.0,22.0,-s*0.95)
+        }
+        if id == 5 || id == 2 {
+            head.dot(mut w,c.rose,s*91.0,-47.0,137.0,10.0,10.0,15.0)
+            head.dot(mut w,c.rose,s*111.0,-55.0,131.0,8.0,8.0,18.0)
+            head.dot(mut w,c.rose,s*78.0,-61.0,139.0,7.0,7.0,13.0)
+        }
+    }
+    if id == 0 || id == 6 { head.dot(mut w, INK,82.0,-82.0,134.0,10.0,10.0,15.0) }
+    let face = expression(mut w,head,c)
+    hair_and_hats(mut w,head,c)
+    face
+}

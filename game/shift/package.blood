@@ -1,0 +1,22 @@
+/// WebXR / native Blood XR entry point.
+Package {
+    name: "shift"
+    deps: [
+        Dep { name: "math", source: .Blood }
+        Dep { name: "bxr", source: .Path { path: "../../engine/world" } }
+        Dep { name: "bxr.abi", source: .Path { path: "../../engine/abi" } }
+        Dep { name: "bxr.input", source: .Path { path: "../../engine/input" } }
+        Dep { name: "bxr.geo", source: .Path { path: "../../engine/geo" } }
+        Dep { name: "bxr.phys", source: .Path { path: "../../engine/phys" } }
+        Dep { name: "bxr.fluid", source: .Path { path: "../../engine/fluid" } }
+        Dep { name: "bxr.ui", source: .Path { path: "../../engine/ui" } }
+        Dep { name: "bxr.interact", source: .Path { path: "../../engine/interact" } }
+        Dep { name: "haul", source: .Path { path: "../haul" } }
+        Dep { name: "jobs", source: .Path { path: "../jobs" } }
+        Dep { name: "goods", source: .Path { path: "../goods" } }
+        Dep { name: "fleet", source: .Path { path: "../fleet" } }
+        Dep { name: "depot", source: .Path { path: "../depot" } }
+        Dep { name: "crew", source: .Path { path: "../crew" } }
+    ]
+    ffi: Ffi { symbols: ["bxr_*"] }
+}

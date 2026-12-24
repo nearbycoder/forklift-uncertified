@@ -1,0 +1,140 @@
+namespace goods
+
+// A deliberately alarming dial with the needle just entering the red arc.
+fn Model.instrument(a: Model, mut w: bxr.World) {
+    let k = a.k
+    a.put(mut w, k.shell, SLATE, 0.0, 0.093, 0.0, 1.0, 0.186, if a.hi { 0.975 } else { 1.0 })
+    a.put(mut w, k.pad, shade(a.c), 0.0, 0.329, 0.0, 0.729, 0.343, 0.793)
+    a.face(mut w, k.rim, INK, 0.0, 0.653, 0.0, 0.83, 0.694, 0.414)
+    a.face(mut w, k.drum, BONE, 0.0, 0.653, 0.208, 0.728, 0.603, 0.079)
+    let angle = 0.772 - a.style.to_f32() * 0.324
+    let (s, c) = std.f32.sin_cos(angle)
+    a.bar(mut w, k.shell, RED, -0.058 * s, 0.636 - 0.05 * c, 0.269, 0.26 * s, 0.636 + 0.216 * c, 0.269, 0.039)
+    a.face(mut w, k.rod, INK, 0.0, 0.636, 0.284, 0.092, 0.079, 0.043)
+    for side in SIDES {
+        a.put(mut w, k.rod, a.c, side * 0.394, 0.338, -0.06, 0.129, 0.342, 0.129)
+        a.put(mut w, k.bulb, if side > 0.0 { RED } else { MINT }, side * 0.394, 0.521, -0.06, 0.121, 0.106, 0.124)
+    }
+    if !a.hi { return }
+    a.put(mut w, k.plate, INK, 0.0, 0.037, 0.0, 0.998, 0.025, 1.0)
+    a.face(mut w, k.hoop, CHROME, 0.0, 0.653, 0.227, 0.794, 0.655, 0.081)
+    for i in 0..18u64 {
+        let theta = -2.078 + i.to_f32() * 0.245
+        let (tx, ty) = std.f32.sin_cos(theta)
+        let r = if i % 3 == 0 { 0.228f32 } else { 0.254f32 }
+        a.bar(mut w, k.cube, if i > 12 { RED } else { INK }, tx * r, 0.636 + ty * r * 0.827, 0.252, tx * 0.299, 0.636 + ty * 0.247, 0.252, 0.018)
+    }
+    a.put(mut w, k.bolt, shade(a.c), 0.0, 0.503, 0.25, 0.129, 0.163, 0.015)
+    a.put(mut w, k.plate, CARBON, 0.0, 0.253, 0.398, 0.621, 0.114, 0.064)
+    for i in 0..5u64 {
+        let x = -0.226 + i.to_f32() * 0.112
+        a.face(mut w, k.rim, CHROME, x, 0.256, 0.43, 0.084, 0.073, 0.064)
+        a.face(mut w, k.rod, accent(i.to_u32() + a.style), x, 0.256, 0.462, 0.058, 0.048, 0.041)
+    }
+    for side in SIDES {
+        a.put(mut w, k.rim, CHROME, side * 0.394, 0.452, -0.06, 0.151, 0.033, 0.151)
+        a.put(mut w, k.curl, a.c, side * 0.392, 0.337, -0.064, 0.177, 0.279, 0.214)
+        a.put(mut w, k.light, a.c, side * 0.354, 0.088, 0.49, 0.192, 0.042, 0.019)
+    }
+}
+
+fn Model.flasks(a: Model, mut w: bxr.World) {
+    let k = a.k
+    let liquid = accent(a.style + 2)
+    a.put(mut w, k.shell, INK, 0.0, 0.073, 0.0, 1.0, 0.146, if a.hi { 0.956 } else { 1.0 })
+    a.put(mut w, k.flask, a.c, -0.201, 0.469, 0.0, 0.526, 0.683, 0.723)
+    a.put(mut w, k.flask, liquid, 0.264, 0.381, 0.145, 0.346, 0.505, 0.463)
+    a.put(mut w, k.rod, CHROME, -0.201, 0.879, 0.0, 0.087, 0.223, 0.116)
+    a.put(mut w, k.rod, CHROME, 0.264, 0.794, 0.145, 0.082, 0.392, 0.114)
+    a.put(mut w, k.plate, CHROME, 0.0315, 0.975, 0.0725, 0.571, 0.05, 0.106, math.Quat.from_rotation_y(-std.f32.atan2(0.145 * a.dims.z, 0.465 * a.dims.x)))
+    for side in SIDES {
+        let big = side < 0.0
+        let x = if big { -0.201f32 } else { 0.264f32 }
+        let y = if big { 0.8f32 } else { 0.622f32 }
+        let z = if big { 0.0f32 } else { 0.145f32 }
+        a.put(mut w, if a.hi { k.rim } else { k.rod }, BRONZE, x, y, z, if big { 0.221 } else { 0.158 }, 0.059, if big { 0.291 } else { 0.207 })
+        if !a.hi { continue }
+        a.put(mut w, k.hoop, CHROME, x, 0.17, z, if big { 0.493 } else { 0.335 }, 0.077, if big { 0.664 } else { 0.453 })
+        a.put(mut w, k.stud, GOLD, x, 0.951, z, 0.109, 0.096, 0.142)
+        a.put(mut w, k.rim, BRONZE, x, 0.891, z, 0.104, 0.022, 0.131)
+        for i in 0..4u64 {
+            a.put(mut w, k.bulb, if big { pastel(a.c) } else { pastel(liquid) }, x + side * 0.118 + (i % 2).to_f32() * 0.046, y * 0.513 + 0.091 * i.to_f32(), z + 0.179, 0.038, 0.041, 0.046)
+        }
+    }
+    if !a.hi { return }
+    a.put(mut w, k.glint, MILK, -0.303, 0.345, 0.327, 0.072, 0.145, 0.016)
+    a.put(mut w, k.glint, MILK, 0.218, 0.319, 0.348, 0.053, 0.1, 0.016)
+    a.put(mut w, k.curl, liquid, 0.264, 0.786, 0.145, 0.224, 0.24, 0.283)
+    a.put(mut w, k.plate, SLATE, 0.0, 0.015, 0.0, 0.984, 0.03, 1.0)
+    a.put(mut w, k.cube, LEMON, -0.217, 0.074, 0.481, 0.323, 0.083, 0.021)
+    for i in 0..5u64 {
+        a.put(mut w, k.cube, INK, -0.343 + i.to_f32() * 0.061, 0.074, 0.494, 0.027, 0.064, 0.011, turn(-0.47))
+        a.put(mut w, k.light, if i < 4 { MINT } else { RED }, 0.105 + i.to_f32() * 0.062, 0.073, 0.493, 0.039, 0.043, 0.014)
+    }
+}
+
+fn Model.arm(a: Model, mut w: bxr.World) {
+    let k = a.k
+    a.put(mut w, k.shell, SLATE, 0.0, 0.053, 0.0, 1.0, 0.106, 1.0)
+    a.put(mut w, k.drum, a.c, -0.169, 0.183, 0.0, 0.486, 0.177, 0.561)
+    a.bar(mut w, k.plate, a.c, -0.169, 0.226, 0.0, -0.301, 0.749, 0.0, 0.237)
+    a.bar(mut w, k.shell, a.c, -0.301, 0.749, 0.0, 0.241, 0.891, 0.0, 0.214)
+    a.face(mut w, k.drum, INK, -0.301, 0.749, 0.0, 0.254, 0.246, 0.366)
+    a.face(mut w, k.drum, SLATE, 0.241, 0.891, 0.0, 0.226, 0.218, 0.291)
+    a.put(mut w, k.rim, CHROME, 0.241, 0.713, 0.0, 0.188, 0.22, 0.246)
+    a.put(mut w, k.shell, a.c, 0.241, 0.603, 0.0, 0.362, 0.105, 0.216)
+    for s in SIDES {
+        a.put(mut w, k.plate, INK, 0.241 + s * 0.146, 0.505, 0.0, 0.059, 0.205, 0.185)
+    }
+    if !a.hi { return }
+    a.put(mut w, k.rim, INK, -0.169, 0.13, 0.0, 0.526, 0.059, 0.626)
+    a.face(mut w, k.drum, INK, -0.169, 0.25, 0.0, 0.241, 0.206, 0.459)
+    a.put(mut w, k.shell, 0xd8a354, 0.241, 0.419, 0.0, 0.237, 0.186, 0.299)
+    a.put(mut w, k.cube, BONE, 0.241, 0.419, 0.0, 0.049, 0.191, 0.305)
+    a.put(mut w, k.arrow, INK, 0.176, 0.434, 0.155, 0.047, 0.072, 0.014)
+    for s in SIDES {
+        a.face(mut w, k.rim, CHROME, -0.301, 0.749, s * 0.189, 0.182, 0.17, 0.066)
+        a.face(mut w, k.rod, a.c, -0.301, 0.749, s * 0.218, 0.112, 0.108, 0.037)
+        a.face(mut w, k.rim, a.c, 0.241, 0.891, s * 0.144, 0.165, 0.15, 0.089)
+        a.face(mut w, k.rod, INK, 0.241, 0.891, s * 0.187, 0.091, 0.083, 0.044)
+        a.face(mut w, k.rod, CHROME, -0.169, 0.25, s * 0.235, 0.122, 0.115, 0.033)
+        a.bar(mut w, k.rod, SLATE, -0.23, 0.801, s * 0.103, 0.192, 0.903, s * 0.103, 0.032)
+        a.bar(mut w, k.rod, INK, -0.324, 0.642, s * 0.098, -0.228, 0.326, s * 0.098, 0.044)
+        a.put(mut w, k.bulb, MINT, 0.241 + s * 0.129, 0.604, 0.103, 0.039, 0.034, 0.034)
+    }
+    a.put(mut w, k.bolt, INK, -0.231, 0.51, 0.102, 0.091, 0.128, 0.039)
+}
+
+fn Model.espresso(a: Model, mut w: bxr.World) {
+    let k = a.k
+    a.put(mut w, k.plate, SLATE, 0.0, 0.076, 0.0, 1.0, 0.152, 1.0)
+    a.put(mut w, k.shell, a.c, 0.0, 0.546, -0.314, 0.945, 0.867, 0.341)
+    a.put(mut w, k.pad, a.c, 0.0, 0.785, -0.017, 0.975, 0.43, 0.936)
+    a.put(mut w, k.plate, CHROME, 0.0, 0.744, 0.442, 0.839, 0.197, 0.072)
+    a.put(mut w, k.light, MINT, 0.0, 0.764, 0.477, 0.224, 0.063, 0.019)
+    a.put(mut w, k.shell, INK, 0.0, 0.16, 0.073, 0.851, 0.055, 0.711)
+    for s in SIDES {
+        let x = s * 0.184
+        a.put(mut w, k.rim, SLATE, x, 0.534, 0.159, 0.133, 0.192, 0.168)
+        a.put(mut w, k.taper, MILK, x, 0.282, 0.159, 0.182, 0.189, 0.248)
+        if !a.hi { continue }
+        a.put(mut w, k.drum, WALNUT, x, 0.377, 0.159, 0.139, 0.009, 0.204)
+        a.face(mut w, k.band, MILK, s * 0.277, 0.283, 0.159, 0.105, 0.118, 0.048)
+        a.put(mut w, k.rim, CHROME, x, 0.492, 0.159, 0.171, 0.043, 0.221)
+        a.put(mut w, k.plate, INK, x, 0.498, 0.327, 0.061, 0.052, 0.329)
+        a.put(mut w, k.rod, BRONZE, x, 0.426, 0.159, 0.028, 0.098, 0.039)
+        a.face(mut w, k.drum, INK, s * 0.296, 0.753, 0.477, 0.147, 0.141, 0.038)
+        a.face(mut w, k.rod, BONE, s * 0.296, 0.753, 0.492, 0.108, 0.105, 0.014)
+        a.bar(mut w, k.cube, RED, s * 0.296, 0.753, 0.498, s * 0.319, 0.78, 0.498, 0.004)
+    }
+    if !a.hi { return }
+    for i in 0..8u64 {
+        a.put(mut w, k.plate, CHROME, -0.383 + 0.107 * i.to_f32(), 0.184, 0.083, 0.026, 0.018, 0.656)
+    }
+    for i in 0..4u64 {
+        a.put(mut w, k.bulb, accent(a.style + i.to_u32()), -0.094 + i.to_f32() * 0.065, 0.686, 0.482, 0.033, 0.031, 0.031)
+    }
+    a.bar(mut w, k.rod, CHROME, 0.333, 0.571, 0.166, 0.403, 0.443, 0.247, 0.037)
+    a.put(mut w, k.rim, CARBON, 0.405, 0.369, 0.251, 0.042, 0.172, 0.061)
+    a.put(mut w, k.bolt, GOLD, 0.0, 0.896, 0.454, 0.094, 0.087, 0.023)
+}

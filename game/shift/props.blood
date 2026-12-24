@@ -1,0 +1,226 @@
+namespace shift
+
+const LEMON: u32 = 0xffbd15
+const INK: u32 = 0x252c35
+const DARK: u32 = 0x131a23
+const RED: u32 = 0xec2945
+const CREAM: u32 = 0xfff4d5
+const COOL: u32 = 0x23dcee
+const ORANGE: u32 = 0xff5b14
+const PALLET: u32 = 0xc88f51
+const NOSE: u32 = 0xffc589
+const HOLDS: [f32; 2] = [-1.0, 1.0]
+
+fn v(x: f32, y: f32, z: f32) -> math.Vec3 { math.Vec3.new(x, y, z) }
+fn one(n: f32) -> math.Vec3 { math.Vec3.splat(n) }
+fn rx(x: f32) -> math.Quat { math.Quat.from_rotation_x(x) }
+fn ry(y: f32) -> math.Quat { math.Quat.from_rotation_y(y) }
+fn rz(z: f32) -> math.Quat { math.Quat.from_rotation_z(z) }
+fn tint(color: u32, alpha: f32 = 1.0) -> u32 {
+    let r = ((color >> 16) & 255).to_f32() / 255.0
+    let g = ((color >> 8) & 255).to_f32() / 255.0
+    let b = (color & 255).to_f32() / 255.0
+    bxr.rgba(r * r, g * g, b * b, alpha)
+}
+
+@derive(Copy)
+struct Workshop {
+    empty: bxr.MeshId
+    cube: bxr.MeshId
+    soft: bxr.MeshId
+    round: bxr.MeshId
+    cylinder: bxr.MeshId
+    disc: bxr.MeshId
+    ring: bxr.MeshId
+    screen: bxr.MeshId
+    surface: bxr.MeshId
+    cone: bxr.MeshId
+    paint: bxr.MaterialId
+    steel: bxr.MaterialId
+    vinyl: bxr.MaterialId
+    lamp: bxr.MaterialId
+    line: bxr.MaterialId
+    glow: bxr.MaterialId
+    liquid: bxr.MaterialId
+    lens: bxr.MaterialId
+    glass: bxr.MaterialId
+    shade: bxr.MaterialId
+    feed: bxr.MaterialId
+    cabin: bxr.MaterialId
+    control: bxr.MaterialId
+}
+
+fn Workshop.new(mut w: bxr.World) -> Workshop {
+    Workshop {
+        empty: w.mesh(bxr.geo.Mesh.new())
+        cube: w.mesh(bxr.geo.cuboid(math.Vec3.ONE))
+        soft: w.mesh(bxr.geo.soft_box(1))
+        round: w.mesh(bxr.geo.icosphere(0.5, 1))
+        cylinder: w.mesh(bxr.geo.cylinder(0.5, 1.0, 12))
+        disc: w.mesh(bxr.geo.disc(0.5, 18))
+        ring: w.mesh(bxr.geo.ring(0.42, 0.5, 32))
+        screen: w.mesh(bxr.geo.quad(1.0, 1.0))
+        surface: w.mesh(bxr.geo.plane(1.0, 1.0))
+        cone: w.mesh(bxr.geo.cone(0.50, 1.0, 16))
+        paint: w.material(bxr.Material { color: one(1.82), roughness: 0.68 })
+        steel: w.material(bxr.Material { color: one(1.53), metallic: 0.61, roughness: 0.34 })
+        vinyl: w.material(bxr.Material { color: one(1.80), roughness: 0.36, flags: bxr.abi.MATF_ROUND })
+        lamp: w.material(bxr.Material { color: one(5.0), shade: bxr.abi.SHADE_UNLIT })
+        line: w.material(bxr.Material { color: one(3.20), shade: bxr.abi.SHADE_UNLIT, flags: bxr.abi.MATF_TWO_SIDED })
+        glow: w.material(bxr.Material { color: one(2.0), shade: bxr.abi.SHADE_UNLIT, flags: bxr.abi.MATF_BLEND | bxr.abi.MATF_NO_DEPTH_WRITE, opacity: 0.24 })
+        liquid: w.material(bxr.Material { color: v(0.032, 0.65, 0.97), roughness: 0.05, metallic: 0.42, flags: bxr.abi.MATF_BLEND, opacity: 0.82 })
+        lens: w.material(bxr.Material { color: one(1.0), roughness: 0.2, metallic: 0.42 })
+        glass: w.material(bxr.Material { color: v(0.50, 1.44, 1.9), roughness: 0.072, metallic: 0.77, emissive: v(0.14, 0.22, 0.29) })
+        shade: w.material(bxr.Material { shade: bxr.abi.SHADE_UNLIT, color: v(0.003, 0.007, 0.011), texture: 2, flags: bxr.abi.MATF_BLEND | bxr.abi.MATF_NO_DEPTH_WRITE })
+        feed: w.material(bxr.Material { shade: bxr.abi.SHADE_UNLIT, texture: 3, color: one(1.0), params: math.Vec4.new(1.0,1.0,0.0,0.0) })
+        cabin: w.material(bxr.Material { shade: bxr.abi.SHADE_UNLIT, texture: 4, layer: 1, color: one(1.0), params: math.Vec4.new(1.0,0.0,0.0,0.0), flags: bxr.abi.MATF_BLEND | bxr.abi.MATF_NO_DEPTH_WRITE })
+        control: w.material(bxr.Material { shade: bxr.abi.SHADE_UNLIT, texture: 5, layer: 2, color: one(1.0), params: math.Vec4.new(1.0,0.0,0.0,0.0), flags: bxr.abi.MATF_BLEND | bxr.abi.MATF_NO_DEPTH_WRITE })
+    }
+}
+
+fn group(mut w: bxr.World, k: Workshop) -> bxr.Entity { w.spawn(k.empty, k.paint, math.Vec3.ZERO) }
+
+fn put(mut w: bxr.World, root: bxr.Entity, mesh: bxr.MeshId, mat: bxr.MaterialId, at: math.Vec3, size: math.Vec3, color: u32, rotation: math.Quat = math.Quat.IDENTITY) -> bxr.Entity {
+    let e = w.spawn(mesh, mat, at)
+    w.set_scale(e, size)
+    w.set_color(e, tint(color))
+    w.set_rot(e, rotation)
+    w.set_parent(e, .Some(root))
+    e
+}
+
+fn block(mut w: bxr.World, k: Workshop, root: bxr.Entity, at: math.Vec3, size: math.Vec3, color: u32, rotation: math.Quat = math.Quat.IDENTITY) {
+    let _ = put(mut w, root, k.cube, k.paint, at, size, color, rotation)
+}
+
+fn soft(mut w: bxr.World, k: Workshop, root: bxr.Entity, at: math.Vec3, size: math.Vec3, color: u32, radius: f32 = 0.035) {
+    let e = put(mut w, root, k.soft, k.vinyl, at, size, color)
+    w.set_param(e, radius)
+}
+
+fn deck(mut w: bxr.World, k: Workshop, root: bxr.Entity) {
+    for x in [-0.663f32, 0.0, 0.663] {
+        block(mut w, k, root, v(x, 0.0755, 0.0), v(0.115, 0.151, 1.2), 0x945e34)
+        block(mut w, k, root, v(x, 0.0755, 0.601), v(0.10, 0.134, 0.005), 0xedb572)
+        for side in HOLDS {
+            let _ = put(mut w, root, k.cylinder, k.steel, v(x, 0.2135, 0.514 * side), v(0.019, 0.003, 0.019), INK)
+        }
+    }
+    for n in 0..7u64 {
+        let c = [0xc28d4fu32, 0xeeb86a, 0xd49e5b, 0xb4783d][n % 4]
+        block(mut w, k, root, v(0.0, 0.182, -0.52 + 0.173 * n.to_f32()), v(1.44, 0.062, 0.156), c)
+    }
+    // Fluorescent paint marks the center of both pockets, even in a dark aisle.
+    for s in HOLDS {
+        for z in HOLDS {
+            let _ = put(mut w, root, k.cube, k.lamp, v(s * 0.335, 0.185, z * 0.601), v(0.18, 0.036, 0.005), LEMON)
+        }
+    }
+}
+
+fn bot(mut w: bxr.World, k: Workshop, root: bxr.Entity) {
+    soft(mut w, k, root, v(0.0, -0.19, 0.0), v(1.28, 0.26, 1.06), INK, 0.1)
+    soft(mut w, k, root, v(0.0, -0.035, 0.0), v(1.25, 0.24, 1.02), RED, 0.075)
+    soft(mut w, k, root, v(0.0, 0.17, 0.0), v(1.05, 0.33, 0.86), CREAM, 0.088)
+    for s in HOLDS {
+        soft(mut w, k, root, v(0.0, 0.15, s * 0.39), v(0.94, 0.235, 0.12), DARK, 0.048)
+        for x in HOLDS {
+            let _ = put(mut w, root, k.cube, k.lamp, v(x * 0.19, 0.15, s * 0.454), v(0.045, 0.097, 0.02), COOL)
+            let _ = put(mut w, root, k.cylinder, k.paint, v(x * 0.54, -0.26, s * 0.27), v(0.28, 0.15, 0.28), DARK, rz(1.571))
+        }
+    }
+    let _ = put(mut w, root, k.cylinder, k.lamp, v(0.0, 0.365, 0.0), v(0.22, 0.095, 0.22), LEMON)
+}
+
+fn machine(mut w: bxr.World, k: Workshop, root: bxr.Entity, o: haul.Object) {
+    let top = o.size.y * 0.5
+    block(mut w, k, root, math.Vec3.ZERO, o.size, if o.kind == haul.GATE { 0x53667a } else { 0x485265 })
+    if o.kind == haul.BELT {
+        let n = (o.size.x / 0.18).to_u64()
+        for i in 0..n {
+            let x = (i.to_f32() + 0.5) * o.size.x / n.to_f32() - o.size.x * 0.5
+            let _ = put(mut w, root, k.cylinder, k.steel, v(x, top - 0.03, 0.0), v(0.112, o.size.z - 0.08, 0.112), if i % 6 == 0 { LEMON } else { 0xb8cad2 }, rx(1.571))
+        }
+    } else if o.kind == haul.GATE {
+        for i in 0..10u64 {
+            let y = -top + 0.12 + i.to_f32() * 0.33
+            block(mut w, k, root, v(0.0, y, 0.0), v(o.size.x, 0.043, o.size.z + 0.035), 0x394757)
+        }
+        let _ = put(mut w, root, k.cube, k.lamp, v(0.0, -top + 0.059, 0.0), v(o.size.x, 0.118, o.size.z + 0.08), RED)
+    }
+    for s in HOLDS {
+        block(mut w, k, root, v(0.0, -top + 0.084, s * (o.size.z * 0.5 + 0.011)), v(o.size.x, 0.14, 0.05), LEMON)
+        let n = (o.size.x * 3.0).to_u64()
+        for i in 0..n {
+            let x = (i.to_f32() + 0.5) * o.size.x / n.to_f32() - o.size.x * 0.5
+            block(mut w, k, root, v(x, -top + 0.084, s * (o.size.z * 0.5 + 0.044)), v(0.13, 0.169, 0.014), INK, rz(-0.50))
+        }
+    }
+}
+
+fn prop(mut w: bxr.World, k: Workshop, o: haul.Object) -> bxr.Entity {
+    let root = group(mut w, k)
+    if o.kind == haul.SKID { deck(mut w, k, root) }
+    else if o.kind == haul.ROBOT { bot(mut w, k, root) }
+    else if o.kind == haul.PIN {
+        let _ = put(mut w, root, k.round, k.paint, v(0.0, -0.22, 0.0), v(0.46, 0.82, 0.46), CREAM)
+        let _ = put(mut w, root, k.cylinder, k.paint, v(0.0, 0.09, 0.0), v(0.22, 0.58, 0.22), CREAM)
+        let _ = put(mut w, root, k.round, k.paint, v(0.0, 0.42, 0.0), v(0.29, 0.39, 0.29), CREAM)
+        for n in HOLDS {
+            let _ = put(mut w, root, k.cylinder, k.paint, v(0.0, 0.225 + n * 0.045, 0.0), v(0.23, 0.046, 0.23), RED)
+        }
+    } else if o.kind == haul.BALL {
+        let _ = put(mut w, root, k.round, k.lens, math.Vec3.ZERO, o.size, [0xc63156u32, 0x5332c0, 0x138da0, 0x141d35][o.body.slot.to_u64() % 4])
+    } else if o.kind == haul.FLOAT {
+        let _ = put(mut w, root, k.round, k.paint, v(0.0, -0.2, 0.0), v(2.0, 1.6, 2.0), LEMON)
+        let _ = put(mut w, root, k.round, k.paint, v(0.0, 0.59, 0.28), one(1.25), LEMON)
+        let _ = put(mut w, root, k.round, k.paint, v(0.0, 0.47, 0.84), v(0.64, 0.23, 0.59), ORANGE)
+        for s in HOLDS {
+            let _ = put(mut w, root, k.round, k.paint, v(0.28 * s, 0.72, 0.827), one(0.13), DARK)
+            let _ = put(mut w, root, k.round, k.paint, v(0.84 * s, -0.12, 0.03), v(0.45, 0.76, 1.24), 0xfa990e)
+        }
+    } else if o.kind == haul.SIGN {
+        block(mut w, k, root, v(0.0, -0.58, 0.0), v(0.76, 0.09, 0.39), INK)
+        block(mut w, k, root, v(0.0, 0.0, 0.0), v(0.084, 1.22, 0.076), 0x99989b)
+        soft(mut w, k, root, v(0.0, 0.26, 0.0), v(0.78, 0.72, 0.084), LEMON)
+        block(mut w, k, root, v(0.0, 0.32, 0.0), v(0.108, 0.32, 0.09), INK)
+        block(mut w, k, root, v(0.0, 0.052, 0.0), v(0.11, 0.10, 0.09), INK)
+    } else if o.kind == haul.POST {
+        if o.code != 0 {
+            soft(mut w, k, root, math.Vec3.ZERO, o.size, if o.code == 2 { RED } else { NOSE })
+            block(mut w, k, root, v(0.0, 0.04, 0.0), v(o.size.x + 0.004, 0.023, o.size.z + 0.004), if o.code == 2 { CREAM } else { PALLET })
+        } else {
+            soft(mut w, k, root, v(0.0, -0.47, 0.0), v(0.39, 0.10, 0.39), DARK)
+            let _ = put(mut w, root, k.cylinder, k.paint, math.Vec3.ZERO, v(0.255, 1.04, 0.255), LEMON)
+            for y in [-0.22f32, 0.10, 0.39] {
+                let _ = put(mut w, root, k.cylinder, k.paint, v(0.0, y, 0.0), v(0.265, 0.134, 0.265), INK)
+            }
+        }
+    } else { machine(mut w, k, root, o) }
+    root
+}
+
+/// The guard rail and canopy share the occupied volume of the static stand.
+/// Origin 1.26 m above the floor. The open counter faces local +Z.
+fn office(mut w: bxr.World,k: Workshop) -> bxr.Entity {
+    let e = group(mut w,k)
+    soft(mut w,k,e,v(0.0,-1.19,0.0),v(1.92,0.14,1.63),INK)
+    block(mut w,k,e,v(0.0,-0.704,0.65),v(1.79,0.856,0.191),0x24303e)
+    block(mut w,k,e,v(0.0,-0.635,0.752),v(1.75,0.49,0.05),0x465865)
+    block(mut w,k,e,v(0.0,-0.221,0.604),v(1.89,0.114,0.409),0xc78550)
+    for s in HOLDS {
+        block(mut w,k,e,v(0.0,s*0.29-0.65,0.775),v(1.77,0.08,0.082),LEMON)
+        for z in HOLDS { block(mut w,k,e,v(0.898*s,0.0,z*0.76),v(0.083,2.42,0.087),DARK) }
+        for y in [-0.26f32,-0.65] { block(mut w,k,e,v(s*0.887,y,0.0),v(0.092,0.075,1.55),LEMON) }
+    }
+    block(mut w,k,e,v(0.0,1.16,0.0),v(1.93,0.183,1.62),RED)
+    let _ = put(mut w,e,k.cube,k.lamp,v(0.0,1.061,0.235),v(1.32,0.022,0.21),CREAM)
+    block(mut w,k,e,v(0.0,0.12,-0.78),v(1.77,2.04,0.08),0x485661)
+    let _ = put(mut w,e,k.cylinder,k.paint,v(-0.54,-0.086,0.602),v(0.123,0.151,0.123),CREAM)
+    let _ = put(mut w,e,k.cylinder,k.paint,v(-0.54,-0.015,0.602),v(0.131,0.029,0.131),RED)
+    block(mut w,k,e,v(0.496,-0.137,0.52),v(0.35,0.026,0.225),CREAM,ry(-0.23))
+    for i in 0..7u64 {
+        block(mut w,k,e,v(-0.71+i.to_f32()*0.234,-0.635,0.787),v(0.105,0.28,0.032),if i==3 {RED} else {0x647885},rz(-0.44))
+    }
+    e
+}

@@ -1,0 +1,107 @@
+namespace fleet
+
+priv fn segments(w: bxr.World, meter: Display, digit: u64) -> u32 {
+    let bits: u32 = 0
+    for j in 0..7u64 {
+        if w.color(meter.segments[digit * 7 + j]) == meter.ink { bits |= 1u32 << j.to_u32() }
+    }
+    bits
+}
+
+test "speed, height, lamps and horn read directly from each pose" {
+    let w = bxr.World.new()
+    let kit = Kit.new(mut w)
+    let t = build(mut w, kit, Style {})
+    for repeat in 0..2u64 {
+        t.animate(mut w, Pose { speed: -3.26, lift: 2.378, horn: true, lights: true })
+        assert w.pos(t.cab.horn).y < -0.008
+        assert w.param(t.cab.reverse) > 0.0 && w.param(t.cab.forward) < 0.0
+        assert w.param(t.cab.light) > 0.0
+        for e in t.lamps.fronts { assert w.param(e) > 0.0 }
+        for e in t.lamps.tails { assert w.param(e) > 0.0 }
+        // 03.3 m/s and 2.38 m. Read the instance colours the renderer receives.
+        assert segments(w, t.cab.speed, 0) == 63 && segments(w, t.cab.speed, 1) == 79
+        assert segments(w, t.cab.speed, 2) == 79
+        assert segments(w, t.cab.height, 0) == 91 && segments(w, t.cab.height, 1) == 79
+        assert segments(w, t.cab.height, 2) == 127
+        t.animate(mut w, Pose { speed: 11.69 })
+        assert w.pos(t.cab.horn).y == 0.0
+        assert w.param(t.cab.forward) > 0.0 && w.param(t.cab.reverse) < 0.0
+        assert w.param(t.cab.light) < 0.0
+        for e in t.lamps.fronts { assert w.param(e) < 0.0 }
+        for e in t.lamps.tails { assert w.param(e) < 0.0 }
+        assert segments(w, t.cab.speed, 0) == 6 && segments(w, t.cab.speed, 2) == 7
+        assert segments(w, t.cab.height, 0) == 63 && segments(w, t.cab.height, 2) == 111
+    }
+}
+
+test "the telehandler sleeve meets its mast pivot in both hand layouts" {
+    let w = bxr.World.new()
+    let kit = Kit.new(mut w)
+    for left in [false, true] {
+        let t = build(mut w, kit, Style { model: 5, left })
+        let .Boom { beam, extension } = t.special else { assert false; return }
+        let s: f32 = if left { -1.0 } else { 1.0 }
+        let anchor = w.world_pos(beam)
+        assert anchor.x.abs() - 0.0825 > POST_X + 0.034
+        for pose in [Pose {}, Pose { reach: 1.7, tilt: -0.135 }, Pose { reach: 0.19, tilt: 0.21 }] {
+            t.animate(mut w, pose)
+            assert anchor.distance(w.world_pos(beam)) < 0.00001
+            let end = w.world_pos(extension).add(w.world_rot(extension).mul_vec3(v(0.0, 0.0, -0.5 * w.world_scale(extension).z)))
+            let wanted = w.world_pos(t.mast.foot).add(w.world_rot(t.mast.foot).mul_vec3(v(BOOM_X * s, 0.845, 0.075)))
+            assert end.distance(wanted) < 0.00001
+        }
+        w.despawn(t.root)
+    }
+}
+
+test "special equipment responds and resets without rebuilding" {
+    let w = bxr.World.new()
+    let kit = Kit.new(mut w)
+    let side = build(mut w, kit, Style { model: 4 })
+    side.animate(mut w, Pose { steer: 1.0, crab: true })
+    for e in side.suspension.axles { assert w.rot(e).mul_vec3(math.Vec3.NEG_Z).x > 0.98 }
+    w.despawn(side.root)
+    let rc = build(mut w, kit, Style { model: 7 })
+    let .Antenna { socket } = rc.special else { assert false; return }
+    let rest = w.rot(socket).mul_vec3(math.Vec3.Y)
+    rc.animate(mut w, Pose { speed: 6.0, steer: -0.5, time: 1.23 })
+    assert w.rot(socket).mul_vec3(math.Vec3.Y).z > rest.z + 0.15
+    w.despawn(rc.root)
+    let rocket = build(mut w, kit, Style { model: 10 })
+    let .Rockets { jets } = rocket.special else { assert false; return }
+    for firing in [false, true, false] {
+        rocket.animate(mut w, Pose { firing, time: 0.04 })
+        for jet in jets { assert w.shown(jet) == firing }
+    }
+    w.despawn(rocket.root)
+    let magnet = build(mut w, kit, Style { model: 11 })
+    let .Magnets { rings } = magnet.special else { assert false; return }
+    let idle = w.param(rings[0])
+    magnet.animate(mut w, Pose { raise: 1.0 })
+    for ring in rings { assert w.param(ring) > idle + 0.9 }
+    magnet.animate(mut w, Pose {})
+    assert w.param(rings[0]) == idle
+}
+
+test "springs and both trailing links meet the lifted axle throughout suspension travel" {
+    let w = bxr.World.new()
+    let kit = Kit.new(mut w)
+    let t = build(mut w, kit, Style { model: 9 })
+    let .Lifted { links } = t.special else { assert false; return }
+    let .Some(top) = t.suspension.springs else { assert false; return }
+    for travel in [-0.16f32, -0.05, 0.0, 0.095, 0.16] {
+        t.animate(mut w, Pose { compression: travel, steer: 0.7, roll: 1.13 })
+        let bottom = w.world_pos(top).y - 0.29 * w.world_scale(top).y
+        for i in 0..4u64 {
+            let centre = w.world_pos(t.suspension.axles[i])
+            let pin = centre.add(v(-0.18 * side(i % 2), 0.0, 0.0))
+            assert (centre.y - 0.32 - travel).abs() < 0.00001
+            assert (centre.y - bottom).abs() < 0.00001
+            for rod in [links[i * 2], links[i * 2 + 1]] {
+                let end = w.world_pos(rod).add(w.world_rot(rod).mul_vec3(v(0.0, w.world_scale(rod).y * 0.5, 0.0)))
+                assert pin.distance(end) < 0.00001
+            }
+        }
+    }
+}

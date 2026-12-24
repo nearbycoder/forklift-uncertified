@@ -1,0 +1,189 @@
+namespace shift
+
+/// Host controls for touch, keyboard, local co-op and presentation cameras.
+@derive(Copy)
+struct Input {
+    keys: [haul.Controls; 2] = [haul.Controls {}; 2]
+    command: u32 = 0
+    arg: f32 = 0.0
+    item: u32 = 0
+    at: math.Vec3 = math.Vec3.ZERO
+    heading: f32 = 0.0
+    look: math.Vec2 = math.Vec2.ZERO
+    seat: math.Vec2 = math.Vec2.ZERO
+    gain: f32 = 1.0
+    cam: u32 = 0
+    flags: u32 = 36
+    pass: u32 = 0
+    zoom: f32 = 1.0
+    lens: math.Vec3 = math.Vec3.ZERO
+    aim: math.Vec3 = math.Vec3.ZERO
+    clock: f32 = 0.0
+    walk: math.Vec3 = math.Vec3.ZERO
+    speed: f32 = 1.0
+}
+
+fn read_controls(b: [f32]) -> Input {
+    let c = Input {}
+    if b.len < 4096 { return c }
+    for i in 0..2u64 {
+        let k = 1024 + 6 * i
+        let bits = b[k + 5].to_u32()
+        c.keys[i] = haul.Controls {
+            gas: b[k], turn: b[k + 1], rise: b[k + 2], tilt: b[k + 3], extend: b[k + 4]
+            brake: bits & 1 != 0, fine: bits & 2 != 0, special: bits & 4 != 0
+            horn: bits & 8 != 0, boost: bits & 16 != 0
+        }
+    }
+    c.command = b[1036].to_u32()
+    c.arg = b[1037]
+    c.item = b[1038].to_u32()
+    c.at = bxr.input.vec3_at(b, 1039)
+    c.heading = b[1042]
+    c.look = math.Vec2.new(b[1044], b[1045])
+    c.seat = math.Vec2.new(b[1046], b[1047])
+    c.gain = haul.clamp(b[1048], 0.25, 2.0)
+    c.cam = b[1049].to_u32()
+    c.flags = b[1051].to_u32()
+    c.pass = b[1054].to_u32()
+    c.zoom = haul.clamp(b[1055], 0.4, 2.0)
+    c.lens = bxr.input.vec3_at(b, 1056)
+    c.aim = bxr.input.vec3_at(b, 1059)
+    c.clock = b[1062]
+    c.walk = bxr.input.vec3_at(b, 1063)
+    c.speed = haul.clamp(b[1066], 0.1, 1.0)
+    c
+}
+
+fn flag(b: bool) -> f32 { if b { 1.0 } else { 0.0 } }
+
+fn vector(mut a: [f32], i: u64, p: math.Vec3) {
+    a[i] = p.x
+    a[i + 1] = p.y
+    a[i + 2] = p.z
+}
+
+fn report(g: Game, mut a: [f32], dropped: u64) {
+    let j = g.job.guide
+    let s = g.state(g.job.driver)
+    let task = g.job.index
+    let t = g.tape.playing
+    let current = task < g.job.tasks.len()
+    let id = if current { g.job.yard.items[g.job.tasks[task].stock].spec.id } else { g.job.route.cargo }
+    let k: u64 = 1088
+    let d = g.job.yard.ledger.gross
+    a[k] = g.job.yard.time
+    a[k+1] = g.job.result.to_f32()
+    a[k+2] = g.job.deadline
+    a[k+3] = g.job.delivered.to_f32()
+    a[k+4] = g.job.tasks.len().to_f32()
+    a[k+5] = id.to_f32()
+    a[k+6] = j.phase.to_f32()
+    a[k+7] = j.height
+    a[k+8] = j.gap
+    a[k+9] = j.cross
+    a[k+10] = j.dist
+    a[k+11] = flag(j.engaged)
+    a[k+12] = flag(j.inside)
+    a[k+13] = flag(j.backing)
+    a[k+14] = flag(j.aligned)
+    a[k+15] = j.alignment
+    vector(mut a, k + 16, j.pos)
+    vector(mut a, k + 19, j.target)
+    vector(mut a, k + 22, j.aim)
+    vector(mut a, k + 25, s.pos)
+    a[k+28] = s.yaw
+    a[k+29] = s.speed
+    a[k+30] = s.lift
+    a[k+31] = s.tilt
+    a[k+32] = s.reach
+    a[k+33] = s.load
+    a[k+34] = s.steer
+    a[k+35] = s.lever
+    a[k+36] = s.pitch
+    a[k+37] = flag(s.horn)
+    a[k+38] = s.boost
+    a[k+39] = flag(s.firing)
+    a[k+40] = (d % 1000000).to_f32()
+    a[k+41] = (d / 1000000).to_f32()
+    a[k+42] = g.job.yard.ledger.precision.to_f32()
+    a[k+43] = g.job.yard.ledger.chaos.to_f32()
+    a[k+44] = if g.job.yard.time - g.job.yard.ledger.last > 2.3 { 0.0 } else { g.job.yard.ledger.combo.to_f32() }
+    a[k+45] = g.job.yard.ledger.best.to_f32()
+    a[k+46] = g.job.yard.ledger.racks.to_f32()
+    a[k+47] = g.job.yard.ledger.broken.to_f32()
+    a[k+48] = g.job.yard.ledger.swept.to_f32()
+    a[k+49] = g.job.yard.ledger.eggs.to_f32()
+    a[k+50] = g.job.yard.persistent.to_f32()
+    a[k+51] = g.job.bonus.to_f32()
+    a[k+52] = g.job.penalty.to_f32()
+    a[k+53] = g.job.event.to_f32()
+    a[k+54] = g.job.until
+    a[k+55] = flag(g.job.paperwork)
+    a[k+56] = g.job.checkpoint.to_f32()
+    a[k+57] = g.job.pins.to_f32()
+    a[k+58] = g.job.driver.to_f32()
+    a[k+59] = flag(g.job.yard.power)
+    a[k+60] = flag(t)
+    a[k+61] = flag(g.tape.paused)
+    a[k+62] = g.tape.cursor
+    a[k+63] = g.tape.span.to_f32()
+    a[k+64] = g.tape.saved.to_f32()
+    a[k+65] = g.tape.angle.to_f32()
+    a[k+66] = if t { g.tape.frames[g.tape.index()].cost.to_f32() } else { d.to_f32() }
+    a[k+67] = g.tape.price.to_f32()
+    a[k+68] = g.tape.due
+    a[k+69] = g.job.yard.fragments.len().to_f32()
+    a[k+70] = g.job.yard.p.awake_count().to_f32()
+    a[k+71] = dropped.to_f32()
+    a[k+72] = g.job.yard.items.len().to_f32()
+    a[k+73] = flag(g.lights)
+    a[k+74] = g.camera.to_f32()
+    a[k+75] = flag(g.paused)
+    a[k+76] = flag(g.job.yard.magnet)
+    a[k+77] = g.job.yard.fluid.count().to_f32()
+    a[k+78] = flag(g.job.tasks.len() > 0 && g.job.tasks[0].relay)
+    a[k+79] = g.signal.to_f32()
+    a[k+80] = g.job.yard.trucks[g.job.driver].id.to_f32()
+    a[k+81] = flag(g.job.yard.cleanup)
+    a[k+82] = g.job.custom.len().to_f32()
+    a[k+83] = g.job.yard.ledger.claims.len().to_f32()
+    a[k+84] = g.job.fault
+    a[k+85] = flag(current && g.job.tasks[task].lifted)
+    a[k+86] = g.job.yard.trucks[g.job.driver].spec.height
+    a[k+87] = if current { g.job.tasks[task].settle } else { 0.0 }
+    vector(mut a, k + 88, s.forks())
+    if g.job.yard.trucks.len() > 1 { vector(mut a, k + 91, g.state(1 - g.job.driver).pos) }
+    a[k+94] = g.job.yard.ledger.last
+    a[k+95] = g.xr.action.to_f32()
+    a[k+96] = if t { g.tape.frames[g.tape.index()].clock } else { g.job.yard.time }
+    a[k+97] = g.tape.speed
+    a[k+98] = s.compression
+    a[k+99] = if current { g.job.yard.items[g.job.tasks[task].stock].damage } else { 0.0 }
+    a[k+100] = if current { g.job.tasks[task].rescue.to_f32() } else { 0.0 }
+    let count = std.num.min(88u64, g.job.yard.notes.len())
+    a[1199] = count.to_f32()
+    for i in 0..count {
+        let n = g.job.yard.notes[i]
+        let x = 1200 + i * 10
+        a[x] = n.kind.to_f32()
+        a[x+1] = if n.index == haul.NONE { -1.0 } else { n.index.to_f32() }
+        vector(mut a, x+2, n.pos)
+        a[x+5] = n.speed
+        a[x+6] = n.amount.to_f32()
+        a[x+7] = n.combo.to_f32()
+        a[x+8] = n.time
+        a[x+9] = n.code.to_f32()
+    }
+    let n = std.num.min(g.job.yard.items.len(), 400u64)
+    a[2080] = n.to_f32()
+    for i in 0..n {
+        let o = g.job.yard.items[i]
+        let x = 2081 + i * 5
+        a[x] = if o.active { o.kind.to_f32() } else { 0.0 }
+        a[x+1] = o.pos.x
+        a[x+2] = o.pos.z
+        a[x+3] = o.yaw
+        a[x+4] = o.spec.id.to_f32()
+    }
+}

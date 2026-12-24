@@ -1,0 +1,207 @@
+/// Repeated steelwork is fabricated once. The hall instances these pieces in different finishes.
+namespace depot
+
+fn append_at(mut m: bxr.geo.Mesh, piece: bxr.geo.Mesh, p: math.Vec3, size: math.Vec3, q: math.Quat = math.Quat.IDENTITY) {
+    m.append(piece, math.Transform.from_scale_rotation_translation(size, q, p))
+}
+
+fn strut(mut m: bxr.geo.Mesh, box: bxr.geo.Mesh, a: math.Vec3, b: math.Vec3, width: f32, depth: f32) {
+    let d = b.sub(a)
+    append_at(mut m, box, a.add(b).scale(0.5), v(width,d.length(),depth), math.Quat.from_rotation_arc(math.Vec3.Y, d))
+}
+
+fn grid_cells(mut m: bxr.geo.Mesh, columns: u32, rows: u32) {
+    for y in 0..rows.to_u64() {
+        for x in 0..columns.to_u64() {
+            let a = y.to_u32()*(columns+1) + x.to_u32()
+            m.triangle(a, a+1, a+columns+2)
+            m.triangle(a, a+columns+2, a+columns+1)
+        }
+    }
+}
+
+// WORN decodes a square-root compressed 24-bit irradiance and two 8-bit wear channels.
+fn radiance(value: f32) -> u32 {
+    (std.f32.sqrt(std.f32.clamp(value, 0.0, 4.0))*127.5 + 0.5).to_u32()
+}
+
+fn repeat_distance(x: f32, step: f32) -> f32 {
+    (x - std.f32.floor(x/step + 0.5)*step).abs()
+}
+
+fn poured_floor(day: bool) -> bxr.geo.Mesh {
+    let m = bxr.geo.Mesh.new()
+    // Project a warm, raking clerestory pattern across cool pools of fluorescent light.
+    // Break up the skylights with a central glazing bar. Darken the return at every wall.
+    let nx = if day { 70u64 } else { 42u64 }
+    let nz = if day { 100u64 } else { 60u64 }
+    for i in 0..=nz {
+        let z = 20.0 - i.to_f32()*40.0/nz.to_f32()
+        for j in 0..=nx {
+            let x = j.to_f32()*28.0/nx.to_f32() - 14.0
+            let edge = std.f32.min(14.0-x.abs(), 20.0-z.abs())
+            let dx = repeat_distance(x - 1.2, 8.0)
+            let dz = repeat_distance(z + 0.18*x + 1.25, 8.0)
+            let light_x = std.f32.clamp((2.10-dx)*2.4, 0.0, 1.0)
+            let light_z = std.f32.clamp((3.20-dz)*2.8, 0.0, 1.0)
+            let sun = if day { light_x * light_z * (0.56 + 0.44*std.f32.min(1.0,dz*3.6)) } else { 0.0 }
+            let lx = repeat_distance(x, 8.0)
+            let lz = repeat_distance(z, 8.0)
+            let pool = (if day { 0.65f32 } else { 2.19 }) / (1.0 + 0.29*(lx*lx + lz*lz))
+            let reach = (if day { 1.0f32 } else { 0.71 })*(0.57 + 0.43*std.f32.min(1.0, edge*0.47))
+            let r = radiance((1.18 + 1.82*sun + pool)*reach)
+            let g = radiance((1.30 + 1.54*sun + pool)*reach)
+            let b = radiance((1.48 + 0.94*sun + pool)*reach)
+            let light = (r | (g << 8) | (b << 16)).to_f32()
+            let open = 112.0 + 143.0*std.f32.min(1.0, std.f32.sqrt(edge*0.74))
+            let _ = m.vertex(v(x,0.0,z), math.Vec3.Y, light, std.f32.floor(open)*256.0+17.0)
+        }
+    }
+    grid_cells(mut m, nx.to_u32(), nz.to_u32())
+    m
+}
+
+// An eight-metre wall cassette. Cluster the samples where roof, stringer and pilasters meet.
+fn bay_wall() -> bxr.geo.Mesh {
+    let m = bxr.geo.Mesh.new()
+    let xs = [-4.0f32, -3.83, -3.52, -2.3, 0.0, 2.3, 3.52, 3.83, 4.0]
+    let ys = [0.0f32, 0.22, 0.72, 1.52, 2.8, 4.5, 5.87, 6.4, 7.6, 8.55, 9.45, 10.0]
+    let edge = [0.10f32,0.33,0.78,0.94,1.0,0.94,0.78,0.33,0.10]
+    let lit = [0.12f32,0.27,0.69,0.85,0.97,0.94,0.79,0.31,0.98,0.81,0.49,0.139]
+    for i in 0..12u64 {
+        for j in 0..9u64 {
+            let _ = m.vertex(v(xs[j],ys[i],0.0), math.Vec3.Z, lit[i]*edge[j], 0.0)
+        }
+    }
+    grid_cells(mut m, 8, 11)
+    m
+}
+
+fn siding() -> bxr.geo.Mesh {
+    let m = bxr.geo.Mesh.new()
+    let box = bxr.geo.cuboid(math.Vec3.ONE)
+    for j in 0..15u64 {
+        append_at(mut m, box, v(j.to_f32()*0.50-3.50,4.23,0.013), v(0.034,4.84,0.026))
+    }
+    m
+}
+
+// Warren truss. Two flanged chords, alternate tension members, bolted node plates.
+fn roof_truss() -> bxr.geo.Mesh {
+    let m = bxr.geo.Mesh.new()
+    let box = bxr.geo.cuboid(math.Vec3.ONE)
+    for i in 0..2u64 {
+        let y = sign_at(i)*0.55
+        append_at(mut m, box, v(0.0,y,0.0), v(27.84,0.15,0.065))
+        for j in 0..2u64 {
+            append_at(mut m, box, v(0.0,y+sign_at(j)*0.081,0.0), v(27.84,0.034,0.24))
+        }
+    }
+    for i in 0..=16u64 {
+        let x = i.to_f32()*1.72-13.76
+        let y = sign_at(i%2)*0.54
+        if i < 16 { strut(mut m, box, v(x,y,0.0),v(x+1.72,-y,0.0),0.095,0.085) }
+        append_at(mut m, box, v(x,y*0.94,0.0), v(0.29,0.205,0.13))
+        if i%4 == 0 { append_at(mut m, box, v(x,0.0,0.0), v(0.095,1.07,0.105)) }
+    }
+    m
+}
+
+fn shutter() -> bxr.geo.Mesh {
+    let m = bxr.geo.Mesh.new()
+    let box = bxr.geo.cuboid(math.Vec3.ONE)
+    for i in 0..18u64 {
+        let y = 0.16+i.to_f32()*0.31
+        append_at(mut m, box, v(0.0,y,0.0),v(4.38,0.296,0.034),rx(-0.025))
+    }
+    m
+}
+
+// Cut a hazard ribbon to a rectangle so the black stripes never extend past the casing.
+// Local X is width 1, local Y is height 1. The winding faces +Z.
+fn stripes() -> bxr.geo.Mesh {
+    let m = bxr.geo.Mesh.new()
+    for i in 0..9u64 {
+        let x = -0.5 + i.to_f32()/9.0
+        let a = m.vertex(v(x,-0.5,0.0), math.Vec3.Z,0.0,0.0)
+        let b = m.vertex(v(x+0.055,-0.5,0.0),math.Vec3.Z,1.0,0.0)
+        let c = m.vertex(v(x+0.11,0.5,0.0),math.Vec3.Z,1.0,1.0)
+        let d = m.vertex(v(x+0.055,0.5,0.0),math.Vec3.Z,0.0,1.0)
+        m.triangle(a,b,c)
+        m.triangle(a,c,d)
+    }
+    m
+}
+
+fn railing() -> bxr.geo.Mesh {
+    let m = bxr.geo.Mesh.new()
+    let box = bxr.geo.cuboid(math.Vec3.ONE)
+    for j in 0..=6u64 {
+        append_at(mut m,box,v(j.to_f32()-3.0,0.48,0.0),v(0.046,0.96,0.046))
+    }
+    for j in 0..2u64 {
+        append_at(mut m,box,v(0.0,0.49+0.47*j.to_f32(),0.0),v(6.05,0.058,0.058))
+    }
+    append_at(mut m,box,v(0.0,0.06,0.0),v(6.05,0.12,0.042))
+    m
+}
+
+// The corners of the pallet rack are folded steel channels with a small return.
+fn post() -> bxr.geo.Mesh {
+    let m = bxr.geo.Mesh.new()
+    let box = bxr.geo.cuboid(math.Vec3.ONE)
+    // The return lips fill the 110 mm envelope. Recess the web by 6 mm on each face
+    // to leave room for the row of keyholes without a coplanar surface.
+    append_at(mut m,box,v(0.0,3.225,0.0),v(0.083,6.45,0.098))
+    for i in 0..2u64 {
+        append_at(mut m,box,v(0.04825*sign_at(i),3.391,0.0),v(0.0135,6.118,0.11))
+    }
+    m
+}
+
+fn keyholes() -> bxr.geo.Mesh {
+    let m = bxr.geo.Mesh.new()
+    let hole = bxr.geo.quad(0.026,0.050)
+    for j in 0..29u64 {
+        append_at(mut m,hole,v(0.0,0.40+j.to_f32()*0.21,0.0),math.Vec3.ONE)
+    }
+    m
+}
+
+fn luminaire() -> bxr.geo.Mesh {
+    let m = bxr.geo.Mesh.new()
+    let box = bxr.geo.cuboid(math.Vec3.ONE)
+    append_at(mut m,box,math.Vec3.ZERO,v(3.08,0.095,0.43))
+    for i in 0..2u64 {
+        let d = sign_at(i)
+        append_at(mut m,box,v(d*1.23,0.55,0.0),v(0.025,1.09,0.025))
+        append_at(mut m,box,v(0.0,-0.061,d*0.226),v(3.08,0.113,0.045),rx(-0.33*d))
+        append_at(mut m,box,v(d*1.524,-0.056,0.0),v(0.041,0.105,0.42))
+    }
+    m
+}
+
+fn impeller() -> bxr.geo.Mesh {
+    let m = bxr.geo.Mesh.new()
+    let box = bxr.geo.cuboid(math.Vec3.ONE)
+    for j in 0..6u64 {
+        let q = rz(j.to_f32()*TAU/6.0)
+        append_at(mut m,box,q.mul_vec3(v(0.29,0.0,0.0)),v(0.35,0.123,0.012),q.mul(rz(0.25)).mul(rx(0.18)))
+    }
+    m
+}
+
+// A rounded, feathered footprint for the stationary trucks and the floor of a display case.
+fn contact_patch() -> bxr.geo.Mesh {
+    let m = bxr.geo.Mesh.new()
+    for i in 0..=10u64 {
+        let z = 1.0-i.to_f32()*0.2
+        for j in 0..=10u64 {
+            let x = j.to_f32()*0.2-1.0
+            let open = std.f32.min(1.0,0.088+x*x*x*x+z*z*z*z)
+            let _ = m.vertex(v(x*0.5,0.0,z*0.5),math.Vec3.Y,open,0.0)
+        }
+    }
+    grid_cells(mut m,10,10)
+    m
+}

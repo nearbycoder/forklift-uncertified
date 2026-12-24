@@ -1,0 +1,140 @@
+namespace goods
+
+fn Model.cake(a: Model, mut w: bxr.World) {
+    let k = a.k
+    let trim = if a.style % 2 == 0 { GOLD } else { CHROME }
+    let icing = if a.style == 1 { INK } else { MILK }
+    a.put(mut w, k.rim, trim, 0.0, 0.031, 0.0, 1.0, 0.062, 1.0)
+    for i in 0..3u64 {
+        let h = 0.064 + 0.231 * i.to_f32()
+        let width = 0.902 - i.to_f32() * 0.222
+        let frosting = if a.style == 4 && i % 2 == 1 { a.c } else { icing }
+        a.put(mut w, k.drum, frosting, 0.0, h + 0.108, 0.0, width, 0.231, width)
+        a.put(mut w, k.drum, a.c, 0.0, h + 0.037, 0.0, width + 0.02, 0.047, width + 0.02)
+        if a.hi {
+            a.put(mut w, k.rim, trim, 0.0, h + 0.066, 0.0, width + 0.017, 0.011, width + 0.017)
+            a.put(mut w, k.band, pastel(a.c), 0.0, h + 0.215, 0.0, width + 0.064, 0.047, width + 0.064)
+            let petals = 12u64 - 2 * i
+            for j in 0..petals {
+                let angle = j.to_f32() * std.f32.TAU / petals.to_f32()
+                let (s, c) = std.f32.sin_cos(angle)
+                let r = width * 0.495
+                let bead = if a.style == 2 { accent(j.to_u32()) } else if j % 2 == 0 { a.c } else { pastel(a.c) }
+                a.put(mut w, k.bead, bead, s * r, h + 0.186, c * r, 0.074, if j % 2 == 0 { 0.092 } else { 0.055 }, 0.074)
+            }
+        }
+    }
+    a.put(mut w, k.drum, pastel(a.c), 0.0, 0.806, 0.0, 0.308, 0.126, 0.308)
+    for s in SIDES {
+        let jacket = if s < 0.0 { INK } else { MILK }
+        if a.hi {
+            a.put(mut w, k.bead, 0xffc190, s * 0.056, 0.968, 0.0, 0.085, 0.064, 0.087)
+            a.put(mut w, k.spike, jacket, s * 0.065, 0.917, 0.0, 0.137, 0.132, 0.124)
+            a.put(mut w, k.bead, RED, s * 0.053, 0.922, 0.043, 0.031, 0.024, 0.028)
+            a.put(mut w, k.bead, WALNUT, s * 0.061, 0.976, -0.014, 0.093, 0.048, 0.098)
+            for eye in SIDES {
+                a.put(mut w, k.bead, INK, s * 0.056 + 0.017 * eye, 0.964, 0.04, 0.012, 0.011, 0.014)
+            }
+        } else {
+            a.put(mut w, k.bead, jacket, s * 0.056, 0.925, 0.0, 0.097, 0.15, 0.101)
+        }
+    }
+    if !a.hi { return }
+    a.put(mut w, k.hoop, trim, 0.0, 0.865, 0.0, 0.339, 0.027, 0.339)
+    for s in SIDES {
+        a.face(mut w, k.band, a.c, s * 0.057, 0.812, 0.152, 0.118, 0.073, 0.048)
+    }
+    a.put(mut w, k.stud, trim, 0.0, 0.811, 0.169, 0.045, 0.034, 0.046)
+}
+
+fn Model.gel(a: Model, mut w: bxr.World) {
+    let k = a.k
+    let cream = pastel(a.c)
+    let cherry = if a.style == 2 { LEMON } else { RED }
+    a.put(mut w, k.rim, CHROME, 0.0, 0.032, 0.0, 1.0, 0.064, 1.0)
+    a.put(mut w, k.jelly, a.c, 0.0, 0.446, 0.0, 0.935, 0.782, 0.935)
+    a.put(mut w, k.bead, MILK, 0.0, 0.86, 0.0, 0.359, 0.094, 0.361)
+    a.put(mut w, k.bead, cherry, 0.0, 0.939, 0.0, 0.119, 0.122, 0.117)
+    if !a.hi { return }
+    a.put(mut w, k.hoop, MILK, 0.0, 0.067, 0.0, 0.985, 0.049, 0.985)
+    a.put(mut w, k.band, cream, 0.0, 0.819, 0.0, 0.516, 0.059, 0.516)
+    for i in 0..12u64 {
+        let (s, c) = std.f32.sin_cos(i.to_f32() * std.f32.TAU / 12.0)
+        a.put(mut w, k.bead, if i % 3 == 1 { cherry } else { MILK }, 0.182 * s, 0.862, 0.182 * c, 0.101, 0.104, 0.101)
+        let y = if i % 2 == 0 { 0.575f32 } else { 0.461f32 }
+        let r = if i % 2 == 0 { 0.397f32 } else { 0.411f32 }
+        a.put(mut w, k.bead, cream, s * r, y, c * r, 0.035, 0.134, 0.035)
+    }
+    a.put(mut w, k.glint, MILK, -0.19, 0.555, 0.356, 0.067, 0.103, 0.02)
+    a.put(mut w, k.glint, ICE, -0.227, 0.497, 0.333, 0.036, 0.05, 0.02)
+    a.put(mut w, k.leaf, MINT, 0.074, 0.953, 0.011, 0.052, 0.092, 0.047, turn(-1.1))
+}
+
+fn Model.burger(a: Model, mut w: bxr.World) {
+    let k = a.k
+    a.put(mut w, k.drum, a.c, 0.0, 0.094, 0.0, 0.955, 0.188, 0.955)
+    a.put(mut w, k.drum, 0x5cae37, 0.0, 0.206, 0.0, 1.0, 0.057, 1.0)
+    a.put(mut w, k.drum, WALNUT, 0.0, 0.289, 0.0, 0.962, 0.142, 0.962)
+    a.put(mut w, k.shell, GOLD, 0.0, 0.371, 0.0, 0.838, 0.059, 0.838)
+    a.put(mut w, k.drum, RED, 0.0, 0.44, 0.0, 0.899, 0.097, 0.899)
+    a.put(mut w, k.drum, WALNUT, 0.0, 0.549, 0.0, 0.951, 0.135, 0.951)
+    a.put(mut w, k.drum, 0x89bc32, 0.0, 0.663, 0.0, 0.961, 0.099, 0.961)
+    a.put(mut w, k.crown, a.c, 0.0, 0.843, 0.0, 0.946, 0.314, 0.946)
+    if !a.hi { return }
+    a.put(mut w, k.hoop, pastel(PLUM), 0.0, 0.605, 0.0, 0.965, 0.065, 0.965)
+    a.put(mut w, k.band, pastel(a.c), 0.0, 0.147, 0.0, 0.981, 0.092, 0.981)
+    for i in 0..16u64 {
+        let (s, c) = std.f32.sin_cos(i.to_f32() * std.f32.TAU / 16.0)
+        a.put(mut w, k.bead, if i % 2 == 0 { 0x548f2c } else { 0x7fc436 }, s * 0.403, 0.663, c * 0.403, 0.184, 0.138, 0.184)
+        let ring = if i % 2 == 0 { 0.226f32 } else { 0.357f32 }
+        let y = if i % 2 == 0 { 0.974f32 } else { 0.915f32 }
+        a.put(mut w, k.bead, BONE, s * ring, y, c * ring, 0.021, 0.021, 0.057, math.Quat.from_rotation_y(i.to_f32() * 1.915))
+    }
+    for i in 0..3u64 {
+        let (s, c) = std.f32.sin_cos(i.to_f32() * std.f32.TAU / 3.0)
+        a.put(mut w, k.bead, BONE, s * 0.092, 0.988, c * 0.092, 0.028, 0.021, 0.068)
+    }
+}
+
+fn Model.sundae(a: Model, mut w: bxr.World) {
+    let k = a.k
+    let wafer = 0xca792du32
+    let second = if a.style % 2 == 0 { pastel(a.c) } else { BONE }
+    a.put(mut w, k.spike, wafer, 0.0, 0.293, 0.0, 0.827, 0.586, 0.827, turn(std.f32.PI))
+    a.put(mut w, k.drum, 0xf2b752, 0.0, 0.556, 0.0, 0.853, 0.067, 0.853)
+    a.put(mut w, k.ball, a.c, 0.0, 0.646, 0.0, 1.0, 0.353, 1.0)
+    a.put(mut w, k.ball, second, -0.018, 0.792, -0.014, 0.809, 0.323, 0.809)
+    a.put(mut w, k.bead, RED, -0.044, 0.964, 0.011, 0.173, 0.072, 0.173)
+    if !a.hi { return }
+    a.put(mut w, k.hoop, BONE, 0.0, 0.569, 0.0, 0.893, 0.036, 0.893)
+    for i in 0..10u64 {
+        let angle = i.to_f32() * std.f32.TAU / 10.0
+        let (s, c) = std.f32.sin_cos(angle)
+        a.put(mut w, k.bead, a.c, s * 0.381, 0.59, c * 0.381, 0.228, if i % 3 == 0 { 0.181 } else { 0.102 }, 0.228)
+        a.put(mut w, k.bead, accent(a.style + i.to_u32()), s * 0.323, 0.881, c * 0.323, 0.053, 0.023, 0.059)
+        for d in SIDES {
+            let (ss, cc) = std.f32.sin_cos(angle + d * 0.569)
+            a.bar(mut w, k.rod, 0xe39e48, s * 0.086, 0.123, c * 0.086, ss * 0.371, 0.529, cc * 0.371, 0.025)
+        }
+    }
+    a.put(mut w, k.leaf, 0x4f9a49, 0.059, 0.959, 0.025, 0.081, 0.091, 0.089, turn(-0.93))
+}
+
+fn Model.doughnuts(a: Model, mut w: bxr.World) {
+    let k = a.k
+    for i in 0..5u64 {
+        let y = 0.2 * i.to_f32()
+        let icing = if i % 2 == 0 { a.c } else { pastel(a.c) }
+        let mesh = if a.hi { k.tire } else { k.band }
+        a.put(mut w, mesh, 0xbe6b31, 0.0, y + 0.091, 0.0, 0.973, 0.182, 0.973)
+        a.put(mut w, mesh, icing, 0.0, y + 0.136, 0.0, 1.0, 0.128, 1.0)
+        if !a.hi { continue }
+        for j in 0..5u64 {
+            let angle = j.to_f32() * std.f32.TAU / 5.0 + 0.51 * i.to_f32()
+            let (s, c) = std.f32.sin_cos(angle)
+            let color = accent(i.to_u32() + j.to_u32() + a.style)
+            a.put(mut w, k.bead, icing, 0.468 * s, y + 0.103, 0.468 * c, 0.064, 0.089, 0.062)
+            a.put(mut w, k.rod, color, 0.431 * s, y + 0.18, 0.431 * c, 0.021, 0.062, 0.021, turn(1.401))
+        }
+    }
+}

@@ -1,0 +1,158 @@
+/// Original cut vinyl and instrument printing. Faces read from +Z. Each entire marking is
+/// one mesh, including both words of the counterweight badge.
+namespace fleet
+
+// A sloped stencil with clipped corners. The two bars are the tines of the F.
+fn monogram() -> bxr.geo.Mesh {
+    let f = bxr.geo.extrude([
+        xy(-0.50, -0.50), xy(-0.39, 0.44), xy(-0.35, 0.50), xy(0.048, 0.50),
+        xy(0.018, 0.265), xy(-0.209, 0.265), xy(-0.231, 0.082), xy(-0.037, 0.082),
+        xy(-0.064, -0.132), xy(-0.256, -0.132), xy(-0.300, -0.50)
+    ], 0.003)
+    let u = bxr.geo.extrude([
+        xy(0.094, 0.50), xy(0.279, 0.50), xy(0.197, -0.196), xy(0.222, -0.245),
+        xy(0.305, -0.245), xy(0.39, 0.50), xy(0.565, 0.50), xy(0.473, -0.305),
+        xy(0.351, -0.50), xy(0.077, -0.50), xy(-0.002, -0.339)
+    ], 0.003)
+    f.append(u)
+    f.transformed(transform(v(-0.0305, 0.0, 0.0), math.Quat.IDENTITY, v(0.94, 1.0, 1.0)))
+}
+
+// Expand a square-ended stroke into two triangles. Slightly overlapping ends close the joints.
+priv fn stroke(mut m: bxr.geo.Mesh, a: math.Vec2, b: math.Vec2, width: f32, extend: f32 = 0.0) {
+    let d = b.sub(a).normalize_or_zero()
+    let n = xy(-d.y, d.x).scale(width * 0.5)
+    let start = a.sub(d.scale(extend))
+    let end = b.add(d.scale(extend))
+    let j = m.vertex(start.sub(n).extend(0.0), math.Vec3.Z, 0.0, 0.0)
+    let _ = m.vertex(end.sub(n).extend(0.0), math.Vec3.Z, 1.0, 0.0)
+    let _ = m.vertex(end.add(n).extend(0.0), math.Vec3.Z, 1.0, 1.0)
+    let _ = m.vertex(start.add(n).extend(0.0), math.Vec3.Z, 0.0, 1.0)
+    m.triangle(j, j + 1, j + 2)
+    m.triangle(j, j + 2, j + 3)
+}
+
+priv fn line(mut m: bxr.geo.Mesh, x: f32, path: [math.Vec2]) {
+    for i in 1..path.len {
+        let offset = xy(x, 0.0)
+        stroke(mut m, path[i - 1].add(offset), path[i].add(offset), 1.20, 0.45)
+    }
+}
+
+fn wordmark() -> bxr.geo.Mesh {
+    let m = bxr.geo.Mesh.new()
+    let letters: [u8] = "LIABILITY LOGISTICS"
+    let x: f32 = 0.0
+    for c in letters {
+        // Compact 4 x 7 shop lettering with a narrow I.
+        if c == 76 {
+            line(mut m, x, [xy(0.0, 7.0), xy(0.0, 0.0), xy(4.0, 0.0)])
+        } else if c == 73 {
+            line(mut m, x, [xy(0.0, 7.0), xy(0.0, 0.0)])
+        } else if c == 65 {
+            line(mut m, x, [xy(0.0, 0.0), xy(1.70, 7.0), xy(2.30, 7.0), xy(4.0, 0.0)])
+            line(mut m, x, [xy(0.6, 2.3), xy(3.4, 2.3)])
+        } else if c == 66 {
+            line(mut m, x, [xy(0.0, 0.0), xy(0.0, 7.0), xy(3.2, 7.0), xy(4.0, 6.2), xy(4.0, 4.3),
+                xy(3.2, 3.5), xy(4.0, 2.7), xy(4.0, 0.8), xy(3.2, 0.0), xy(0.0, 0.0)])
+            line(mut m, x, [xy(0.0, 3.5), xy(3.2, 3.5)])
+        } else if c == 84 {
+            line(mut m, x, [xy(0.0, 7.0), xy(4.0, 7.0)])
+            line(mut m, x, [xy(2.0, 7.0), xy(2.0, 0.0)])
+        } else if c == 89 {
+            line(mut m, x, [xy(0.0, 7.0), xy(2.0, 3.6), xy(4.0, 7.0)])
+            line(mut m, x, [xy(2.0, 3.6), xy(2.0, 0.0)])
+        } else if c == 79 || c == 71 || c == 67 {
+            line(mut m, x, [xy(4.0, 5.7), xy(4.0, 6.2), xy(3.2, 7.0), xy(0.8, 7.0),
+                xy(0.0, 6.2), xy(0.0, 0.8), xy(0.8, 0.0), xy(3.2, 0.0), xy(4.0, 0.8), xy(4.0, 1.3)])
+            if c == 79 { line(mut m, x, [xy(4.0, 1.3), xy(4.0, 5.7)]) }
+            if c == 71 { line(mut m, x, [xy(4.0, 1.3), xy(4.0, 3.2), xy(2.45, 3.2)]) }
+        } else if c == 83 {
+            line(mut m, x, [xy(4.0, 6.0), xy(3.1, 7.0), xy(0.9, 7.0), xy(0.0, 6.1), xy(0.0, 4.5),
+                xy(0.8, 3.8), xy(3.2, 3.2), xy(4.0, 2.5), xy(4.0, 0.9), xy(3.1, 0.0), xy(0.9, 0.0), xy(0.0, 1.0)])
+        }
+        x += if c == 73 { 2.6 } else if c == 32 { 3.6 } else { 6.4 }
+    }
+    let length = x - 1.15
+    m.transformed(transform(v(-0.5 + 0.6 / length, -3.5 / 8.2, 0.0), math.Quat.IDENTITY, v(1.0 / length, 1.0 / 8.2, 1.0)))
+}
+
+fn hatching() -> bxr.geo.Mesh {
+    let m = bxr.geo.Mesh.new()
+    let stripe = bxr.geo.extrude([
+        xy(-0.10, -0.50), xy(-0.008, -0.50), xy(0.10, 0.50), xy(0.008, 0.50)
+    ], 0.0016)
+    for i in 0..5u64 {
+        m.append(stripe, math.Transform.from_translation(v(i.to_f32() * 0.2 - 0.4, 0.0, 0.0)))
+    }
+    m
+}
+
+fn lightning() -> bxr.geo.Mesh {
+    bxr.geo.extrude([
+        xy(-0.30, -0.50), xy(-0.083, -0.073), xy(-0.46, -0.073), xy(-0.046, 0.50),
+        xy(0.40, 0.50), xy(0.089, 0.12), xy(0.48, 0.12)
+    ], 0.002)
+}
+
+fn scars() -> bxr.geo.Mesh {
+    let m = bxr.geo.Mesh.new()
+    let nick = bxr.geo.extrude([
+        xy(-0.5, -0.16), xy(-0.20, -0.5), xy(0.5, 0.09), xy(0.18, 0.12), xy(-0.16, 0.5)
+    ], 0.0009)
+    for mark in [
+        v(-0.37, -0.24, 0.21), v(-0.21, -0.15, 0.09), v(0.0, 0.12, 0.62),
+        v(0.13, 0.32, 0.21), v(0.23, 0.20, 0.11), v(0.38, 0.24, 0.22)
+    ] {
+        m.append(nick, transform(v(mark.x, mark.y, 0.0), rz(0.12), v(mark.z, mark.z * 0.45, 1.0)))
+    }
+    m
+}
+
+fn dial_marks() -> bxr.geo.Mesh {
+    let m = bxr.geo.Mesh.new()
+    for i in 0..=24u64 {
+        let a = 2.27 - 4.54 * i.to_f32() / 24.0
+        let d = xy(-std.f32.sin(a), std.f32.cos(a))
+        let major = i % 4 == 0
+        stroke(mut m, d.scale(if major { 0.337 } else { 0.398 }), d.scale(0.454), if major { 0.031 } else { 0.015 })
+    }
+    m
+}
+
+fn unit_marks() -> bxr.geo.Mesh {
+    let marks = bxr.geo.Mesh.new()
+    for s in [-1.0f32, 1.0] {
+        let print = bxr.geo.Mesh.new()
+        let x: f32 = if s < 0.0 { -8.0 } else { -3.0 }
+        line(mut print, x, [xy(0.0, 0.0), xy(0.0, 5.0), xy(5.0, 5.0), xy(6.0, 4.0), xy(6.0, 0.0)])
+        line(mut print, x, [xy(3.0, 0.0), xy(3.0, 5.0)])
+        if s < 0.0 {
+            line(mut print, 0.0, [xy(0.0, -1.0), xy(2.4, 6.0)])
+            line(mut print, 4.4, [xy(3.6, 5.0), xy(0.0, 5.0), xy(0.0, 2.5), xy(3.6, 2.5), xy(3.6, 0.0), xy(0.0, 0.0)])
+        }
+        let q = pod_angle(s)
+        let at = pod_position(s).add(q.mul_vec3(v(-0.037 * s, -0.089, 0.071)))
+        marks.append(print, transform(at, q, size(0.00162)))
+    }
+    marks
+}
+
+fn pictogram(tilt: bool) -> bxr.geo.Mesh {
+    let m = bxr.geo.Mesh.new()
+    let fork = if tilt { xy(-0.41, 0.36) } else { xy(-0.30, 0.36) }
+    stroke(mut m, fork, xy(-0.30, -0.36), 0.104, 0.03)
+    stroke(mut m, xy(-0.30, -0.36), xy(0.11, -0.36), 0.104, 0.03)
+    let turn = if tilt { 0.70f32 } else { 0.0f32 }
+    let dir = xy(std.f32.sin(turn), std.f32.cos(turn))
+    let arm = xy(dir.y, -dir.x)
+    let middle = if tilt { xy(0.12, 0.096) } else { xy(0.32, 0.01) }
+    for s in [-1.0f32, 1.0] {
+        let tip = middle.add(dir.scale(s * 0.35))
+        stroke(mut m, middle, tip, 0.09, 0.02)
+        for z in [-1.0f32, 1.0] {
+            stroke(mut m, tip, tip.sub(dir.scale(0.13 * s)).add(arm.scale(0.11 * z)), 0.083, 0.018)
+        }
+    }
+    m
+}

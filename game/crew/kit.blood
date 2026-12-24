@@ -1,0 +1,142 @@
+/// Each shape has one material. Every employee, including their props, uses the same kit.
+namespace crew
+
+const INK: u32 = 0x241e27
+const BONE: u32 = 0xfff0cc
+const PAPER: u32 = 0xfff9e9
+const YELLOW: u32 = 0xffb81b
+const ORANGE: u32 = 0xff5c20
+const RED: u32 = 0xd02939
+const TEAL: u32 = 0x187679
+const NAVY: u32 = 0x26334a
+const ZINC: u32 = 0xa4c5c7
+const HALF: f32 = std.f32.HALF_PI
+
+fn v(x: f32, y: f32, z: f32) -> math.Vec3 { math.Vec3.new(x, y, z) }
+fn rx(a: f32) -> math.Quat { math.Quat.from_rotation_x(a) }
+fn ry(a: f32) -> math.Quat { math.Quat.from_rotation_y(a) }
+fn rz(a: f32) -> math.Quat { math.Quat.from_rotation_z(a) }
+
+@derive(Copy)
+struct Shape { mesh: bxr.MeshId, material: bxr.MaterialId }
+
+fn shape(mut w: bxr.World, m: bxr.MaterialId, move mesh: bxr.geo.Mesh) -> Shape {
+    Shape { mesh: w.mesh(move mesh), material: m }
+}
+
+/// Shared handles for one world, reusable after World.clear.
+@derive(Copy)
+pub struct Kit {
+    pivot: Shape
+    box: Shape
+    pad: Shape
+    orb: Shape
+    bead: Shape
+    drum: Shape
+    limb: Shape
+    body: Shape
+    face: Shape
+    jaw: Shape
+    shoe: Shape
+    lock: Shape
+    point: Shape
+    dome: Shape
+    hoop: Shape
+    specs: Shape
+    wrench: Shape
+    spot: Shape
+    stripe: Shape
+    grin: Shape
+    lid: Shape
+    star: Shape
+}
+
+/// Register the crew's meshes and materials once, before building any people.
+pub fn Kit.new(mut w: bxr.World) -> Kit {
+    let cloth = w.material(bxr.Material { color: math.Vec3.splat(1.67), roughness: 0.83 })
+    let satin = w.material(bxr.Material { color: math.Vec3.splat(1.84), roughness: 0.53 })
+    let ink = w.material(bxr.Material { color: math.Vec3.splat(2.1), shade: bxr.abi.SHADE_UNLIT })
+    Kit {
+        pivot: shape(mut w, cloth, bxr.geo.Mesh.new())
+        box: shape(mut w, cloth, bxr.geo.cuboid(math.Vec3.ONE))
+        pad: shape(mut w, cloth, bxr.geo.rounded_box(math.Vec3.ONE, 0.22, 1))
+        orb: shape(mut w, cloth, bxr.geo.sphere(0.5, 12, 6))
+        bead: shape(mut w, cloth, bxr.geo.sphere(0.5, 10, 5))
+        drum: shape(mut w, satin, bxr.geo.cylinder(0.5, 1.0, 14))
+        limb: shape(mut w, cloth, sleeve())
+        body: shape(mut w, cloth, torso())
+        face: shape(mut w, cloth, skull(false))
+        jaw: shape(mut w, cloth, skull(true))
+        shoe: shape(mut w, cloth, boot())
+        lock: shape(mut w, cloth, curl())
+        point: shape(mut w, cloth, triangle())
+        dome: shape(mut w, satin, helmet())
+        hoop: shape(mut w, satin, bxr.geo.torus(0.425, 0.075, 16, 5))
+        specs: shape(mut w, satin, frames())
+        wrench: shape(mut w, satin, spanner())
+        spot: shape(mut w, ink, bxr.geo.cylinder(0.5, 1.0, 16).transformed(
+            math.Transform.from_scale_rotation_translation(math.Vec3.ONE,rx(HALF),math.Vec3.ZERO)))
+        stripe: shape(mut w, ink, bxr.geo.cuboid(math.Vec3.ONE))
+        grin: shape(mut w, ink, smile())
+        lid: shape(mut w, ink, lowered_lid())
+        star: shape(mut w, ink, sparkle())
+    }
+}
+
+// A small set of drawing tools. Dimensions in these model drawings are millimetres.
+// Positions and scales go into the engine in metres. The joints keep unit scale.
+@derive(Copy)
+struct Joint { k: Kit, e: bxr.Entity }
+
+fn tint(rgb: u32) -> u32 {
+    let r = ((rgb >> 16) & 255).to_f32() / 255.0
+    let g = ((rgb >> 8) & 255).to_f32() / 255.0
+    let b = (rgb & 255).to_f32() / 255.0
+    bxr.rgba(r*r*(0.52+0.48*r), g*g*(0.52+0.48*g), b*b*(0.52+0.48*b), 1.0)
+}
+
+fn Joint.at(j: Joint, mut w: bxr.World, x: f32, y: f32, z: f32, rot: math.Quat = math.Quat.IDENTITY) -> Joint {
+    let e = w.spawn(j.k.pivot.mesh, j.k.pivot.material, v(x,y,z).scale(0.001))
+    w.set_parent(e, .Some(j.e))
+    w.set_pickable(e, false)
+    w.set_rot(e, rot)
+    Joint { k: j.k, e }
+}
+
+fn Joint.draw(j: Joint, mut w: bxr.World, shape: Shape, rgb: u32, at: math.Vec3, size: math.Vec3,
+    rot: math.Quat = math.Quat.IDENTITY) -> bxr.Entity {
+    let e = w.spawn(shape.mesh, shape.material, at.scale(0.001))
+    w.set_parent(e, .Some(j.e))
+    w.set_scale(e, size.scale(0.001))
+    w.set_color(e, tint(rgb))
+    w.set_pickable(e, false)
+    w.set_rot(e, rot)
+    e
+}
+
+fn Joint.part(j: Joint, mut w: bxr.World, s: Shape, rgb: u32, x: f32, y: f32, z: f32,
+    width: f32, height: f32, depth: f32, rot: math.Quat = math.Quat.IDENTITY) {
+    let _ = j.draw(mut w, s, rgb, v(x,y,z), v(width,height,depth), rot)
+}
+
+fn Joint.oval(j: Joint, mut w: bxr.World, rgb: u32, x: f32, y: f32, z: f32, width: f32, height: f32,
+    depth: f32, angle: f32 = 0.0) {
+    let small = width <= 120.0 && height < 137.0 && depth < 125.0
+    j.part(mut w, if small { j.k.bead } else { j.k.orb }, rgb, x,y,z, width,height,depth, rz(angle))
+}
+
+fn Joint.box(j: Joint, mut w: bxr.World, rgb: u32, x: f32, y: f32, z: f32, width: f32, height: f32,
+    depth: f32, angle: f32 = 0.0) {
+    j.part(mut w, j.k.box, rgb, x,y,z, width,height,depth, rz(angle))
+}
+
+fn Joint.dot(j: Joint, mut w: bxr.World, rgb: u32, x: f32, y: f32, z: f32, width: f32, height: f32,
+    depth: f32 = 4.0) {
+    j.part(mut w, j.k.spot, rgb, x,y,z, width,height,depth)
+}
+
+fn Joint.link(j: Joint, mut w: bxr.World, s: Shape, rgb: u32, a: math.Vec3, b: math.Vec3, width: f32, depth: f32) {
+    let d = b.sub(a)
+    let rot = math.Quat.from_rotation_arc(math.Vec3.Y, d.normalize_or_zero())
+    let _ = j.draw(mut w, s, rgb, a.add(b).scale(0.5), v(width,d.length(),depth), rot)
+}

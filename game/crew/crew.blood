@@ -1,0 +1,121 @@
+/// The dispatch staff. Names and indices match content/dispatch.mjs.
+namespace crew
+
+/// The owner positions the root. Everything else is a descendant of that entity.
+@derive(Copy)
+pub struct Person {
+    /// Identity faces +Z. The origin is the floor halfway between the shoes.
+    pub root: bxr.Entity
+    id: u32
+    waist: f32
+    spine: bxr.Entity
+    face: Face
+    left: Arm
+    right: Arm
+}
+
+/// Make one employee in a resting pose. Unknown employee numbers use the supervisor.
+pub fn build(mut w: bxr.World, kit: Kit, employee: u32) -> Person {
+    let c = uniform(employee)
+    let root = w.spawn(kit.pivot.mesh,kit.pivot.material,math.Vec3.ZERO)
+    w.set_pickable(root,false)
+    let feet = Joint { k: kit, e: root }
+    lower_half(mut w,feet,c)
+    let chest = feet.at(mut w,0.0,c.waist,0.0)
+    dress(mut w,chest,c)
+    let head = chest.at(mut w,0.0,c.head_y,19.0)
+    let face = portrait(mut w,head,c)
+    let left = arm(mut w,chest,c,-1.0)
+    let right = arm(mut w,chest,c,1.0)
+    let p = Person { root, id: c.id, waist: c.waist*0.001, spine: chest.e, face, left, right }
+    p.animate(mut w,0.0,0.0,false)
+    p
+}
+
+fn Eye.look(eye: Eye, mut w: bxr.World, s: f32, gaze: f32, blink: f32, alarm: f32,
+    voice: f32, round: bxr.MeshId, flat: bxr.MeshId) {
+    // Both groups have already been made at build time for anyone who squints.
+    let shape = if alarm < 0.42 && eye.aperture < 0.7 { flat } else { round }
+    if w.mesh_of(eye.rim) != shape {
+        w.set_mesh(eye.rim,shape)
+        w.set_mesh(eye.white,shape)
+    }
+    w.set_rot(eye.lids,rz((1.0-alarm)*0.54*eye.tilt))
+    let h = eye.aperture + (1.24-eye.aperture)*alarm
+    let shut = h*blink < 0.16
+    w.set_shown(eye.lids,!shut)
+    w.set_shown(eye.closed,shut)
+    w.set_scale(eye.lids,v(1.0,h*blink,1.0))
+    w.set_pos(eye.pupil,v(gaze-0.002*s,if shape == flat { 0.004 } else { -0.003+0.006*alarm },0.0))
+    w.set_pos(eye.brow,v(s*0.065,eye.lift*0.001+0.021*alarm+voice*0.007,0.0))
+    w.set_rot(eye.brow,rz(eye.tilt*(1.0-alarm)-s*(0.30*alarm+0.04*voice)))
+}
+
+fn Face.react(face: Face, mut w: bxr.World, id: u32, t: f32, a: f32, voice: f32) {
+    let glance = std.f32.sin(t*0.87)
+    let skew: f32 = match id {
+        0 => 0.11
+        1 => -0.12
+        2 => 0.10
+        3 => -0.08
+        4 => 0.14
+        6 => -0.14
+        _ => 0.0
+    }
+    let look_down = if id == 4 { (0.12+0.12*std.f32.sin(t*2.17))*(1.0-a) } else { 0.0f32 }
+    let yaw = (skew+0.125*glance)*(1.0-a)
+    let pitch = 0.048*std.f32.sin(t*1.51)+0.052*voice-0.235*a+look_down
+    let roll = 0.048*std.f32.sin(t*1.17)+skew*0.41+a*0.077*std.f32.sin(t*7.9)
+    w.set_rot(face.head,math.Quat.from_euler(.Yxz,yaw,pitch,roll))
+    let gaze = (1.0-a)*0.013*std.f32.clamp(std.f32.sin(t*1.17)*2.5,-1.0,1.0)
+    let blink = std.f32.clamp((1.0-std.f32.cos(t*1.89+1.23))*92.0+a,0.055,1.0)
+    face.left.look(mut w,-1.0,gaze,blink,a,voice,face.round,face.flat)
+    face.right.look(mut w,1.0,gaze,blink,a,voice,face.round,face.flat)
+    let shock = a > 0.59
+    w.set_shown(face.lips,!shock)
+    w.set_scale(face.lips,v(1.0-0.14*a,1.0,1.0))
+    // A toothy smile opens below the upper teeth. The other mouths part at the lip line.
+    if face.jaw is .Some(jaw) {
+        w.set_scale(jaw,v(1.0,1.0+voice*0.70,1.0))
+        w.set_pos(jaw,v(0.0,-voice*0.014,0.0))
+        w.set_shown(face.open,shock)
+    } else {
+        w.set_shown(face.open,shock || voice > 0.12)
+    }
+    let talk = if shock { a } else { voice*0.73 }
+    w.set_pos(face.open,v(0.0,face.lip_y-0.005*talk,0.155))
+    w.set_scale(face.open,v(0.61+talk*0.39,0.07+talk*0.93,1.0))
+    if face.accent is .Some(e) {
+        if id == 4 {
+            let size = (0.142+0.019*std.f32.sin(t*2.73))*(1.0-a*0.92)*(1.0-voice*0.32)
+            w.set_scale(e,math.Vec3.splat(size/0.145))
+            w.set_pos(e,v(0.046,-0.102,0.156+size*0.45))
+            w.set_shown(e,!shock)
+        } else {
+            w.set_shown(e,!shock)
+            let size = 0.02+0.052*std.f32.max(0.0,std.f32.cos(t*2.8))
+            w.set_scale(e,v(size,size*1.4,0.005))
+            w.set_rot(e,rz(std.f32.sin(t*2.8)*0.4))
+        }
+    }
+}
+
+/// Pose the skeleton at absolute time in seconds. Alarm is clamped to 0..1. Calls are
+/// deterministic, including repeated frames when a menu pauses the world.
+pub fn Person.animate(mut p: Person, mut w: bxr.World, time: f32, alarm: f32, talking: bool) {
+    if !w.alive(p.root) { return }
+    let t = time+p.id.to_f32()*2.071
+    let damage = std.f32.clamp(alarm,0.0,1.0)
+    let a = damage*damage*(3.0-2.0*damage)
+    let voice = if talking {
+        0.5+std.f32.sin(t*19.3)*0.33+std.f32.sin(t*27.1)*0.17
+    } else { 0.0f32 }
+    let breath = std.f32.sin(t*1.81)
+    let sway = std.f32.sin(t*0.91)
+    let slouch: f32 = if p.id == 4 { 0.074 } else if p.id == 7 { -0.052 } else { 0.0 }
+    w.set_pos(p.spine,v(0.0,p.waist+0.006*breath+a*0.012,0.0))
+    w.set_rot(p.spine,math.Quat.from_euler(.Yxz,0.053*sway,slouch+0.014*breath-0.148*a,0.025*sway))
+    p.face.react(mut w,p.id,t,a,voice)
+    p.left.place(mut w,gesture(p.id,true,t,a,voice))
+    p.right.place(mut w,gesture(p.id,false,t,a,voice))
+}

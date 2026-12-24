@@ -1,0 +1,55 @@
+namespace haul
+
+/// The deck is 1.44 m wide. With 13 cm forks in the channels there is about
+/// 19 cm of lateral leeway. The openings are real negative space, no trigger.
+pub const DECK: f32 = 0.213
+pub const SLOT: f32 = 0.151
+pub const BASE_MASS: f32 = 58.0
+
+pub fn pallet(mut p: bxr.phys.Physics, pos: math.Vec3, yaw: f32 = 0.0) -> bxr.phys.BodyId {
+    p.add_pieces(bxr.phys.Body {
+        shape: .Nothing, pos, rot: math.Quat.from_rotation_y(yaw)
+        friction: 0.88, mass: BASE_MASS, restitution: 0.012, angular_damping: 0.45
+    }, [
+        piece(0.0, (SLOT + DECK) * 0.5, 0.0, 1.44, DECK - SLOT, 1.20, 31.0)
+        piece(-0.663, SLOT * 0.5, 0.0, 0.114, SLOT, 1.20, 9.0)
+        piece(0.0, SLOT * 0.5, 0.0, 0.119, SLOT, 1.20, 9.0)
+        piece(0.663, SLOT * 0.5, 0.0, 0.114, SLOT, 1.20, 9.0)
+    ])
+}
+
+@derive(Copy)
+pub struct Freight {
+    pub size: math.Vec3
+    pub kg: f32
+    pub offset: f32 = 0.0
+    pub friction: f32 = 0.62
+    pub bounce: f32 = 0.038
+    pub value: u32 = 1000
+    pub weak: f32 = 2.8
+    pub material: u32 = 0
+    pub id: u32 = 0
+}
+
+/// A hidden off-centre ballast piece changes both the centre of mass and
+/// rotational inertia. The outer shell remains the only contact surface.
+pub fn cargo(mut p: bxr.phys.Physics, pos: math.Vec3, box: Freight, yaw: f32 = 0.0) -> bxr.phys.BodyId {
+    let body = bxr.phys.Body {
+        shape: .Box { half: box.size.scale(0.5) }, pos, rot: math.Quat.from_rotation_y(yaw)
+        mass: box.kg, friction: box.friction, restitution: box.bounce
+        angular_damping: 0.28, linear_damping: 0.036
+    }
+    if box.offset.abs() < 0.001 { return p.add(body) }
+    p.add_pieces(body, [
+        bxr.phys.Piece { shape: body.shape, mass: box.kg * 0.5 }
+        bxr.phys.Piece { shape: .Box { half: box.size.scale(0.10) }, pos: v(box.offset * 2.0, 0.0, 0.0), solid: false, mass: box.kg * 0.5 }
+    ])
+}
+
+pub fn floor(mut p: bxr.phys.Physics) -> bxr.phys.BodyId {
+    p.add(bxr.phys.Body { shape: .Plane, kind: .Static, friction: 0.92, restitution: 0.009 })
+}
+
+pub fn barrier(mut p: bxr.phys.Physics, pos: math.Vec3, size: math.Vec3, yaw: f32 = 0.0) -> bxr.phys.BodyId {
+    p.add(bxr.phys.Body { shape: .Box { half: size.scale(0.5) }, pos, rot: math.Quat.from_rotation_y(yaw), kind: .Static, friction: 0.74 })
+}

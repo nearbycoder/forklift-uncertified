@@ -1,0 +1,210 @@
+namespace haul
+
+/// A fixed-size pool bounds both the number of contacts and the amount of
+/// history the recorder needs. Large steel pieces can damage other objects,
+/// while small shards never collide with one another.
+pub fn Yard.fragment(mut a: Yard, at: math.Vec3, rot: math.Quat, size: math.Vec3, velocity: math.Vec3, spin: math.Vec3, kind: u32, color: u32) {
+    if a.limit == 0 { return }
+    let steel = kind == 9
+    let ball = kind == 7 || kind == 4 || kind == 6
+    let i = a.next
+    let full = a.fragments.len() >= a.limit
+    if full && a.fragments[i].active { a.p.remove(a.fragments[i].body) }
+    let body = a.p.add(bxr.phys.Body {
+        pos: at, rot, linear: velocity, angular: spin
+        shape: if ball { .Sphere { radius: size.x * 0.5 } } else { .Box { half: size.scale(0.5) } }
+        layer: if steel { 1 } else { 4 }, hits: 1
+        mass: if steel { 31.0 } else if ball { 0.85 } else { 0.13 }
+        restitution: if ball { 0.65 } else { 0.19 }, angular_damping: 1.1, friction: 0.76
+    })
+    a.fragment_no += 1
+    let piece = Fragment { body, size, born: a.time, kind, color, id: a.fragment_no, pos: at, rot }
+    if full {
+        a.fragments[i] = piece
+        a.next = (a.next + 1) % a.limit
+    } else { a.fragments.push(piece) }
+}
+
+pub fn Yard.pour(mut a: Yard, at: math.Vec3, velocity: math.Vec3) {
+    let n: u64 = if a.quality == 0 { 36 } else { 72 }
+    for i in 0..n {
+        if a.fluid.room() == 0 { break }
+        let (sn, cs) = std.f32.sin_cos(i.to_f32() * 2.399963)
+        let side = v(sn, a.random(), cs)
+        let point = at.add(side.scale(0.08 + a.random() * 0.38))
+        let splash = side.scale(0.52 + a.random() * 2.16).add(velocity.scale(0.38))
+        let _ = a.fluid.pour(point, splash)
+    }
+}
+
+pub fn Yard.shatter(mut a: Yard, k: u64, at: math.Vec3, velocity: math.Vec3, speed: f32) {
+    let item = a.items[k]
+    let liquid = item.spec.material == 3
+    let loose = item.spec.material == 7 || item.spec.material == 4
+    let explosive = item.spec.id == 19 && item.kind == STOCK
+    let count: u64 = if a.quality == 0 { 7 } else if a.quality == 2 { 23 } else { 14 }
+    let r = std.f32.min(item.size.x, std.f32.min(item.size.z, item.size.y)) * 0.40
+    let kind = if item.kind == SKID { 8u32 } else { item.spec.material }
+    let color: u32 = if item.kind == SKID { 0xbc8046 } else if kind == 1 || liquid { 0x8bebfc } else if kind == 2 { 0xfff5e5 } else { 0xf6ae36 }
+    a.remove(k)
+    if liquid { a.pour(at, velocity) }
+    for i in 0..count {
+        let (sn, cs) = std.f32.sin_cos(i.to_f32() * 2.399963)
+        let dir = v(sn, 0.21 + a.random() * 0.94, cs)
+        let point = at.add(dir.scale(r * (0.38 + a.random() * 0.62)))
+        point.y = std.f32.max(point.y, 0.16)
+        let size = if loose { math.Vec3.splat(0.11 + a.random() * 0.12) }
+            else if kind == 8 { v(0.09, 0.06, 0.15 + a.random() * 0.47) }
+            else { v(0.03 + a.random() * 0.13, 0.025 + a.random() * 0.04, 0.04 + a.random() * 0.19) }
+        let vel = velocity.scale(0.32).add(dir.scale(0.7 + a.random() * clamp(speed * 0.65, 1.2, 5.2)))
+        let rot = math.Quat.from_rotation_y(i.to_f32())
+        a.fragment(point, rot, size, vel, v(cs, sn, cs * sn).scale(17.0), kind, color)
+    }
+    if explosive {
+        a.p.explode(at, 4.1, 290.0)
+        a.notes.push(Note { kind: BLAST, pos: at, speed: 8.0, time: a.time })
+    }
+}
+
+/// Columns split at the lowest joint and decks drop independently. The inventory
+/// was resting on real geometry and is woken even if it had gone to sleep.
+pub fn Yard.collapse(mut a: Yard, k: u64, kick: math.Vec3, previously: bool = false) {
+    let rack = a.items[k]
+    if !rack.active || rack.kind != RACK { return }
+    a.remove(k)
+    a.items[k].broken = true
+    if rack.code < 24 { a.persistent |= 1u32 << rack.code }
+    if previously { return }
+    a.ledger.racks += 1
+    for j in 0..a.items.len() {
+        let top = a.items[j]
+        if !top.active || top.rest != k { continue }
+        a.p.wake(top.body)
+        let offset = v(a.random() - 0.5, 0.08, a.random() - 0.5)
+        a.p.set_velocity(top.body, kick.scale(0.68).add(offset), offset)
+        for load in a.items {
+            if load.rest == j && load.active { a.p.wake(load.body) }
+        }
+    }
+    for tier in 0..3u64 {
+        let sign: f32 = if tier == 1 { 1.0 } else { -1.0 }
+        let r = rack.rot
+        let shelf = rack.pos.add(v(0.0, 2.035 + tier.to_f32() * 2.1, 0.0))
+        let tilt = v(sign * 2.23, 0.0, 0.36)
+        let throw = kick.scale(0.65 + tier.to_f32() * 0.18)
+        for side in 0..2u64 {
+            let edge: f32 = if side == 0 { -1.0 } else { 1.0 }
+            let post = r.mul_vec3(v(edge * 1.445, -0.98, sign * 0.67))
+            a.fragment(shelf.add(post), r, v(0.105, 1.87, 0.11), throw, tilt, 9, 0x38628a)
+            let lip = r.mul_vec3(v(0.0, 0.0, edge * 0.655))
+            a.fragment(shelf.add(lip), r, v(2.72, 0.13, 0.14), throw.add(lip), tilt, 9, 0xed681b)
+        }
+    }
+}
+
+pub fn Yard.invoice(mut a: Yard, kind: u32, k: u64, pos: math.Vec3, speed: f32, amount: u32, code: u32 = 0) {
+    let n = a.ledger.charge(Note { kind, index: k, pos, speed, amount: if a.insured {0} else {amount}, time: a.time, code })
+    a.notes.push(n)
+}
+
+priv fn hit_item(mut a: Yard, k: u64, touch: bxr.phys.Touch, incoming: math.Vec3, truck: bool) {
+    if k >= a.items.len() || !a.items[k].active { return }
+    let item = a.items[k]
+    let speed = touch.speed
+    let impulse = touch.impulse
+    if item.hit > a.time - 0.16 { return }
+    if item.kind == RACK {
+        if impulse < 21.0 || speed < 0.98 { return }
+        let hit = speed * std.f32.min(1.28, impulse / 480.0)
+        a.items[k].rattle = clamp(speed * 0.22, 0.0, 1.0)
+        a.items[k].hit = a.time
+        a.items[k].strain += hit * (if truck { 1.1 } else { 0.84 })
+        if a.items[k].strain >= (if a.boost { 1.4 } else { 3.25 }) {
+            a.collapse(k, incoming.scale(clamp(speed * 0.52, 1.5, 4.8)))
+            a.invoice(COLLAPSE, k, touch.point, speed, 18600)
+        } else if hit > 0.67 { a.invoice(CRUSH, k, touch.point, speed, 410) }
+        return
+    }
+    if item.kind == BLOCK || item.kind == TRAILER || item.kind == STAND || item.kind == GATE || item.kind == LIFT || item.kind == BARGE || item.kind == BELT {
+        if truck && speed > 1.65 && impulse > 64.0 && a.time > a.last_bill + 0.48 {
+            a.last_bill = a.time
+            a.invoice(CRUSH, k, touch.point, speed, (95.0 * speed * speed).to_u32())
+        }
+        return
+    }
+    if item.kind == BALL || item.kind == PIN || item.kind == FLOAT || item.broken { return }
+    let stock = item.kind == STOCK
+    let mass = if stock { item.spec.kg } else { a.p.mass(item.body) }
+    // A fast chip striking a truck isn't a truck striking a building.
+    if impulse < std.f32.min(45.0, std.f32.max(0.45, mass * 0.12)) { return }
+    let hard: f32 = if item.kind == SKID { 6.2 } else if !stock { 3.1 } else { item.spec.weak }
+    let weak = if a.boost { hard * 0.72 } else { hard }
+    let ratio = speed / weak
+    if ratio < 0.38 { return }
+    a.items[k].hit = a.time
+    a.items[k].rattle = std.f32.min(1.0, ratio)
+    if a.insured || ratio < 0.68 { return }
+    let value: u32 = if stock { item.spec.value } else if item.kind == SKID { 65 } else if item.kind == ROBOT { 14990 } else { 230 }
+    let damage = if ratio >= 1.0 { 1.0 } else { clamp(item.damage + 0.10 + (ratio - 0.68) * 1.3, 0.0, 1.0) }
+    let price = (damage * value.to_f32()).to_u32() - (item.damage * value.to_f32()).to_u32()
+    a.items[k].damage = damage
+    a.items[k].dent = if item.spec.material == 0 { damage * 0.33 } else { damage * 0.12 }
+    let broken = damage >= 0.999
+    if broken {
+        a.items[k].broken = true
+        a.ledger.broken += 1
+        if item.spec.id == 14 && stock { a.ledger.eggs += 1 }
+        let vel = a.p.velocity(item.body)
+        a.shatter(k, item.pos, vel.add(incoming.scale(speed * 0.25)), speed)
+    }
+    let kind = if !broken { CRUSH } else if item.spec.material == 3 { SPILL } else { FRACTURE }
+    a.invoice(kind, k, touch.point, speed, price, item.spec.id)
+}
+
+fn driver(a: Yard, body: bxr.phys.BodyId) -> bool {
+    for t in a.trucks { if t.belongs(body) { return true } }
+    false
+}
+
+pub fn Yard.resolve(mut a: Yard) {
+    a.hits.clear()
+    for c in a.p.contacts_begun() {
+        if c.speed > 0.48 && c.impulse > 0.15 { a.hits.push(c) }
+    }
+    for j in 0..a.hits.len() {
+        let c = a.hits[j]
+        let ka = a.find(c.a)
+        let kb = a.find(c.b)
+        let da = driver(a, c.a)
+        let db = driver(a, c.b)
+        if (da || db) && c.impulse > 35.0 && c.speed > 0.72 && a.time > a.last_bump + 0.19 {
+            a.last_bump = a.time
+            a.notes.push(Note { kind: IMPACT, pos: c.point, speed: c.speed, time: a.time })
+            if ka == NONE && kb == NONE && c.speed > 2.0 && c.impulse > 210.0 && a.time > a.last_bill + 0.48 {
+                a.last_bill = a.time
+                a.invoice(CRUSH, NONE, c.point, c.speed, (c.speed * c.speed * 84.0).to_u32())
+            }
+        }
+        hit_item(mut a, ka, c, c.normal.neg(), db)
+        hit_item(mut a, kb, c, c.normal, da)
+    }
+}
+
+/// Sweep the patch within reach. A robot can use exactly the same action.
+pub fn Yard.sweep(mut a: Yard, center: math.Vec3, radius: f32) -> u32 {
+    let count: u32 = 0
+    for i in 0..a.fragments.len() {
+        let d = a.fragments[i]
+        if !d.active || d.pos.distance(center) > radius { continue }
+        a.p.remove(d.body)
+        a.fragments[i].active = false
+        count += 1
+    }
+    count += a.fluid.drain(center, radius, 150).to_u32()
+    if count != 0 {
+        a.ledger.swept += count
+        a.notes.push(Note { kind: SWEEP, pos: center, time: a.time, code: count })
+        a.swept = a.time
+    }
+    count
+}

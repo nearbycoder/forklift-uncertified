@@ -1,0 +1,63 @@
+/// What was put into a running world, and what can be bumped into of it. The world's own code doesn't know
+/// these things, so an experience with physics reads them here. See `bxr.solid`.
+namespace bxr
+
+@derive(Copy, Eq)
+pub enum Firm {
+    /// Everything goes through it.
+    No
+    /// It stands fast.
+    Fixed
+    /// It falls, and can be pushed, carried and thrown.
+    Loose
+    /// By its size: loose if a person could carry it, fixed if it is larger, and not at all as large as a room.
+    /// Things out of pictures and models are so without being told, and plain shapes only when they are.
+    Sized
+}
+
+@derive(Copy)
+pub struct Guest {
+    pub e: Entity
+    pub firm: Firm
+    /// Moves when it gets another shape.
+    pub rev: u32
+    /// Stays where it was put until something touches it, even in the air.
+    pub rests: bool
+}
+
+/// How firm somebody wants it, or nothing if that is left to its size.
+pub fn World.firm(w: World, e: Entity) -> Option<Firm> {
+    for f in w.firms { if f.0 == e { return .Some(f.1) } }
+    .None
+}
+
+pub fn World.set_firm(mut w: World, e: Entity, to: Option<Firm>) {
+    let i: u64 = 0
+    while i < w.firms.len() {
+        if w.firms[i].0 == e || !w.alive(w.firms[i].0) { let last = w.firms.len() - 1; w.firms[i] = w.firms[last]; w.firms.truncate(last) } else { i += 1 }
+    }
+    if to is .Some(f) { w.firms.push((e, f)) }
+}
+
+/// Guests have come to rest where nobody put them, which is worth keeping too.
+@overflow(wrap)
+pub fn World.guests_lie(mut w: World) { w.guests_rev += 1 }
+
+/// Says that something moves this thing about, such as a door that opens: a rule, or the experience's code.
+/// While that is so, it pushes the loose ones in its way instead of going through them, hands can't take it,
+/// and only whoever moves it, with `set_pos` and `set_rot`, says where it is. Call it with false once it
+/// stands still again, since loose things that touch it can't sleep before. It only matters for what is in
+/// `World.guests`, and one of many triangles starts to push some frames later.
+pub fn World.lead(mut w: World, e: Entity, on: bool) {
+    let i: u64 = 0
+    while i < w.leads.len() {
+        if w.leads[i] == e || !w.alive(w.leads[i]) { let last = w.leads.len() - 1; w.leads[i] = w.leads[last]; w.leads.truncate(last) } else { i += 1 }
+    }
+    if on { w.leads.push(e) }
+}
+
+/// Whether something moves it about. See `World.lead`.
+pub fn World.led(w: World, e: Entity) -> bool {
+    for x in w.leads { if x == e { return true } }
+    false
+}

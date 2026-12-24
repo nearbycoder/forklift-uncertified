@@ -1,0 +1,189 @@
+/// Equipment distinct to each model. All attachment points use the same cab coordinate system.
+namespace fleet
+
+const BOOM_X: f32 = 0.732
+
+@derive(Copy)
+enum Special {
+    Fixed
+    Boom { beam: bxr.Entity, extension: bxr.Entity }
+    Antenna { socket: bxr.Entity }
+    Lifted { links: [bxr.Entity; 8] }
+    Rockets { jets: [bxr.Entity; 2] }
+    Magnets { rings: [bxr.Entity; 2] }
+}
+
+fn coachwork(mut w: bxr.World, k: Kit, root: bxr.Entity, style: Style) -> Special {
+    let paintwork = style.paint
+    let h = roof_level(style.model)
+    match style.model {
+        1 => { battery(mut w, k, root, paintwork, h); .Fixed }
+        2 => { diesel(mut w, k, root, paintwork, h, false); .Fixed }
+        3 => { high_reach(mut w, k, root, paintwork, h); .Fixed }
+        4 => { side_rack(mut w, k, root, paintwork); .Fixed }
+        5 => boom(mut w, k, root, paintwork, style.left)
+        6 => { pallet_jack(mut w, k, root, paintwork); .Fixed }
+        7 => radio(mut w, k, root, paintwork, h)
+        8 => { diesel(mut w, k, root, paintwork, h, true); .Fixed }
+        9 => monster(mut w, k, root, paintwork, h)
+        10 => rockets(mut w, k, root, paintwork)
+        11 => field_coils(mut w, k, root, paintwork, h)
+        12 => { limousine(mut w, k, root, style, h); .Fixed }
+        _ => { propane(mut w, k, root); .Fixed }
+    }
+}
+
+priv fn propane(mut w: bxr.World, k: Kit, root: bxr.Entity) {
+    let centre = v(0.0, 1.014, 0.847)
+    let axis = rz(RIGHT)
+    for s in [-1.0f32, 1.0] {
+        casework(mut w, k, root, IRON, v(s * 0.233, 0.881, 0.825), v(0.085, 0.153, 0.262))
+        let _ = part(mut w, root, k.ball, k.alloy, CHROME, v(0.305 * s, 1.014, 0.847), v(0.190, 0.254, 0.254))
+    }
+    metal(mut w, k, root, CHROME, centre, 0.256, 0.632, axis)
+    for s in [-1.0f32, 1.0] {
+        rod(mut w, k, root, CHARCOAL, centre.add(v(s * 0.231, 0.0, 0.0)), 0.268, 0.051, axis)
+        fasten(mut w, k, root, CHROME, v(s * 0.231, 1.014, 0.983), 0.030, rx(RIGHT))
+    }
+    let valve = v(0.432, 1.014, 0.847)
+    metal(mut w, k, root, GOLD, valve, 0.081, 0.119, axis)
+    rod(mut w, k, root, CRIMSON, valve.add(v(0.0, 0.073, 0.0)), 0.069, 0.026)
+    bar(mut w, k, root, BLACK, valve, v(0.506, 0.806, 0.946), 0.021)
+    casework(mut w, k, root, CRIMSON, v(0.0, 1.014, 0.973), v(0.218, 0.075, 0.011))
+    stamp(mut w, k, root, k.slash, WHITE, v(0.0, 1.014, 0.981), 0.192, 0.056)
+}
+
+priv fn battery(mut w: bxr.World, k: Kit, root: bxr.Entity, rgb: u32, h: f32) {
+    let edge = canopy_front(h)
+    let _ = part(mut w, root, k.pad, k.enamel, rgb, v(0.0, 0.938, 0.816), v(0.938, 0.216, 0.423))
+    casework(mut w, k, root, CHARCOAL, v(0.0, 0.931, 1.021), v(0.737, 0.142, 0.055))
+    stamp(mut w, k, root, k.bolt, ICE, v(-0.282, 0.931, 1.053), 0.105, 0.117)
+    for i in 0..5u64 {
+        let _ = lamp(mut w, k, root, if i < 4 { 0x41f9a6 } else { 0x206664 }, v(-0.148 + 0.093 * i.to_f32(), 0.931, 1.055), v(0.073, 0.065, 0.019))
+    }
+    let _ = part(mut w, root, k.pad, k.enamel, rgb, v(0.0, h + 0.042, (0.722 + edge) * 0.5), v(1.155, 0.093, 0.722 - edge))
+    for s in [-1.0f32, 1.0] {
+        let _ = lamp(mut w, k, root, 0x36edb9, v(s * 0.590, h + 0.005, (0.72 + edge) * 0.5), v(0.014, 0.015, 0.39 - edge))
+        let _ = part(mut w, root, k.pad, k.enamel, rgb, v(s * 0.535, 0.990, 0.598), v(0.216, 0.305, 0.532))
+    }
+}
+
+priv fn diesel(mut w: bxr.World, k: Kit, root: bxr.Entity, rgb: u32, h: f32, giant: bool) {
+    let edge = canopy_front(h)
+    let x: f32 = if giant { 0.681 } else { 0.502 }
+    let width: f32 = if giant { 1.542 } else { 1.211 }
+    // A double-height radiator cage and two hooded stacks make the casting look heavy.
+    paint(mut w, k, root, rgb, v(0.0, 1.011, 0.831), v(width, if giant { 0.472 } else { 0.362 }, 0.406))
+    casework(mut w, k, root, CHARCOAL, v(0.0, 1.034, 1.035), v(width - 0.310, 0.254, 0.041))
+    let _ = part(mut w, root, k.grille, k.satin, STEEL, v(0.0, 1.034, 1.060), v(width - 0.374, 0.201, 0.028))
+    paint(mut w, k, root, rgb, v(0.0, h + 0.031, (0.732 + edge) * 0.5), v(width, 0.107, 0.732 - edge))
+    for s in [-1.0f32, 1.0] {
+        let pipe = v(x * s, 1.398, 0.803)
+        let height: f32 = if giant { 1.594 } else { 1.209 }
+        metal(mut w, k, root, STEEL, pipe, if giant { 0.157 } else { 0.113 }, height)
+        let y = pipe.y + height * 0.5
+        rod(mut w, k, root, BLACK, v(pipe.x, y + 0.004, pipe.z), if giant { 0.139 } else { 0.099 }, 0.010)
+        casework(mut w, k, root, IRON, v(pipe.x, y + 0.061, pipe.z), v(0.159, 0.017, 0.197), rx(-0.549))
+        for j in 0..4u64 {
+            metal(mut w, k, root, CHARCOAL, v(pipe.x, 1.251 + j.to_f32() * 0.111, pipe.z), if giant { 0.175 } else { 0.137 }, 0.034)
+        }
+        let a = v(x * s, 0.788, 0.769)
+        let b = v(x * s, 1.287, 0.315)
+        beam(mut w, k, root, IRON, a, b, 0.111, 0.111)
+        casework(mut w, k, root, CHARCOAL, v(x * s, 1.117, 0.507), v(0.132, 0.653, 0.117))
+        if giant {
+            paint(mut w, k, root, rgb, v(s * 0.699, 0.791, -0.026), v(0.279, 0.221, 1.878))
+            casework(mut w, k, root, BLACK, v(s * 0.756, 0.984, -0.659), v(0.240, 0.236, 0.485))
+            let _ = part(mut w, root, k.grille, k.satin, CHROME, v(s * 0.879, 0.984, -0.659), v(0.352, 0.157, 0.021), ry(s * RIGHT))
+            for j in 0..4u64 {
+                block(mut w, k, root, STEEL, v(s * 0.695, 0.228 + j.to_f32() * 0.137, 0.012), v(0.226, 0.039, 0.436))
+            }
+            bar(mut w, k, root, AMBER, v(s * 0.809, 0.710, 0.260), v(s * 0.809, 1.320, 0.260), 0.042)
+            bar(mut w, k, root, AMBER, v(s * 0.809, 1.320, 0.260), v(s * 0.689, 1.320, 0.486), 0.042)
+        }
+    }
+    for i in 0..4u64 {
+        let x0 = (i.to_f32() - 1.5) * 0.214
+        casework(mut w, k, root, BLACK, v(x0, h + 0.124, edge + 0.104), v(0.176, 0.098, 0.106))
+        let _ = lamp(mut w, k, root, AMBER, v(x0, h + 0.125, edge + 0.049), v(0.156, 0.068, 0.022))
+    }
+}
+
+priv fn high_reach(mut w: bxr.World, k: Kit, root: bxr.Entity, rgb: u32, h: f32) {
+    for s in [-1.0f32, 1.0] {
+        let a = v(s * 0.543, 0.892, 0.712)
+        let b = v(s * 0.502, h + 0.171, 0.579)
+        beam(mut w, k, root, rgb, a, b, 0.124, 0.113)
+        beam(mut w, k, root, STEEL, v(s * 0.545, 1.114, 0.724), v(s * 0.509, h, upright(h, h)), 0.068, 0.060)
+        paint(mut w, k, root, rgb, v(s * 0.610, 0.160, -0.913), v(0.128, 0.189, 0.991))
+        rod(mut w, k, root, TIRE, v(s * 0.610, 0.099, -1.388), 0.191, 0.142, rz(RIGHT))
+        metal(mut w, k, root, STEEL, v(s * 0.610, 0.099, -1.388), 0.123, 0.151, rz(RIGHT))
+        fasten(mut w, k, root, CHROME, v(s * 0.691, 0.099, -1.388), 0.049, rz(RIGHT))
+        stamp(mut w, k, root, k.slash, CHARCOAL, v(s * 0.676, 0.162, -1.161), 0.371, 0.118, ry(s * RIGHT))
+    }
+    casework(mut w, k, root, CHARCOAL, v(0.0, h + 0.151, 0.578), v(1.107, 0.084, 0.135))
+}
+
+priv fn side_rack(mut w: bxr.World, k: Kit, root: bxr.Entity, rgb: u32) {
+    // A one-sided cantilever bed for long stock, with transverse rollers and captive end stops.
+    paint(mut w, k, root, rgb, v(-0.753, 0.857, 0.010), v(0.235, 0.135, 1.847))
+    casework(mut w, k, root, CHARCOAL, v(-0.761, 0.932, 0.010), v(0.233, 0.075, 1.743))
+    for i in 0..9u64 {
+        metal(mut w, k, root, CHROME, v(-0.761, 0.975, -0.754 + 0.188 * i.to_f32()), 0.102, 0.218, rz(RIGHT))
+    }
+    for z in [-0.821f32, 0.804] {
+        casework(mut w, k, root, IRON, v(-0.651, 0.771, z), v(0.283, 0.080, 0.108))
+        paint(mut w, k, root, rgb, v(-0.739, 1.239, z), v(0.124, 0.817, 0.112))
+        casework(mut w, k, root, CHARCOAL, v(-0.739, 1.629, z), v(0.137, 0.069, 0.138))
+        let end = if z < 0.0 { v(-POST_X, 1.528, upright(roof_level(4), 1.528)) } else { v(-0.527, 1.528, 0.614) }
+        bar(mut w, k, root, STEEL, v(-0.739, 1.212, z), end, 0.06)
+    }
+    stamp(mut w, k, root, k.slash, CHARCOAL, v(-0.872, 0.857, 0.010), 1.633, 0.093, ry(-RIGHT))
+}
+
+priv fn boom(mut w: bxr.World, k: Kit, root: bxr.Entity, rgb: u32, left: bool) -> Special {
+    // Keep the telescoping arm on the side away from the rear display.
+    let s: f32 = if left { -1.0 } else { 1.0 }
+    let at = v(BOOM_X * s, 1.553, 0.773)
+    casework(mut w, k, root, CHARCOAL, v(0.660 * s, 1.239, 0.752), v(0.175, 0.785, 0.290))
+    let arm = pivot(mut w, k, root, at)
+    paint(mut w, k, arm, rgb, v(0.0, 0.0, -0.524), v(0.150, 0.205, 1.296))
+    casework(mut w, k, arm, BLACK, v(0.0, 0.0, -1.112), v(0.165, 0.229, 0.148))
+    metal(mut w, k, arm, STEEL, math.Vec3.ZERO, 0.171, 0.189, rz(RIGHT))
+    fasten(mut w, k, arm, CHROME, v(s * 0.099, 0.0, 0.0), 0.072, rz(RIGHT))
+    stamp(mut w, k, arm, k.brand, BLACK, v(0.076 * s, 0.0, -0.575), 0.768, 0.074, ry(s * RIGHT))
+    let extension = part(mut w, arm, k.edge, k.alloy, CHROME, math.Vec3.ZERO, math.Vec3.ONE)
+    .Boom { beam: arm, extension }
+}
+
+priv fn pallet_jack(mut w: bxr.World, k: Kit, root: bxr.Entity, rgb: u32) {
+    // Walk-behind tiller folded up behind the shoulder when driven from the saddle.
+    let tiller = pivot(mut w, k, root, v(-0.410, 0.758, 0.710), rx(0.212))
+    rod(mut w, k, tiller, IRON, v(0.0, 0.338, 0.0), 0.078, 0.802)
+    paint(mut w, k, tiller, rgb, v(0.0, 0.671, 0.0), v(0.329, 0.188, 0.097))
+    for s in [-1.0f32, 1.0] {
+        bar(mut w, k, tiller, BLACK, v(s * 0.124, 0.648, 0.0), v(s * 0.192, 0.880, 0.0), 0.048)
+    }
+    rod(mut w, k, tiller, BLACK, v(0.0, 0.88, 0.0), 0.052, 0.415, rz(RIGHT))
+    rod(mut w, k, tiller, RED, v(0.0, 0.685, 0.061), 0.108, 0.057, rx(RIGHT))
+    casework(mut w, k, root, BLACK, v(0.0, 0.746, 0.818), v(0.958, 0.142, 0.364))
+}
+
+priv fn radio(mut w: bxr.World, k: Kit, root: bxr.Entity, rgb: u32, h: f32) -> Special {
+    let at = v(-0.435, h, 0.560)
+    let aerial = pivot(mut w, k, root, at)
+    let _ = part(mut w, root, k.spring, k.enamel, STEEL, at.add(v(0.0, 0.073, 0.0)), math.Vec3.ONE)
+    metal(mut w, k, aerial, CHROME, v(0.0, 0.471, 0.0), 0.016, 0.976)
+    let _ = part(mut w, aerial, k.ball, k.enamel, RED, v(0.0, 0.954, 0.0), size(0.126))
+    casework(mut w, k, root, CHARCOAL, v(0.0, 0.857, 0.822), v(0.848, 0.311, 0.336))
+    for i in 0..3u64 {
+        let y = 0.759 + i.to_f32() * 0.094
+        rod(mut w, k, root, if i == 1 { RED } else { rgb }, v(0.0, y, 0.998), 0.081, 0.659, rz(RIGHT))
+        metal(mut w, k, root, CHROME, v(0.328, y, 0.998), 0.066, 0.063, rz(RIGHT))
+    }
+    for s in [-1.0f32, 1.0] {
+        metal(mut w, k, root, CHROME, v(0.472 * s, 0.933, 0.779), 0.052, 0.246)
+        trim_ring(mut w, k, root, RED, v(0.472 * s, 1.052, 0.779), 0.131, rx(RIGHT))
+    }
+    .Antenna { socket: aerial }
+}

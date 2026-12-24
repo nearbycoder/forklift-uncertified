@@ -1,0 +1,178 @@
+namespace goods
+
+// Read the host's real upload buffers, rather than maintaining shape bounds or triangle
+// estimates in parallel with the art.
+fn captured(w: bxr.World, index: u32) -> bxr.geo.Mesh {
+    let info = [0u32; 5]
+    w.mesh_info(index, mut info)
+    let mesh = bxr.geo.Mesh {
+        verts: Vec.filled(info[0].to_u64() * bxr.abi.VERTEX_STRIDE, 0.0)
+        indices: Vec.filled(info[1].to_u64(), 0)
+    }
+    w.copy_mesh(index, mut mesh.verts, mut mesh.indices)
+    mesh
+}
+
+test "kit uploads finite outward surfaces and an empty pivot" {
+    let w = bxr.World.new()
+    let k = Kit.new(mut w)
+    assert w.count() == 0
+    assert w.material_count() <= 20
+    for i in 0..w.mesh_count() {
+        let m = captured(w, i.to_u32())
+        if i == k.pivot.mesh.raw.to_u64() {
+            assert m.triangle_count() == 0 && m.vertex_count() == 0
+            continue
+        }
+        assert m.vertex_count() > 0 && m.triangle_count() > 0
+        assert m.indices.len() % 3 == 0
+        for j in 0..m.vertex_count() {
+            assert m.position(j).is_finite()
+            assert m.normal(j).is_finite() && (m.normal(j).length_sq() - 1.0).abs() < 0.002
+        }
+        for j in 0..m.triangle_count() {
+            let ia = m.indices[j * 3].to_u64()
+            let ib = m.indices[j * 3 + 1].to_u64()
+            let ic = m.indices[j * 3 + 2].to_u64()
+            let normal = m.position(ib).sub(m.position(ia)).cross(m.position(ic).sub(m.position(ia)))
+            let estimated = m.normal(ia).add(m.normal(ib)).add(m.normal(ic))
+            if normal.dot(estimated) <= 0.0 { dbg("mesh $i triangle $j") }
+            assert normal.dot(estimated) > 0.0
+        }
+    }
+}
+
+test "every shipment fits its physics volume and both rendering budgets" {
+    let w = bxr.World.new()
+    let k = Kit.new(mut w)
+    let meshes: Vec<bxr.geo.Mesh> = Vec.from_fn(w.mesh_count(), { i => captured(w, i.to_u32()) })
+    let materials = w.material_count()
+    let groups: Vec<bool> = Vec.filled(meshes.len() * materials, false)
+    let valid = true
+    for high in [false, true] {
+        let most_parts = 0u64
+        let most_tris = 0u64
+        for i in 0..COUNT.to_u64() {
+            let id = i.to_u32()
+            let s = spec(id)
+            let size = v(s.width, s.height, s.depth)
+            let root = build(mut w, k, id, high)
+            assert w.count() > 1
+            assert w.mesh_of(root) == k.pivot.mesh
+            assert w.shown(root) && w.scale(root) == math.Vec3.ONE
+            assert w.pos(root) == math.Vec3.ZERO && w.rot(root) == math.Quat.IDENTITY
+            let tris = 0u64
+            let bounds = math.Aabb.EMPTY
+            for slot in 0..w.slots() {
+                let .Some(e) = w.entity_at(slot) else { continue }
+                let mesh = w.mesh_of(e).raw.to_u64()
+                groups[mesh * materials + w.material_of(e).raw.to_u64()] = true
+                if e == root { continue }
+                let .Some(parent) = w.parent_of(e) else { assert false; return }
+                assert parent == root && w.shown(e)
+                assert w.color(e) >> 24 == 255
+                let at = w.pos(e)
+                let scale = w.scale(e)
+                let q = w.rot(e)
+                assert scale.x > 0.0 && scale.y > 0.0 && scale.z > 0.0
+                assert (q.length_sq() - 1.0).abs() < 0.0001
+                let t = math.Transform.from_scale_rotation_translation(scale, q, at)
+                tris += meshes[mesh].triangle_count()
+                for j in 0..meshes[mesh].vertex_count() {
+                    let vertex = t.transform_point3(meshes[mesh].position(j)).div(size)
+                    assert vertex.is_finite()
+                    bounds = bounds.expand(vertex)
+                }
+            }
+            if bounds.min.distance(math.Vec3.splat(-0.5)) > 0.0001 || bounds.max.distance(math.Vec3.splat(0.5)) > 0.0001 {
+                let lo = bounds.min
+                let hi = bounds.max
+                dbg("id $id high $high bounds ${lo.x} ${lo.y} ${lo.z} to ${hi.x} ${hi.y} ${hi.z}")
+                valid = false
+            }
+            if w.count() >= (if high { 70u64 } else { 12u64 }) || tris >= (if high { 7000u64 } else { 1200u64 }) {
+                dbg("id $id high $high parts ${w.count()} triangles $tris")
+                valid = false
+            }
+            most_parts = std.num.max(most_parts, w.count())
+            most_tris = std.num.max(most_tris, tris)
+            w.despawn(root)
+            assert w.count() == 0 && !w.alive(root)
+        }
+        dbg("high $high up to $most_parts entities and $most_tris triangles")
+    }
+    let used = 0u64
+    for present in groups { if present { used += 1 } }
+    dbg("$materials materials and $used groups including the empty pivot")
+    assert used <= 50
+    assert meshes.len() == w.mesh_count() && materials == w.material_count()
+    assert valid
+}
+
+test "one kit survives a reset and warmed shipment changes allocate nothing" {
+    let w = bxr.World.new()
+    let k = Kit.new(mut w)
+    let first = build(mut w, k, 0, true)
+    let parts = w.count()
+    w.clear()
+    assert !w.alive(first)
+    let fallback = build(mut w, k, std.u32.MAX, true)
+    assert w.count() == parts && w.mesh_of(fallback) == k.pivot.mesh
+    w.despawn(fallback)
+    for warm in [false, true] {
+        let before = std.perf.heap_allocs()
+        for high in [true, false] {
+            for i in 0..COUNT.to_u64() {
+                let root = build(mut w, k, i.to_u32(), high)
+                w.despawn(root)
+            }
+        }
+        assert w.count() == 0
+        if warm { assert std.perf.heap_allocs() == before }
+    }
+}
+
+test "the whole catalogue batches in one frame, hides with its pivots, and stays allocation free" {
+    let w = bxr.World.new()
+    let k = Kit.new(mut w)
+    let roots: Vec<bxr.Entity> = []
+    for high in [true, false] {
+        for i in 0..COUNT.to_u64() {
+            let root = build(mut w, k, i.to_u32(), high)
+            w.set_pos(root, v(0.0, 0.0, -4.0 - (i % 13).to_f32()))
+            roots.push(root)
+        }
+    }
+    let raw: Vec<f32> = Vec.filled(bxr.abi.IN_WORDS, 0.0)
+    let frame = bxr.input.Frame.decode(raw)
+    frame.view_count = 1
+    frame.views[0] = bxr.input.View {
+        view: math.Mat4.IDENTITY
+        proj: math.Mat4.perspective_rh_no(1.2, 1.0, 0.1, 100.0)
+    }
+    let out: Vec<u32> = Vec.filled(bxr.abi.OUT_WORDS, 0)
+    let inst: Vec<f32> = Vec.filled(bxr.abi.INSTANCE_STRIDE * w.count(), 0.0)
+    let draws: Vec<u32> = Vec.filled(bxr.abi.DRAW_STRIDE * bxr.MAX_DRAWS, 0)
+    let events: Vec<u32> = Vec.filled(bxr.abi.EVENT_STRIDE, 0)
+    let env: Vec<f32> = Vec.filled(bxr.abi.ENV_WORDS, 0.0)
+    w.finish(frame, mut out, mut inst, mut draws, mut events, mut env)
+    let count = out[bxr.abi.OUT_INSTANCES]
+    let calls = out[bxr.abi.OUT_DRAWS]
+    dbg("$count visible instances in $calls draws")
+    assert w.dropped() == 0
+    assert count.to_u64() + roots.len() == w.count()
+    assert calls > 0 && calls <= 50
+    let before = std.perf.heap_allocs()
+    w.begin()
+    for root in roots {
+        w.set_scale(root, v(1.07, 0.93, 1.07))
+        w.set_rot(root, turn(0.17))
+    }
+    w.finish(frame, mut out, mut inst, mut draws, mut events, mut env)
+    assert std.perf.heap_allocs() == before
+    assert out[bxr.abi.OUT_INSTANCES] == count && out[bxr.abi.OUT_DRAWS] == calls
+    w.begin()
+    for root in roots { w.set_shown(root, false) }
+    w.finish(frame, mut out, mut inst, mut draws, mut events, mut env)
+    assert out[bxr.abi.OUT_INSTANCES] == 0 && out[bxr.abi.OUT_DRAWS] == 0
+}

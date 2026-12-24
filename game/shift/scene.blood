@@ -1,0 +1,312 @@
+/// Render objects follow their physical handles, including during a replay.
+/// Distinct sources share the same kits so additional stock costs instances.
+namespace shift
+
+@derive(Copy)
+struct Rendered {
+    root: bxr.Entity
+    shadow: bxr.Entity
+    casts: bool
+    ticks: u64
+}
+
+@derive(Copy)
+struct Beacon {
+    base: bxr.Entity
+    flag: bxr.Entity
+}
+
+struct Game {
+    job: jobs.Job
+    tape: haul.Tape
+    k: Workshop
+    freight: goods.Kit
+    shelves: depot.Kit
+    halls: Vec<depot.Hall> = []
+    workers: Vec<crew.Person> = []
+    trucks: Vec<fleet.Truck> = []
+    shade: Vec<bxr.Entity> = []
+    manifest: Vec<Rendered> = []
+    pieces: Vec<bxr.Entity> = []
+    droplets: Vec<bxr.Entity> = []
+    stripes: Vec<bxr.Entity> = []
+    pick: Beacon
+    drop: Beacon
+    guide: bxr.Entity
+    menu: bxr.Entity
+    xr: Operator
+    camera: u32 = 0
+    presentation: u32
+    lights: bool = false
+    paused: bool = false
+    signal: u32 = 0
+    time: f32 = 0.0
+    carry: f32 = 0.0
+    just: bool = true
+    last_auto: f32 = -9.0
+    walking: math.Vec3 = math.Vec3.ZERO
+    look_yaw: f32 = 0.0
+    special: bool = false
+}
+
+fn contact(mut w: bxr.World, k: Workshop, width: f32, depth: f32, a: f32) -> bxr.Entity {
+    let e = w.spawn(k.surface, k.shade, v(0.0,0.018,0.0))
+    w.set_scale(e, v(width, 1.0, depth))
+    w.set_color(e, tint(0xffffff, a))
+    e
+}
+
+fn marker(mut w: bxr.World, k: Workshop, color: u32) -> Beacon {
+    let base = group(mut w,k)
+    let flag = group(mut w,k)
+    let _ = put(mut w,base,k.surface,k.glow,v(0.0,0.010,0.0),v(1.97,1.0,1.70),color)
+    for x in HOLDS {
+        for z in HOLDS {
+            let _ = put(mut w,base,k.cube,k.line,v(0.74*x,0.017,0.85*z),v(0.57,0.017,0.078),color)
+            let _ = put(mut w,base,k.cube,k.line,v(0.99*x,0.017,0.62*z),v(0.079,0.017,0.51),color)
+            let _ = put(mut w,base,k.cube,k.line,v(0.99*x,0.155,0.85*z),v(0.031,0.28,0.031),color)
+        }
+    }
+    // A three-dimensional locator is visible from both ends of the aisle.
+    let _ = put(mut w,flag,k.cone,k.line,v(0.0,0.0,0.0),v(0.34,0.28,0.34),color,rz(std.f32.PI))
+    let _ = put(mut w,flag,k.cylinder,k.line,v(0.0,0.20,0.0),v(0.14,0.17,0.14),color)
+    let _ = put(mut w,flag,k.ring,k.line,v(0.0,0.31,0.0),v(0.46,1.0,0.46),color)
+    Beacon { base, flag }
+}
+
+fn setup(mut w: bxr.World, options: jobs.Options, style: fleet.Style, presentation: u32, uniform: u32) -> Game {
+    let k = Workshop.new(mut w)
+    let j = jobs.Job.new(options)
+    let n = j.yard.items.len()
+    let f = fleet.Kit.new(mut w)
+    let g = Game {
+        job: j, tape: haul.Tape.new(n,options.quality), k
+        freight: goods.Kit.new(mut w), shelves: depot.Kit.new(mut w)
+        presentation, lights: options.mode == jobs.NIGHT
+        pick: marker(mut w,k,COOL), drop: marker(mut w,k,LEMON)
+        guide: w.spawn(k.screen,k.cabin,math.Vec3.ZERO), menu: w.spawn(k.screen,k.control,math.Vec3.ZERO)
+        xr: operator(mut w,k,style.left,uniform)
+    }
+    w.set_shown(g.menu,false)
+    w.set_shown(g.guide,false)
+    for i in 0..g.job.yard.trucks.len() {
+        let livery = style
+        livery.model = g.job.yard.trucks[i].id
+        if i == 1 { livery.model = 1; livery.paint = 0x15acc5; livery.decal = 2 }
+        let t = fleet.build(mut w,f,livery)
+        if presentation != 1 {
+            w.set_material(t.screen,k.feed)
+            w.set_color(t.screen,0xffffffff)
+        }
+        g.trucks.push(t)
+        g.shade.push(contact(mut w,k,2.49,3.95,0.81))
+    }
+    if presentation == 1 {
+        showroom(mut w,k)
+    } else {
+        g.halls.push(depot.build(mut w,g.shelves,options.site,options.mode == jobs.NIGHT))
+        g.manifest.reserve(n + 24)
+        g.pieces.reserve(options.limit)
+        g.droplets.reserve(225)
+        g.create_items(mut w)
+    }
+    g
+}
+
+fn showroom(mut w: bxr.World, k: Workshop) {
+    w.env = bxr.Env {
+        sun_dir: v(-0.55,-0.80,-0.35)
+        sun_color: v(2.38,2.19,1.93)
+        sky_top: v(0.58,0.68,0.87), sky_ground: v(0.37,0.3,0.23), sky_horizon: v(0.29,0.34,0.39)
+        fog_start: 8.0, fog_end: 48.0
+        lamp: bxr.Lamp { pos: v(-2.8,3.0,-2.0), color: v(14.0,16.0,21.0), reach: 7.0 }
+    }
+    let root = group(mut w,k)
+    block(mut w,k,root,v(0.0,-0.129,0.0),v(44.0,0.20,44.0),0x1d2026)
+    let _ = put(mut w,root,k.cylinder,k.paint,v(0.0,-0.20,-0.38),v(5.03,0.4,5.03),0x41444b)
+    for i in 0..64u64 {
+        let q = ry(i.to_f32()*std.f32.TAU/64.0)
+        let at = q.mul_vec3(v(0.0,0.005,2.37)).add(v(0.0,0.0,-0.38))
+        let _ = put(mut w,root,k.cube,k.line,at,v(0.062,0.005,if i%8==0 {0.196} else {0.061}),if i%8==0 {LEMON} else {0x696e72},q)
+    }
+    for i in 0..32u64 {
+        let q = ry(i.to_f32()*std.f32.TAU/32.0)
+        let at = q.mul_vec3(v(0.0,4.5,7.8))
+        block(mut w,k,root,at,v(1.57,10.0,0.12),if i%2==0 {0x171c21} else {0x202428},q)
+        if i%4==0 {
+            let _ = put(mut w,root,k.cube,k.lamp,at.scale(0.98),v(0.071,8.5,0.08),if i%8==0 {RED} else {CREAM},q)
+        }
+    }
+}
+
+fn Game.create_items(mut g: Game, mut w: bxr.World) {
+    let site = g.job.options.site
+    let k = g.k
+    for i in g.manifest.len()..g.job.yard.items.len() {
+        let o = g.job.yard.items[i]
+        let root = if o.kind == haul.RACK {
+            depot.rack(mut w,g.shelves,site)
+        } else if o.kind == haul.TRAILER {
+            depot.trailer(mut w,g.shelves,site)
+        } else if o.kind == haul.STAND {
+            let kit = crew.Kit.new(mut w)
+            let person = crew.build(mut w,kit,g.job.route.employee)
+            let desk = office(mut w,k)
+            w.set_parent(person.root,.Some(desk))
+            w.set_pos(person.root,v(0.0,-1.115,-0.20))
+            g.workers.push(person)
+            desk
+        } else if o.kind == haul.STOCK {
+            let detail = o.task != haul.NONE || o.origin.y < 1.9 && i < 90 && g.job.options.quality > 0
+            goods.build(mut w,g.freight,o.spec.id,detail)
+        } else { prop(mut w,k,o) }
+        let casts = o.kind != haul.GATE && o.kind != haul.BELT && o.kind != haul.BARGE && o.kind != haul.BALL && o.kind != haul.TRAILER
+        let shadow = if casts { contact(mut w,k,o.size.x+0.77,o.size.z+0.77,0.58) } else { root }
+        let ticks = g.stripes.len()
+        if o.kind == haul.BELT {
+            for _ in 0..7u64 {
+                let e = put(mut w,root,k.cube,k.line,math.Vec3.ZERO,v(0.119,0.063,0.015),LEMON,rz(-0.4))
+                g.stripes.push(e)
+            }
+        }
+        g.manifest.push(Rendered { root, shadow, casts, ticks })
+    }
+}
+
+fn Game.state(g: Game, i: u64) -> haul.State {
+    if g.tape.playing { g.tape.state(i) } else { g.job.yard.trucks[i].s }
+}
+
+fn Game.objects(mut g: Game, mut w: bxr.World, time: f32) {
+    g.create_items(mut w)
+    let tape = g.tape.playing
+    for i in 0..g.manifest.len() {
+        let view = g.manifest[i]
+        let o = g.job.yard.items[i]
+        let p = if tape { g.tape.item(i) } else { haul.Sample { pos:o.pos,rot:o.rot,active:o.active,scale:o.dent } }
+        w.set_shown(view.root,p.active)
+        if view.casts {
+            let below = if o.kind == haul.SKID || o.kind == haul.RACK { 0.0 } else { o.size.y*0.5 }
+            let visible = p.active && p.pos.y - below < 1.33
+            w.set_shown(view.shadow,visible)
+            if visible {
+                w.set_pos(view.shadow,v(p.pos.x,0.014,p.pos.z))
+                w.set_rot(view.shadow,ry(bxr.input.heading_of(p.rot.mul_vec3(haul.FORWARD))))
+            }
+        }
+        if !p.active { continue }
+        if o.kind == haul.STOCK || o.kind == haul.SKID {
+            let gel = if o.spec.material == 4 { 0.042 } else { 0.0 }
+            let bump = if tape { 0.0 } else { haul.clamp(o.rattle,0.0,0.10) }
+            let squish = p.scale + (bump+gel)*std.f32.sin(time*15.0+i.to_f32())
+            w.set_scale(view.root,v(1.0+squish*0.29,1.0-squish,1.0+squish*0.31))
+            p.pos.y -= o.size.y*0.5*squish
+        }
+        if o.kind == haul.BELT {
+            let travel = if tape { p.scale } else { o.travel }
+            for k in 0..7u64 {
+                let x = std.f32.rem_euclid(travel+o.size.x*k.to_f32()/7.0,o.size.x)-o.size.x*0.5
+                w.set_pos(g.stripes[view.ticks+k],v(x,0.061,o.size.z*0.5+0.064))
+            }
+        }
+        if o.kind == haul.RACK && !tape && o.rattle > 0.0 {
+            p.rot = p.rot.mul(rz(std.f32.sin(time*24.0)*haul.clamp(o.rattle*0.018,0.0,0.023)))
+        }
+        w.set_pos(view.root,p.pos)
+        w.set_rot(view.root,p.rot)
+    }
+}
+
+fn Game.debris(mut g: Game, mut w: bxr.World) {
+    let k = g.k
+    let tape = g.tape.playing
+    let j = if tape { g.tape.index() } else { 0u64 }
+    let n = if tape { g.tape.frames[j].chips.len() } else { g.job.yard.fragments.len() }
+    while g.pieces.len() < n { g.pieces.push(w.spawn(k.cube,k.paint,math.Vec3.ZERO)) }
+    for i in 0..g.pieces.len() {
+        let e = g.pieces[i]
+        if i >= n { w.set_shown(e,false); continue }
+        let d = if tape { g.tape.chip(i) } else {
+            let b = g.job.yard.fragments[i]
+            haul.Chip { pose:haul.Sample { pos:b.pos,rot:b.rot,active:b.active },size:b.size,kind:b.kind,color:b.color,id:b.id }
+        }
+        w.set_shown(e,d.pose.active)
+        if !d.pose.active { continue }
+        let glass = d.kind == 1 || d.kind == 3
+        let steel = d.kind == 9
+        let ball = d.kind == 7 || d.kind == 4 || d.kind == 6
+        w.set_look(e,if ball {k.round} else {k.cube},if steel {k.steel} else if glass {k.glass} else {k.paint})
+        w.set_pos(e,d.pose.pos)
+        w.set_rot(e,d.pose.rot)
+        w.set_scale(e,d.size)
+        w.set_color(e,tint(d.color))
+    }
+    let count = if tape { g.tape.frames[j].drops.len() } else { g.job.yard.fluid.count() }
+    while g.droplets.len() < count { g.droplets.push(w.spawn(k.round,k.liquid,math.Vec3.ZERO)) }
+    for i in 0..g.droplets.len() {
+        let e = g.droplets[i]
+        w.set_shown(e,i<count)
+        if i >= count { continue }
+        let pos = if tape { g.tape.frames[j].drops[i] } else { g.job.yard.fluid.position(i) }
+        if pos.y < 0.116 {
+            pos.y = 0.026
+            w.set_scale(e,v(0.37,0.040,0.33))
+        } else {
+            w.set_scale(e,one(0.084))
+        }
+        w.set_pos(e,pos)
+    }
+}
+
+fn locate(mut w: bxr.World, m: Beacon, on: bool, pos: math.Vec3, height: f32, time: f32) {
+    w.set_shown(m.base,on)
+    w.set_shown(m.flag,on)
+    if on {
+        w.set_pos(m.base,pos)
+        w.set_pos(m.flag,pos.add(v(0.0,height+0.11*std.f32.sin(3.15*time),0.0)))
+        w.set_rot(m.flag,ry(time*1.7))
+    }
+}
+
+fn Game.render(mut g: Game, mut w: bxr.World, c: Input) {
+    let studio = g.presentation == 1
+    let time = if g.tape.playing { g.tape.frames[g.tape.index()].clock } else if studio { c.clock } else { g.job.yard.time }
+    if !studio {
+        g.halls[0].animate(mut w,time,!g.job.yard.power)
+        g.objects(mut w,time)
+        g.debris(mut w)
+        if g.workers.len()>0 {
+            let since = time-g.job.yard.ledger.last
+            let alarm = if since>=0.0 { haul.clamp(2.7-since,0.0,1.0) } else { 0.0f32 }
+            let talking = time<4.91 || alarm>0.0 || g.job.result==jobs.SUCCESS || g.job.event>0
+            g.workers[0].animate(mut w,time,alarm,talking)
+        }
+    }
+    let active = !studio && !g.tape.playing && c.flags&4 != 0 && g.job.result == jobs.ACTIVE
+    let current = g.job.index < g.job.tasks.len()
+    let t = g.job.guide
+    let pick = active && current && (t.phase == jobs.APPROACH || t.phase == jobs.RAISE || t.phase == jobs.WAIT)
+    let lift = if pick { g.job.yard.items[g.job.tasks[g.job.index].stock].size.y + 0.64 } else { 0.0 }
+    locate(mut w,g.pick,pick,t.pos,lift,time)
+    locate(mut w,g.drop,active && (current || g.job.options.mode == jobs.SPORTS) && t.phase != jobs.REISSUE, t.target,1.02,time)
+    for i in 0..g.trucks.len() {
+        let s = g.state(i)
+        if studio {
+            s.pos = math.Vec3.ZERO
+            s.lift = 0.24 + 0.15 * std.f32.sin(time*0.88)
+            s.steer = 0.31 * std.f32.sin(time*0.56)
+            s.tilt = 0.044
+        }
+        g.trucks[i].animate(mut w,fleet.Pose {
+            pos:s.pos, rot:s.rot, lift:s.lift, tilt:s.tilt, steer:s.steer, roll:s.roll, raise:s.lever
+            pitch:s.pitch, speed:s.speed, time, lights:g.lights || studio, horn:s.horn, compression:s.compression
+            reach:s.reach, firing:s.firing, crab:g.special
+        })
+        w.set_shown(g.trucks[i].screen,studio || c.flags&32 != 0)
+        w.set_pos(g.shade[i],v(s.pos.x,0.021,s.pos.z))
+        w.set_rot(g.shade[i],ry(s.yaw))
+        if i == g.job.driver && g.lights && !studio {
+            w.env.lamp = bxr.Lamp {pos:s.point(v(0.0,1.77,-1.96)),color:v(11.2,10.7,8.5),reach:7.7}
+        }
+    }
+}

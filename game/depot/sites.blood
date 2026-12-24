@@ -1,0 +1,100 @@
+/// Finish schedule and the notices from each division's safety representative.
+namespace depot
+
+@derive(Copy)
+struct Paint {
+    // Pigments on independent surfaces, ordered from a distance to the driver's seat.
+    wall: u32, belt: u32, accent: u32, rack: u32, sky: u32, floor: u32
+}
+
+fn finish(wall: u32, belt: u32, accent: u32, rack: u32, sky: u32, floor: u32) -> Paint {
+    Paint { wall, belt, accent, rack, sky, floor }
+}
+
+fn scheme(site: u32) -> Paint {
+    match site {
+        1 => finish(0x94a5bc,0x253455,0x1cd4ed,0x2876d3,0x6bbfff,0x718198)
+        2 => finish(0xf7e1be,0x18377d,0x2b6eda,0x2559b3,0xffdea6,0xada28e)
+        3 => finish(0xe3c395,0x345047,0xe68129,0x14746a,0xffbc73,0x9c8d7a)
+        4 => finish(0x9bafbd,0x161929,0xef2028,0x2d5cb8,0xbadfff,0x7a828c)
+        5 => finish(0xf9dbd0,0x88385b,0xff91aa,0xba487a,0xffaeaf,0xb7a1a4)
+        6 => finish(0xe8ecb3,0x255445,0x9ad233,0x13805a,0xe6f3ac,0x929687)
+        7 => finish(0xf0e6d3,0x68372c,0xc89e47,0x276c75,0xffe3c0,0xaca594)
+        8 => finish(0x6db9cc,0x122a55,0x0ee3ef,0x118cb7,0x1eb9ff,0x50778a)
+        9 => finish(0xc6d0d8,0x243d76,0xff6118,0x235cc8,0x83cfff,0x898e94)
+        10 => finish(0xffda89,0x2967a7,0xef2c35,0x176cd2,0xffcbaa,0xa89777)
+        11 => finish(0xcbd9d3,0x265963,0x5bdfc0,0x007c96,0x88f6e7,0x7c979a)
+        12 => finish(0x74829f,0x22233e,0x9d63f9,0x4558e0,0x7762f4,0x505b76)
+        13 => finish(0xbdd3d3,0x184340,0x73fb58,0x078495,0x77f6b1,0x748d82)
+        14 => finish(0x9eabb6,0x353d44,0xff9708,0x297ad0,0xff9459,0x887f73)
+        15 => finish(0xb7c0c9,0x352b61,0x8c54ff,0x6753c9,0xbab4ff,0x7c849a)
+        16 => finish(0xc1e3f1,0x224878,0x67dffb,0x227ac3,0x80d9ff,0x91b6cd)
+        17 => finish(0xcdd89c,0x194536,0xf29638,0x1d8964,0xb0f58a,0x889781)
+        18 => finish(0xb58169,0x68152e,0xffbc38,0x3c65b7,0xff875e,0x816963)
+        19 => finish(0x8ca5b1,0x0e465a,0xff571d,0x1b738a,0x88bcd9,0x727d80)
+        20 => finish(0x8c6ba9,0x32254f,0xf037ac,0x3176cb,0xff79cb,0x857296)
+        21 => finish(0x866859,0x2a2026,0xff4d0c,0x23819b,0xff5d19,0x6c5852)
+        22 => finish(0xe5d7bf,0x173e42,0xd4ae5f,0x147877,0xfbb780,0x9a9083)
+        23 => finish(0x8b949c,0x212b39,0xffb926,0x2662ad,0xbecaff,0x777b82)
+        _ => finish(0xc9d4d6,0x244661,0xffa20b,0x126bca,0x9bd6ff,0x8a9296)
+    }
+}
+
+// The in-world marquees use the same names as the contract selector.
+fn division(site: u32) -> str {
+    match site {
+        1 => "CATHODE & SONS"
+        2 => "PIKE FINE CHINA"
+        3 => "FLATPACK ANNEX"
+        4 => "APEX MOTOR SALON"
+        5 => "TILL DEBT DO US PART"
+        6 => "LAST CHANCE GROCERIES"
+        7 => "MUSEUM OF NEAR MISSES"
+        8 => "WATER FEATURES UNLIMITED"
+        9 => "GATE DELAY INTERNATIONAL"
+        10 => "TIPTOP TOY WORKS"
+        11 => "TRANSPARENT ACCOUNTING"
+        12 => "ORBITAL FREIGHT DECK"
+        13 => "SUBLEVEL ZERO"
+        14 => "THE FLOATING FLOOR"
+        15 => "MOSTLY AUTOMATIC"
+        16 => "MINUS TWENTY LOGISTICS"
+        17 => "GROWING CONCERNS"
+        18 => "STANDING OVATION PROPS"
+        19 => "DRY DOCK THIRTEEN"
+        20 => "SPLIT DECISION LANES"
+        21 => "LAVA LAMP RESEARCH"
+        22 => "TOP FLOOR BENEFITS"
+        23 => "LIABILITY RESERVE"
+        _ => "INTAKE & DISTRIBUTION"
+    }
+}
+
+fn notice(site: u32) -> str {
+    match site {
+        1 => "REMOVE FORKS\nBEFORE REBOOT"
+        2 => "WE COUNT\nTHE PIECES"
+        3 => "SOME ASSEMBLY\nSTILL REQUIRED"
+        4 => "YOU DENT IT\nYOU LEASE IT"
+        5 => "NO CAKE TESTS\nON THE CLOCK"
+        6 => "NO SQUEEZING\nWITH FORKS"
+        7 => "PLEASE DON'T\nMAKE MORE ART"
+        8 => "WET FLOOR?\nCOUNT THE FISH"
+        9 => "CARGO MAY\nHAVE SHIFTED"
+        10 => "SMALL PARTS\nBY REQUEST"
+        11 => "AVOID MAKING\nSAND AGAIN"
+        12 => "SECURE ALL\nLOOSE MOONS"
+        13 => "IF IT WAVES\nWAVE BACK"
+        14 => "OUR FLOOR\nIS IN BETA"
+        15 => "ROBOTS HAVE\nRIGHT OF WAY"
+        16 => "KEEP FINGERS\nDEFROSTED"
+        17 => "DON'T FEED\nTHE ORCHIDS"
+        18 => "BREAK A LEG\nOFF THE CLOCK"
+        19 => "NO PARKING\nIN THE SEA"
+        20 => "SPARE THE\nOTHER DRIVER"
+        21 => "HOT FLOOR\nNO REFUNDS"
+        22 => "MIND THE\nGLASS CEILING"
+        23 => "ALL DAMAGES\nARE ON FILE"
+        _ => "HONK BEFORE\nREGRETTING IT"
+    }
+}

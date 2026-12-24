@@ -1,0 +1,106 @@
+namespace haul
+
+fn vase() -> Freight { Freight {
+    size: v(0.85, 1.1, 0.85), kg: 221.0, friction: 0.74, weak: 1.72, value: 2700000, material: 1, id: 0
+} }
+
+fn drive_for(mut a: Yard, c: Controls, n: u64) {
+    for _ in 0..n { a.notes.clear(); a.tick([c, Controls {}]) }
+}
+
+test "crash a rack and bill the cascade, not the particles" {
+    let a = Yard.new(4, 1, 16)
+    a.add_truck(v(1.42, 0.0, 6.0), 0.0, 0)
+    let k = a.shelf(math.Vec3.ZERO, 0.0)
+    for i in 1..4u64 { let _ = a.single(v(0.0, 0.55 + i.to_f32() * 2.1, 0.0), 0.0, vase(), k) }
+    drive_for(mut a, Controls {}, 120)
+    assert a.ledger.gross == 0
+    drive_for(mut a, Controls { gas: 1.0 }, 220)
+    drive_for(mut a, Controls {}, 290)
+    dbg(a.ledger.gross)
+    dbg(a.ledger.racks)
+    dbg(a.ledger.broken)
+    assert !a.items[k].active && a.persistent == 1
+    assert a.ledger.racks == 1 && a.ledger.broken >= 2
+    assert a.ledger.gross >= 5418600 && a.ledger.best >= 3
+    assert a.fragments.len() == 16
+    let sum: u64 = 0
+    for n in a.ledger.claims { sum += n.amount.to_u64() }
+    assert sum == a.ledger.gross
+    let paid = a.ledger.gross
+    drive_for(mut a, Controls {}, 180)
+    assert a.ledger.gross == paid
+    let _ = a.sweep(math.Vec3.ZERO, 36.0)
+    for d in a.fragments { assert !d.active }
+}
+
+test "container ruptures into liquid which settles and can be drained" {
+    let a = Yard.new(13, 0, 9)
+    let bottle = vase()
+    bottle.material = 3
+    let k = a.single(v(0.0, 2.7, 0.0), 0.0, bottle)
+    drive_for(mut a, Controls {}, 275)
+    assert !a.items[k].active
+    assert a.ledger.gross == 2700000
+    assert a.fluid.count() > 12
+    for i in 0..a.fluid.count() { assert a.fluid.position(i).y < 0.45 }
+    let n = a.sweep(math.Vec3.ZERO, 10.0)
+    assert n > 12 && a.fluid.count() == 0
+}
+
+test "each truck handles an entire work cycle and can be traded in" {
+    let p = bxr.phys.Physics.new()
+    let _ = floor(mut p)
+    for id in 0..MODELS.to_u64() {
+        let t = truck(mut p, math.Vec3.ZERO, 0.0, id.to_u32(), 1)
+        steps(mut p, mut t, Controls { gas: 0.55 }, 120)
+        assert t.s.pos.z < -0.5
+        steps(mut p, mut t, Controls { rise: 1.0, extend: 1.0, brake: true }, 140)
+        steps(mut p, mut t, Controls { tilt: 1.0 }, 40)
+        assert t.s.pos.is_finite() && t.s.lift > 0.34 && t.s.tilt > 0.06
+        if t.spec.reach > 0.0 { assert t.s.reach > 0.2 }
+        t.remove(mut p)
+        assert p.count() == 1 && p.link_count() == 0
+    }
+}
+
+test "a recovered rack is not billed twice" {
+    let a = Yard.new(23)
+    let r = a.shelf(v(3.0, 0.0, -1.0), 0.75)
+    a.collapse(r, math.Vec3.ZERO, true)
+    a.collapse(r, math.Vec3.ZERO)
+    assert a.persistent == 1 && a.ledger.gross == 0 && a.ledger.racks == 0
+}
+
+test "ballast and grip change the simulated result" {
+    let a = Yard.new(50)
+    let one = vase()
+    one.offset = -0.16
+    let i = a.single(v(0.0, 0.55, 0.0), 0.0, one)
+    assert a.p.center(a.items[i].body).x < -0.14
+    let j = a.single(v(2.0, 0.55, 0.0), 0.0, vase())
+    let both = v(2.0, 0.0, 0.0)
+    a.p.set_velocity(a.items[i].body, both, math.Vec3.ZERO)
+    a.p.set_velocity(a.items[j].body, both, math.Vec3.ZERO)
+    drive_for(mut a, Controls {}, 60)
+    assert a.items[i].pos.x > 0.1 && a.items[j].pos.x > 2.1
+}
+
+test "a conveyor accelerates a loaded skid through friction, stops without power and reverses" {
+    let a = Yard.new(19,1)
+    let belt = a.prop(BELT,v(0.0,0.08,0.0),v(9.0,0.16,1.65),0.0,0.38)
+    let (skid,box) = a.pair(v(0.0,0.16,0.0),0.0,Freight {size:v(1.08,0.83,0.95),kg:280.0})
+    for _ in 0..450u64 { a.tick([Controls {};2]) }
+    let x = a.items[skid].pos.x
+    assert x > 1.78 && x < 1.93
+    assert (a.items[box].pos.x-x).abs()<0.09
+    assert a.items[belt].pos.x.abs()<0.0001
+    a.power = false
+    for _ in 0..220u64 { a.tick([Controls {};2]) }
+    assert (a.items[skid].pos.x-x).abs()<0.11
+    a.power = true
+    a.belt_speed = -1.0
+    for _ in 0..200u64 { a.tick([Controls {};2]) }
+    assert a.items[skid].pos.x < x-0.59
+    assert a.ledger.gross == 0
+}

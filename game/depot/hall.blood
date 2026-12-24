@@ -1,0 +1,176 @@
+/// The hall is visual only. The caller owns the collision boundaries, load placements and vehicles.
+namespace depot
+
+@derive(Copy)
+enum Action { Spin, Pendulum, Shuttle, Speck, Weather, Pilot, Loop }
+
+@derive(Copy)
+struct Motion {
+    e: bxr.Entity
+    action: Action
+    origin: math.Vec3
+    base: math.Quat
+    amplitude: math.Vec3
+    speed: f32
+    phase: f32
+    tone: u32
+}
+
+@derive(Copy)
+struct Circuit { e: bxr.Entity, on: u32, off: u32 }
+
+/// One site. Its identity root owns every element including signs, lights and the exterior views.
+pub struct Hall {
+    pub root: bxr.Entity
+    priv site: u32
+    priv night: bool
+    priv blackout: bool = false
+    priv last: f32 = 0.0
+    priv cut: f32 = 0.0
+    priv stopped: f32 = 0.0
+    priv motion: Vec<Motion> = []
+    priv wiring: Vec<Circuit> = []
+}
+
+fn Hall.wire(mut h: Hall, w: bxr.World, e: bxr.Entity, off: u32) {
+    h.wiring.push(Circuit { e, on: w.color(e), off })
+}
+
+fn Hall.track(mut h: Hall, w: bxr.World, e: bxr.Entity, action: Action, amplitude: math.Vec3, speed: f32,
+    phase: f32 = 0.0, tone: u32 = WHITE) {
+    h.motion.push(Motion { e, action, origin: w.pos(e), base: w.rot(e), amplitude, speed, phase, tone })
+}
+
+fn dark_site(site: u32) -> bool {
+    site == 8 || site == 12 || site == 18 || site == 20 || site == 21 || site == 23
+}
+
+priv fn environment(site: u32, night: bool, blackout: bool) -> bxr.Env {
+    let c = scheme(site).sky
+    let hue = v((c>>16).to_f32(), ((c>>8)&255).to_f32(), (c&255).to_f32()).scale(1.0/255.0)
+    let env = bxr.Env {
+        sun_dir: v(-0.46,-0.84,-0.31)
+        sun_color: v(1.65,1.48,1.19).add(hue.scale(0.24))
+        sky_top: v(0.48,0.55,0.65).add(hue.scale(0.33))
+        sky_horizon: v(0.80,0.82,0.88).add(hue.scale(0.25))
+        sky_ground: v(0.37,0.35,0.34).add(hue.scale(0.18))
+        fog_start: 19.0, fog_end: 112.0
+    }
+    if night || dark_site(site) {
+        env.sun_color = v(0.45,0.52,0.70).add(hue.scale(0.64))
+        env.sky_top = v(0.17,0.20,0.27).add(hue.scale(0.36))
+        env.sky_horizon = v(0.12,0.15,0.24).add(hue.scale(0.24))
+        env.sky_ground = v(0.11,0.13,0.16).add(hue.scale(0.10))
+        env.fog_start = 16.0
+        env.fog_end = 85.0
+    }
+    if blackout {
+        env.sun_color = v(0.22,0.23,0.37)
+        env.sky_top = v(0.062,0.085,0.14)
+        env.sky_horizon = v(0.105,0.082,0.125)
+        env.sky_ground = v(0.048,0.032,0.044)
+        env.fog_start = 8.0
+        env.fog_end = 64.0
+    }
+    env.rooms[0] = bxr.Room { center: v(0.0,5.0,0.0), half: v(14.0,5.0,20.0) }
+    env
+}
+
+/// Builds one 28 m by 40 m hall facing -Z. Numbered loading doors line the -20 m wall.
+pub fn build(mut w: bxr.World, kit: Kit, site: u32, night: bool) -> Hall {
+    let a = origin(mut w, kit)
+    let id = if site < 24 { site } else { 0u32 }
+    let h = Hall { root: a.root, site: id, night }
+    w.env = environment(id,night,false)
+    let p = scheme(id)
+    let dark = night || dark_site(id)
+    let floor = a.part(mut w, if dark { kit.indoor } else { kit.ground }, kit.concrete, p.floor, math.Vec3.ZERO, math.Vec3.ONE)
+    w.set_color(floor,tint(p.floor,if night { 0.55 } else if dark { 0.78 } else { 1.0 }))
+    h.wire(w,floor,tint(p.floor,0.115))
+    ground_paint(mut w,a,p)
+    docks(mut w,a,p,mut h)
+    walls(mut w,a,p,mut h)
+    canopy(mut w,a,p,mut h)
+    gantry(mut w,a,p,mut h)
+    dust(mut w,a,mut h)
+    h.animate(mut w,0.0,false)
+    h
+}
+
+fn dust(mut w: bxr.World, a: Mount, mut h: Hall) {
+    // Small opaque motes in the clerestory light. No transparent layers to depth sort.
+    let weather = h.site == 16 || h.site == 21
+    let count = if weather { 84u64 } else { 44u64 }
+    for i in 0..count {
+        let x = ((i*37+11)%61).to_f32()*0.37 - 11.1
+        let z = ((i*29+3)%47).to_f32()*0.72 - 16.56
+        let y = 3.1+((i*17)%21).to_f32()*0.12
+        let size = (if weather { 0.022f32 } else { 0.012 })+0.002*(i%4).to_f32()
+        let c = if h.site == 21 { 0xff7e1c } else if h.site == 16 { WHITE } else { 0xb5b6ac }
+        let e = a.part(mut w,a.k.box,a.k.enamel,c,v(x,y,z),math.Vec3.splat(size),rz(i.to_f32()))
+        w.set_pickable(e,false)
+        if weather {
+            let speed = (if h.site == 16 { 0.087f32 } else { 0.171 })+0.012*(i%5).to_f32()
+            h.track(w,e,.Weather,v(0.526,size,0.401),speed,(i+1).to_f32()*0.618034,c)
+        } else {
+            h.track(w,e,.Speck,v(0.34,1.4,0.29),0.23+(i%5).to_f32()*0.048,i.to_f32()*2.37,c)
+        }
+    }
+}
+
+/// Absolute seconds keep animation stable across pause and resume. No allocation, including power cuts.
+pub fn Hall.animate(mut h: Hall, mut w: bxr.World, time: f32, blackout: bool) {
+    if !w.alive(h.root) { return }
+    if time < h.last { h.stopped = 0.0; h.cut = time }
+    h.last = time
+    if blackout != h.blackout {
+        if blackout { h.cut = time } else { h.stopped += time-h.cut }
+        h.blackout = blackout
+        w.env = environment(h.site,h.night,blackout)
+        for lamp in h.wiring { w.set_color(lamp.e, if blackout { lamp.off } else { lamp.on }) }
+    }
+    // The game can override the single lamp with its headlights after this call.
+    // Reset it each frame, including the first frame after the driver switches them off.
+    w.env.lamp = if blackout {
+        bxr.Lamp { pos: v(0.0,2.72,-18.0), color: v(7.6,0.61,0.26), reach: 7.50 }
+    } else { bxr.Lamp {} }
+    // Driven equipment stops in place. Fish, air currents and battery signals keep moving.
+    let active = (if blackout { h.cut } else { time })-h.stopped
+    for item in h.motion {
+        let clock = match item.action {
+            .Pilot | .Speck | .Weather | .Loop => time
+            .Pendulum => if h.site == 10 || h.site == 15 { active } else { time }
+            .Spin | .Shuttle => active
+        }
+        let t = clock*item.speed + item.phase
+        let a = item.amplitude
+        let e = item.e
+        match item.action {
+            .Spin => w.set_rot(e,item.base.mul(math.Quat.from_axis_angle(a,t)))
+            .Pendulum => w.set_rot(e,item.base.mul(rz(std.f32.sin(t)*a.z)))
+            .Shuttle => w.set_pos(e,item.origin.add(a.scale(std.f32.sin(t))))
+            .Loop => w.set_pos(e,item.origin.add(v(a.x*std.f32.sin(t),a.y*std.f32.cos(t),a.z*std.f32.cos(t))))
+            .Pilot => {
+                let glow = 0.53 + 0.45*std.f32.sin(t)
+                w.set_color(e,tint(if blackout { RED } else { item.tone },glow))
+            }
+            .Weather => {
+                // Shrink out of sight at the seam so a rising spark or falling flake never pops.
+                let f = t-std.f32.floor(t)
+                let life = 0.007 + std.f32.min(1.0,6.0*std.f32.min(f,1.0-f))
+                let ember = h.site == 21
+                let y = 1.14 + 6.95*(if ember { f } else { 1.0-f })
+                let x = item.origin.x+a.x*std.f32.cos(t*5.51)
+                let z = item.origin.z+a.z*std.f32.sin(t*7.23)
+                w.set_pos(e,v(x,y,z))
+                w.set_scale(e,math.Vec3.splat(a.y*life))
+                w.set_color(e,tint(item.tone,if ember { 1.0-0.67*f } else if blackout { 0.062 } else { 0.68 }))
+            }
+            .Speck => {
+                let lift = std.f32.sin(t)
+                w.set_pos(e,item.origin.add(v(a.x*std.f32.cos(0.61*t),a.y*lift,a.z*std.f32.sin(1.53*t))))
+                w.set_color(e,tint(item.tone,if blackout { 0.045 } else { 0.49 + lift*0.39 }))
+            }
+        }
+    }
+}

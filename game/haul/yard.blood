@@ -1,0 +1,289 @@
+/// Stable indices tie the forklift, billing ledger, replay and scenery to
+/// the same item across a shift. Removed physics handles never get reused.
+namespace haul
+
+pub const NONE: u64 = 0xffff_ffff
+pub const SKID: u32 = 1
+pub const STOCK: u32 = 2
+pub const RACK: u32 = 3
+pub const POST: u32 = 4
+pub const TRAILER: u32 = 5
+pub const BLOCK: u32 = 6
+pub const ROBOT: u32 = 7
+pub const BELT: u32 = 8
+pub const LIFT: u32 = 9
+pub const BARGE: u32 = 10
+pub const GATE: u32 = 11
+pub const BALL: u32 = 12
+pub const PIN: u32 = 13
+pub const SIGN: u32 = 14
+pub const FLOAT: u32 = 15
+pub const HORSE: u32 = 16
+pub const STAND: u32 = 17
+
+pub const IMPACT: u32 = 1
+pub const CRUSH: u32 = 2
+pub const FRACTURE: u32 = 3
+pub const COLLAPSE: u32 = 4
+pub const SWEEP: u32 = 5
+pub const SPILL: u32 = 6
+pub const DELIVERY: u32 = 7
+pub const LEVEL: u32 = 8
+pub const ALERT: u32 = 9
+pub const RESET: u32 = 10
+pub const BLAST: u32 = 11
+pub const LOST: u32 = 12
+
+@derive(Copy)
+pub struct Object {
+    pub kind: u32
+    pub body: bxr.phys.BodyId
+    pub origin: math.Vec3
+    pub pos: math.Vec3
+    pub rot: math.Quat = math.Quat.IDENTITY
+    pub yaw: f32 = 0.0
+    pub size: math.Vec3 = math.Vec3.ONE
+    pub spec: Freight = Freight { size: math.Vec3.ONE, kg: 0.0 }
+    pub active: bool = true
+    pub broken: bool = false
+    pub damage: f32 = 0.0
+    pub dent: f32 = 0.0
+    pub rattle: f32 = 0.0
+    pub strain: f32 = 0.0
+    pub hit: f32 = -1.0
+    pub task: u64 = NONE
+    pub rest: u64 = NONE
+    pub code: u32 = 0
+    pub phase: f32 = 0.0
+    pub span: f32 = 0.0
+    pub surface: f32 = 0.0
+    pub travel: f32 = 0.0
+    pub drift: math.Vec3 = math.Vec3.ZERO
+    pub rescued: bool = false
+}
+
+@derive(Copy)
+pub struct Note {
+    pub kind: u32
+    pub index: u64 = NONE
+    pub pos: math.Vec3
+    pub speed: f32 = 0.0
+    pub amount: u32 = 0
+    pub combo: u32 = 0
+    pub time: f32 = 0.0
+    pub code: u32 = 0
+}
+
+@derive(Copy)
+pub struct Fragment {
+    pub body: bxr.phys.BodyId
+    pub size: math.Vec3
+    pub born: f32
+    pub kind: u32
+    pub color: u32
+    pub id: u32
+    pub pos: math.Vec3
+    pub rot: math.Quat = math.Quat.IDENTITY
+    pub active: bool = true
+}
+
+pub struct Books {
+    pub gross: u64 = 0
+    pub chaos: u64 = 0
+    pub precision: u32 = 0
+    pub last: f32 = -10.0
+    pub combo: u32 = 0
+    pub best: u32 = 0
+    pub broken: u32 = 0
+    pub racks: u32 = 0
+    pub swept: u32 = 0
+    pub eggs: u32 = 0
+    pub claims: Vec<Note> = []
+}
+
+pub fn Books.charge(mut b: Books, move note: Note) -> Note {
+    let n = note
+    if n.amount == 0 { return n }
+    b.gross += n.amount.to_u64()
+    b.combo = if n.time - b.last < 2.3 { std.num.min(64u32, b.combo + 1) } else { 1 }
+    b.best = std.num.max(b.best, b.combo)
+    b.chaos += (30 + std.f32.sqrt(n.amount.to_f32()).to_u64()) * b.combo.to_u64()
+    b.last = n.time
+    n.combo = b.combo
+    if b.claims.len() < 2048 { b.claims.push(n) }
+    n
+}
+
+pub struct Yard {
+    pub p: bxr.phys.Physics
+    pub trucks: Vec<Truck> = []
+    pub items: Vec<Object> = []
+    pub fragments: Vec<Fragment> = []
+    pub fluid: bxr.fluid.Fluid
+    pub notes: Vec<Note> = []
+    pub ledger: Books = Books {}
+    pub time: f32 = 0.0
+    pub limit: u64 = 84
+    pub quality: u32 = 1
+    pub seed: u32 = 42
+    pub boost: bool = false
+    pub last_bump: f32 = -1.0
+    pub last_bill: f32 = -1.0
+    pub belt_speed: f32 = 1.0
+    pub confused: bool = false
+    pub power: bool = true
+    pub insured: bool = false
+    pub persistent: u32 = 0
+    pub racks: u32 = 0
+    pub swept: f32 = -1.0
+    pub fragment_no: u32 = 0
+    pub cleanup: bool = false
+    pub magnet: bool = false
+    hits: Vec<bxr.phys.Touch> = []
+    at_slot: Vec<u64> = []
+    next: u64 = 0
+}
+
+pub fn Yard.new(seed: u32, quality: u32 = 1, limit: u64 = 86) -> Yard {
+    let fluid = bxr.fluid.Fluid.new(bxr.fluid.Spec {
+        spacing: 0.165, lo: v(-14.1, -0.4, -20.1), hi: v(14.1, 9.2, 20.1)
+        viscosity: 0.20, grip: 0.22, max_speed: 9.5, rounds: 2
+    }, if quality == 0 { 74 } else if quality == 1 { 148 } else { 224 })
+    fluid.shells.push(bxr.fluid.Shell.new([math.Vec2.new(0.0, -0.015), math.Vec2.new(27.0, -0.015)], 0.001, false))
+    let p = bxr.phys.Physics.new()
+    p.substeps = if quality == 0 { 3 } else if quality == 2 { 6 } else { 4 }
+    let _ = floor(mut p)
+    for i in 0..2u64 {
+        let sign: f32 = if i == 0 { 1.0 } else { -1.0 }
+        let _ = barrier(mut p, v(sign * 14.0, 4.0, 0.0), v(0.36, 8.0, 40.0))
+        let _ = barrier(mut p, v(0.0, 4.0, sign * 20.0), v(28.0, 8.0, 0.36))
+    }
+    let a = Yard { p, fluid, seed, quality, limit: std.num.min(limit, 240u64) }
+    a.items.reserve(184)
+    a.at_slot.reserve(768)
+    a.trucks.reserve(2)
+    a.fragments.reserve(a.limit)
+    a.hits.reserve(96)
+    a.notes.reserve(64)
+    a.ledger.claims.reserve(160)
+    a
+}
+
+@overflow(wrap)
+pub fn Yard.random(mut a: Yard) -> f32 {
+    a.seed = a.seed * 1664525 + 1013904223
+    (a.seed >> 8).to_f32() / 16777216.0
+}
+
+pub fn Yard.register(mut a: Yard, item: Object) -> u64 {
+    let index = a.items.len()
+    a.items.push(item)
+    let slot = item.body.slot.to_u64()
+    while a.at_slot.len() <= slot { a.at_slot.push(NONE) }
+    a.at_slot[slot] = index
+    index
+}
+
+pub fn Yard.find(a: Yard, body: bxr.phys.BodyId) -> u64 {
+    let i = body.slot.to_u64()
+    if i >= a.at_slot.len() { return NONE }
+    let k = a.at_slot[i]
+    if k >= a.items.len() || !a.items[k].active || a.items[k].body != body { return NONE }
+    k
+}
+
+pub fn Yard.remove(mut a: Yard, index: u64) {
+    if index >= a.items.len() || !a.items[index].active { return }
+    let item = a.items[index]
+    a.p.remove(item.body)
+    a.items[index].active = false
+    a.at_slot[item.body.slot.to_u64()] = NONE
+}
+
+pub fn Yard.add_truck(mut a: Yard, at: math.Vec3, yaw: f32, id: u32, tune: Tuning = Tuning {}) {
+    let t = truck(mut a.p, at, yaw, id, a.trucks.len().to_u32() + 1, tune)
+    a.trucks.push(t)
+}
+
+pub fn Yard.replace(mut a: Yard, i: u64, pos: math.Vec3, yaw: f32, id: u32, tune: Tuning) {
+    if i >= a.trucks.len() { return }
+    a.trucks[i].remove(mut a.p)
+    a.trucks[i] = truck(mut a.p, pos, yaw, id, i.to_u32() + 1, tune)
+}
+
+pub fn Yard.pair(mut a: Yard, at: math.Vec3, yaw: f32, spec: Freight, task: u64 = NONE, rest: u64 = NONE) -> (u64, u64) {
+    let rot = math.Quat.from_rotation_y(yaw)
+    let deck = pallet(mut a.p, at, yaw)
+    let k = a.register(Object { kind: SKID, body: deck, pos: at, rot, origin: at, yaw, task, rest, size: v(1.44, DECK, 1.20) })
+    let pos = at.add(v(0.0, DECK + spec.size.y * 0.5, 0.0))
+    let body = cargo(mut a.p, pos, spec, yaw)
+    let j = a.register(Object { kind: STOCK, body, pos, rot, origin: pos, size: spec.size, yaw, task, rest: k, spec })
+    (k, j)
+}
+
+/// Reuse the same manifest slots after a spill. Replacing a load must not
+/// exhaust the level, invalidate upper stack targets or grow each replay frame.
+pub fn Yard.refill(mut a: Yard, skid: u64, stock: u64, at: math.Vec3, rest: u64) {
+    let box = a.items[stock].spec
+    let task = a.items[skid].task
+    a.remove(stock)
+    a.remove(skid)
+    let deck = pallet(mut a.p,at)
+    let pos = at.add(v(0.0,DECK+box.size.y*0.5,0.0))
+    let goods = cargo(mut a.p,pos,box)
+    a.items[skid] = Object {kind:SKID, body:deck, origin:at, pos:at, task, rest, size:v(1.44,DECK,1.20)}
+    a.items[stock] = Object {kind:STOCK, body:goods, origin:pos, pos, task, rest:skid, spec:box, size:box.size}
+    while a.at_slot.len() <= std.num.max(deck.slot,goods.slot).to_u64() { a.at_slot.push(NONE) }
+    a.at_slot[deck.slot.to_u64()] = skid
+    a.at_slot[goods.slot.to_u64()] = stock
+}
+
+pub fn Yard.single(mut a: Yard, pos: math.Vec3, yaw: f32, spec: Freight, rest: u64 = NONE) -> u64 {
+    let body = cargo(mut a.p, pos, spec, yaw)
+    a.register(Object { kind: STOCK, body, pos, rot: math.Quat.from_rotation_y(yaw), origin: pos, size: spec.size, yaw, rest, spec })
+}
+
+pub fn Yard.shelf(mut a: Yard, at: math.Vec3, yaw: f32) -> u64 {
+    let rot = math.Quat.from_rotation_y(yaw)
+    let body = a.p.add_pieces(bxr.phys.Body { shape: .Nothing, pos: at, rot, kind: .Static }, [
+        piece(-1.445, 3.225, -0.67, 0.11, 6.45, 0.11, 18.0)
+        piece( 1.445, 3.225, -0.67, 0.11, 6.45, 0.11, 18.0)
+        piece(-1.445, 3.225, 0.67, 0.11, 6.45, 0.11, 18.0)
+        piece( 1.445, 3.225, 0.67, 0.11, 6.45, 0.11, 18.0)
+        piece(0.0, 2.035, 0.0, 2.99, 0.13, 1.42, 26.0)
+        piece(0.0, 4.135, 0.0, 2.99, 0.13, 1.42, 26.0)
+        piece(0.0, 6.235, 0.0, 2.99, 0.13, 1.42, 26.0)
+    ])
+    let code = a.racks
+    a.racks += 1
+    a.register(Object { kind: RACK, body, pos: at, rot, origin: at, yaw, size: v(3.0, 6.45, 1.45), code })
+}
+
+pub fn Yard.trailer(mut a: Yard, at: math.Vec3, yaw: f32 = 0.0) -> u64 {
+    let rot = math.Quat.from_rotation_y(yaw)
+    let body = a.p.add_pieces(bxr.phys.Body { shape: .Nothing, pos: at, rot, kind: .Static }, [
+        piece(0.0, 0.38, -2.0, 3.34, 0.76, 4.0, 100.0)
+        piece(-1.61, 2.38, -2.0, 0.12, 3.24, 4.0, 30.0)
+        piece(1.61, 2.38, -2.0, 0.12, 3.24, 4.0, 30.0)
+        piece(0.0, 2.38, -4.0, 3.34, 3.24, 0.12, 30.0)
+        piece(0.0, 4.06, -2.0, 3.34, 0.12, 4.0, 30.0)
+    ])
+    a.register(Object { kind: TRAILER, body, pos: at, rot, origin: at, yaw, size: v(3.34, 4.12, 4.0) })
+}
+
+pub fn Yard.prop(mut a: Yard, kind: u32, pos: math.Vec3, size: math.Vec3, yaw: f32 = 0.0, span: f32 = 0.0, phase: f32 = 0.0) -> u64 {
+    let rot = math.Quat.from_rotation_y(yaw)
+    let mobile = kind == BELT || kind == ROBOT || kind == GATE || kind == LIFT || kind == BARGE || kind == HORSE
+    let fixed = kind == BLOCK || kind == STAND
+    let ball = kind == BALL || kind == FLOAT
+    let mass: f32 = if kind == BALL { 7.24 } else if kind == PIN { 2.1 } else if kind == FLOAT { 12.0 } else { 35.0 }
+    let body = a.p.add(bxr.phys.Body {
+        pos, rot
+        kind: if fixed { .Static } else if mobile { .Kinematic } else { .Dynamic }
+        shape: if ball { .Sphere { radius: size.x * 0.5 } } else { .Box { half: size.scale(0.5) } }
+        mass, friction: if kind == BELT { 1.2 } else { 0.7 }
+        restitution: if kind == FLOAT { 0.84 } else if ball { 0.37 } else { 0.075 }
+        gravity: if kind == FLOAT { 0.29 } else { 1.0 }, linear_damping: if ball { 0.26 } else { 0.06 }
+    })
+    a.register(Object { kind, body, pos, rot, size, origin: pos, yaw, span, phase })
+}

@@ -1,0 +1,126 @@
+/// High-clearance silhouettes for the industrial and specialty halls.
+namespace depot
+
+fn industrial_sign(mut w: bxr.World, a: Mount, p: Paint, mut h: Hall, side: u64) {
+    let d = sign_at(side)
+    match h.site {
+        12 => {
+            a.block(mut w,0x191831,0.0,0.0,0.0,4.086,1.298,0.213)
+            for i in 0..8u64 {
+                let x = i.to_f32()*0.481-1.692
+                a.lens(mut w,if i%2 == 0 { p.accent } else { p.sky },x,0.0,0.119,0.064,1.051,0.061,rz(0.327*d))
+            }
+            a.orb(mut w,0x538bf0,0.0,0.0,0.458,1.263,1.263,1.263)
+            a.rim(mut w,CREAM,0.0,0.0,0.458,2.235,rz(0.297*d).mul(rx(0.267)))
+        }
+        13 => {
+            a.block(mut w,INK,0.0,0.0,0.0,4.182,1.229,0.241)
+            let wave = [0.0f32,0.0,0.0,0.18,-0.32,0.48,-0.204,0.0,0.0,0.0]
+            for i in 0..9u64 {
+                let x = 0.417*i.to_f32()-1.877
+                let y0 = wave[i]
+                let y1 = wave[i+1]
+                let len = std.f32.hypot(0.417,y1-y0)
+                a.lens(mut w,p.accent,x+0.208,(y0+y1)*0.5,0.131,len+0.049,0.068,0.044,rz(std.f32.atan2(y1-y0,0.417)))
+            }
+            let scanner = a.part(mut w,a.k.box,a.k.light,CREAM,v(0.0,0.0,0.171),v(0.048,1.057,0.053))
+            h.track(w,scanner,.Shuttle,v(1.811,0.0,0.0),0.961)
+        }
+        14 => {
+            for j in 0..3u64 {
+                let x = (j.to_f32()-1.0)*1.379
+                a.tube(mut w,STEEL,x,0.512,0.0,0.178,1.394)
+                let plate = a.at(mut w,x,-0.074,0.0)
+                plate.coat(mut w,GOLD,0.0,0.0,0.0,1.286,0.363,0.316)
+                let _ = plate.part(mut w,a.k.hatching,a.k.structure,INK,v(0.0,0.0,0.161),v(1.271,0.316,1.0))
+                h.track(w,plate.root,.Shuttle,v(0.0,0.43,0.0),0.786,j.to_f32()*2.186)
+            }
+        }
+        15 => {
+            a.block(mut w,STEEL,0.0,0.528,0.0,4.163,0.211,0.269)
+            let parcel = a.at(mut w,0.0,-0.117,0.0)
+            parcel.block(mut w,p.accent,0.0,0.479,0.0,1.429,0.244,0.537)
+            parcel.block(mut w,0xca9252,0.0,-0.077,0.0,1.315,0.899,0.849)
+            parcel.face(mut w,0xffdeae,0.0,-0.074,0.435,0.234,0.894)
+            h.track(w,parcel.root,.Shuttle,v(1.329*d,0.0,0.0),0.609)
+        }
+        16 => {
+            a.fillet(mut w,0xcdeeff,0.0,0.462,0.0,4.282,0.487,0.37,0.153)
+            for i in 0..11u64 {
+                let x = (i.to_f32()-5.0)*0.376
+                let length = 0.392+0.11*((i*3+side)%7).to_f32()
+                a.funnel(mut w,0x9ce4fa,x,0.29-0.5*length,0.0,0.264,length,0.251,rx(PI))
+            }
+        }
+        17 => {
+            a.block(mut w,0x6e4b25,0.0,0.498,0.0,4.208,0.236,0.245)
+            for i in 0..7u64 {
+                let x = (i.to_f32()-3.0)*0.612
+                let swing = a.at(mut w,x,0.416,0.0)
+                let q = rz(-1.221+0.355*sign_at(i%2)).mul(rx(0.627))
+                let _ = swing.part(mut w,a.k.leaf,a.k.leaves,if i%2 == 0 { 0x2f9d4f } else { 0x61b12b },
+                    math.Vec3.ZERO,v(0.644,0.427,1.123),q)
+                h.track(w,swing.root,.Pendulum,v(0.0,0.0,0.067),0.841,i.to_f32())
+            }
+        }
+        18 => {
+            for i in 0..4u64 {
+                let x = (i.to_f32()-1.5)*1.063
+                a.orb(mut w,0xb6142f,x,0.457,0.0,1.59,0.829,0.826)
+                let length = 0.26+0.291*(i%2).to_f32()
+                a.tube(mut w,GOLD,x,0.244-length*0.5,0.0,0.034,length)
+                let e = a.part(mut w,a.k.star,a.k.light,p.accent,v(x,0.21-length,0.0),math.Vec3.splat(0.739))
+                h.track(w,e,.Pilot,math.Vec3.ZERO,1.265,i.to_f32(),p.accent)
+            }
+        }
+        19 => {
+            a.block(mut w,p.accent,0.0,0.641,0.0,4.267,0.166,0.211)
+            for j in 0..3u64 {
+                let x = (j.to_f32()-1.0)*1.32
+                a.tube(mut w,ZINC,x,0.379,0.0,0.076,0.626)
+                a.rim(mut w,0xff8526,x,-0.151,0.0,1.016,rx(HALF))
+                for i in 0..2u64 {
+                    a.face(mut w,CREAM,x+0.465*sign_at(i),-0.151,0.049,0.131,0.209)
+                    a.face(mut w,CREAM,x,-0.151+0.465*sign_at(i),0.049,0.209,0.131)
+                }
+            }
+        }
+        20 => {
+            for j in 0..4u64 {
+                let x = (j.to_f32()-1.5)*1.011
+                for i in 0..2u64 {
+                    let e = a.part(mut w,a.k.box,a.k.light,0xff428c,v(x,0.246*sign_at(i),0.0),v(0.224,0.833,0.165),rz(-0.74*d*sign_at(i)))
+                    h.track(w,e,.Pilot,math.Vec3.ZERO,2.458,j.to_f32()*d,if j%2 == 0 { p.accent } else { 0x42ddfa })
+                }
+            }
+        }
+        21 => {
+            a.block(mut w,INK,0.0,0.0,0.0,4.328,1.059,0.236)
+            for j in 0..11u64 {
+                let x = (j.to_f32()-5.0)*0.382
+                let e = a.part(mut w,a.k.quad,a.k.light,ORANGE,v(x,0.0,0.129),v(0.222,0.731,1.0),rz(-0.339*d))
+                h.track(w,e,.Pilot,math.Vec3.ZERO,1.76,x,0xff440b)
+            }
+        }
+        22 => {
+            // Suspended brass lights, staggered like the lobby chandeliers.
+            for i in 0..3u64 {
+                let x = (i.to_f32()-1.0)*1.202
+                let y: f32 = if i == 1 { -0.18 } else { 0.144 }
+                a.tube(mut w,p.accent,x,0.671+y*0.5,0.0,0.051,1.243-y)
+                let e = a.part(mut w,a.k.globe,a.k.light,0xffe0ac,v(x,y,0.0),math.Vec3.splat(0.677))
+                h.wire(w,e,tint(COAL))
+                a.rim(mut w,p.accent,x,y,0.0,1.081,rx(HALF))
+            }
+        }
+        _ => {
+            a.fillet(mut w,0x485366,0.0,0.0,0.0,4.261,1.196,0.283,0.067)
+            for i in 0..6u64 {
+                let x = (i.to_f32()-2.5)*0.694
+                a.tube(mut w,COAL,x,0.0,0.181,0.593,0.201,rx(HALF))
+                a.tube(mut w,ZINC,x,0.0,0.287,0.381,0.111,rx(HALF))
+                a.face(mut w,INK,x,0.0,0.357,0.268,0.046,0.96*i.to_f32())
+            }
+        }
+    }
+}

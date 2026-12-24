@@ -1,0 +1,237 @@
+namespace crew
+
+// Measure the vertex buffers the host will actually receive, including hidden details.
+fn capture(w: bxr.World, mesh: u32) -> bxr.geo.Mesh {
+    let info = [0u32; 5]
+    w.mesh_info(mesh, mut info)
+    let m = bxr.geo.Mesh {
+        verts: Vec.filled(info[0].to_u64() * bxr.abi.VERTEX_STRIDE, 0.0)
+        indices: Vec.filled(info[1].to_u64(), 0)
+    }
+    w.copy_mesh(mesh, mut m.verts, mut m.indices)
+    m
+}
+
+test "outward winding and normalised normals for all crew meshes" {
+    let w = bxr.World.new()
+    let k = Kit.new(mut w)
+    assert w.count() == 0
+    for i in 0..w.mesh_count() {
+        let m = capture(w, i.to_u32())
+        if i == k.pivot.mesh.raw.to_u64() {
+            assert m.vertex_count() == 0 && m.triangle_count() == 0
+            continue
+        }
+        assert m.triangle_count() > 0 && m.indices.len() % 3 == 0
+        assert m.volume() > 0.0
+        for j in 0..m.vertex_count() {
+            assert m.position(j).is_finite()
+            assert (m.normal(j).length_sq() - 1.0).abs() < 0.001
+        }
+        for t in 0..m.triangle_count() {
+            let a = m.indices[t*3].to_u64()
+            let b = m.indices[t*3+1].to_u64()
+            let c = m.indices[t*3+2].to_u64()
+            let n = m.position(b).sub(m.position(a)).cross(m.position(c).sub(m.position(a)))
+            let outward = m.normal(a).add(m.normal(b)).add(m.normal(c))
+            if n.dot(outward) <= 0.0 { dbg("mesh $i triangle $t") }
+            assert n.dot(outward) > 0.0
+        }
+    }
+}
+
+test "all eight employees fit the rig and rendering budgets" {
+    let w = bxr.World.new()
+    let k = Kit.new(mut w)
+    let mats = w.material_count()
+    let mesh_count = w.mesh_count()
+    let meshes: Vec<bxr.geo.Mesh> = Vec.from_fn(mesh_count, { i => capture(w, i.to_u32()) })
+    let groups = Vec.filled<bool>(mesh_count*mats,false)
+    let good = true
+    for id in 0..8u32 {
+        let p = build(mut w,k,id)
+        assert w.rot(p.root) == math.Quat.IDENTITY && w.pos(p.root) == math.Vec3.ZERO
+        assert w.scale(p.root) == math.Vec3.ONE
+        assert w.parent_of(p.root) is .None
+        let triangles = 0u64
+        let bounds = math.Aabb.EMPTY
+        for i in 0..w.slots() {
+            let .Some(e) = w.entity_at(i) else { continue }
+            if e != p.root { assert w.parent_of(e) is .Some(_) }
+            let mesh = w.mesh_of(e).raw.to_u64()
+            groups[mesh*mats+w.material_of(e).raw.to_u64()] = true
+            // A half-lidded eye can open to a full circle during an incident.
+            let heavy = if mesh == k.lid.mesh.raw.to_u64() { k.spot.mesh.raw.to_u64() } else { mesh }
+            triangles += meshes[heavy].triangle_count()
+            let scale = w.world_scale(e)
+            let rot = w.world_rot(e)
+            assert !w.pickable(e)
+            assert scale.x > 0.0 && scale.y > 0.0 && scale.z > 0.0
+            assert (rot.length_sq()-1.0).abs() < 0.001
+            let transform = math.Transform.from_scale_rotation_translation(scale,rot,w.world_pos(e))
+            for j in 0..meshes[mesh].vertex_count() {
+                let point = transform.transform_point3(meshes[mesh].position(j))
+                assert point.is_finite()
+                bounds = bounds.expand(point)
+            }
+        }
+        let height = bounds.max.y
+        let lo = bounds.min
+        let hi = bounds.max
+        dbg("employee $id: ${w.count()} entities, $triangles triangles, $height m. Bounds ${lo.x} ${lo.y} ${lo.z} to ${hi.x} ${hi.y} ${hi.z}")
+        if height < 1.65 || height > 1.9 || lo.y.abs() > 0.0001 { good = false }
+        if w.count() >= 160 || triangles >= 10000 { good = false }
+        w.despawn(p.root)
+        assert w.count() == 0 && !w.alive(p.root)
+    }
+    let used = 0u64
+    for present in groups { if present { used += 1 } }
+    dbg("$mats materials and $used mesh/material groups, including the empty pivot")
+    assert w.material_count() == mats && w.mesh_count() == mesh_count
+    assert mats < 10 && used < 24 && good
+}
+
+test "the root remains caller-owned through speech and alarm with no warm allocations" {
+    let w = bxr.World.new()
+    let k = Kit.new(mut w)
+    for id in 0..8u32 {
+        let p = build(mut w,k,id)
+        let at = v(2.0,0.4,-4.7)
+        let yaw = ry(-0.72)
+        w.set_pos(p.root,at)
+        w.set_rot(p.root,yaw)
+        p.animate(mut w,0.0,0.0,false)
+        let start = w.world_pos(p.left.hand)
+        let breath = w.pos(p.spine)
+        let look = w.rot(p.face.head)
+        let count = std.perf.heap_allocs()
+        for i in 0..240u64 {
+            let alarm = std.f32.sin(i.to_f32()*0.048)*1.5
+            p.animate(mut w,i.to_f32()/45.0,alarm,i%2 == 1)
+            assert w.rot(p.root) == yaw && w.pos(p.root) == at
+            assert w.world_pos(p.right.hand).is_finite() && w.world_pos(p.left.hand).is_finite()
+            assert (w.world_rot(p.right.hand).length_sq()-1.0).abs() < 0.001
+            assert (w.world_rot(p.left.hand).length_sq()-1.0).abs() < 0.001
+        }
+        assert std.perf.heap_allocs() == count
+        p.animate(mut w,1.0,1.0,true)
+        assert w.world_pos(p.left.hand).distance(start) > 0.035
+        assert w.pos(p.spine) != breath && w.rot(p.face.head) != look
+        assert w.shown(p.face.open)
+        p.animate(mut w,0.0,-1.0,false)
+        assert w.world_pos(p.left.hand).distance(start) < 0.00001
+        assert w.pos(p.spine) == breath && w.rot(p.face.head) == look
+        assert !w.shown(p.face.open)
+        w.despawn(p.root)
+    }
+}
+
+test "Nico keeps both hands on the parcel as the alarm rises and falls" {
+    let w = bxr.World.new()
+    let k = Kit.new(mut w)
+    let p = build(mut w,k,5)
+    w.set_rot(p.root,ry(1.03))
+    for i in 0..256u64 {
+        let t = i.to_f32()/48.0
+        p.animate(mut w,t,0.5+0.5*std.f32.sin(t*2.7),true)
+        let span = w.world_rot(p.left.hand).mul_vec3(v(0.33,0.0,0.0))
+        let far = w.world_pos(p.left.hand).add(span)
+        assert far.distance(w.world_pos(p.right.hand)) < 0.00002
+    }
+}
+
+test "eight animated people share draws and stay out of the pointer ray" {
+    let w = bxr.World.new()
+    let k = Kit.new(mut w)
+    let people: Vec<Person> = []
+    for id in 0..8u32 {
+        let p = build(mut w,k,id)
+        w.set_pos(p.root,v((id.to_f32()-3.5)*1.24,-0.85,-8.0))
+        people.push(p)
+    }
+    let f = bxr.input.Frame.decode(Vec.filled<f32>(bxr.abi.IN_WORDS,0.0))
+    f.view_count = 1
+    f.views[0] = bxr.input.View {
+        view: math.Mat4.IDENTITY
+        proj: math.Mat4.perspective_rh_no(1.3,1.3,0.05,100.0)
+    }
+    let out = Vec.filled<u32>(bxr.abi.OUT_WORDS,0)
+    let inst = Vec.filled<f32>(bxr.abi.INSTANCE_STRIDE*1280,0.0)
+    let draws = Vec.filled<u32>(bxr.abi.DRAW_STRIDE*24,0)
+    let events = Vec.filled<u32>(bxr.abi.EVENT_STRIDE*8,0)
+    let env = Vec.filled<f32>(bxr.abi.ENV_WORDS,0.0)
+    w.finish(f,mut out,mut inst,mut draws,mut events,mut env)
+    let before = std.perf.heap_allocs()
+    for i in 0..48u64 {
+        w.begin()
+        let time = i.to_f32()*0.143
+        for j in 0..people.len() {
+            people[j].animate(mut w,time,0.5+0.5*std.f32.sin(time+j.to_f32()),i%4 == j%4)
+        }
+        w.finish(f,mut out,mut inst,mut draws,mut events,mut env)
+        assert out[bxr.abi.OUT_DRAWS] < 24 && out[bxr.abi.OUT_INSTANCES] > 600
+        assert out[bxr.abi.OUT_TRIANGLES] < 80000 && out[bxr.abi.OUT_CULLED] == 0
+        assert w.dropped() == 0
+    }
+    assert std.perf.heap_allocs() == before
+    dbg("cast frame ${out[bxr.abi.OUT_DRAWS]} draws, ${out[bxr.abi.OUT_INSTANCES]} instances, ${out[bxr.abi.OUT_TRIANGLES]} triangles")
+    for p in people {
+        assert w.pick(math.Vec3.ZERO,w.world_pos(p.face.head),15.0) is .None
+        w.set_shown(p.root,false)
+    }
+    w.finish(f,mut out,mut inst,mut draws,mut events,mut env)
+    assert out[bxr.abi.OUT_DRAWS] == 0 && out[bxr.abi.OUT_INSTANCES] == 0
+    w.clear()
+    let substitute = build(mut w,k,std.u32.MAX)
+    assert substitute.id == 0 && w.alive(substitute.root)
+    for p in mut people {
+        assert !w.alive(p.root)
+        p.animate(mut w,1.0,1.0,true)
+    }
+    assert w.alive(substitute.root) && !w.shown(substitute.face.open)
+}
+
+fn visible_part(w: bxr.World, e: bxr.Entity) -> bool {
+    if !w.shown(e) { return false }
+    if w.parent_of(e) is .Some(up) { return visible_part(w,up) }
+    true
+}
+
+test "feet stay planted and measured height stays within range across 150 poses" {
+    let w = bxr.World.new()
+    let kit = Kit.new(mut w)
+    let meshes: Vec<bxr.geo.Mesh> = Vec.from_fn(w.mesh_count(),{ i => capture(w,i.to_u32()) })
+    for id in 0..8u32 {
+        let p = build(mut w,kit,id)
+        let bounds = math.Aabb.EMPTY
+        let low: f32 = 3.0
+        let rad: f32 = 0.0
+        for step in 0..150u64 {
+            let t = step.to_f32()*0.19
+            let a = (step%5).to_f32()*0.25
+            p.animate(mut w,t,a,step%2==0)
+            let top: f32 = 0.0
+            let floor: f32 = 2.0
+            for j in 0..w.slots() {
+                let .Some(e) = w.entity_at(j) else { continue }
+                if !visible_part(w,e) { continue }
+                let mesh = w.mesh_of(e).raw.to_u64()
+                let matrix = math.Transform.from_scale_rotation_translation(w.world_scale(e),w.world_rot(e),w.world_pos(e))
+                for n in 0..meshes[mesh].vertex_count() {
+                    let point = matrix.transform_point3(meshes[mesh].position(n))
+                    top = std.f32.max(top,point.y)
+                    floor = std.f32.min(floor,point.y)
+                    rad = std.f32.max(rad,point.x*point.x+point.z*point.z)
+                    bounds = bounds.expand(point)
+                }
+            }
+            assert floor.abs() < 0.0001
+            low = std.f32.min(low,top)
+        }
+        let a = bounds.min
+        let b = bounds.max
+        dbg("$id radius ${std.f32.sqrt(rad)}, minimum top $low. Bounds ${a.x} ${a.y} ${a.z} to ${b.x} ${b.y} ${b.z}")
+        assert a.y.abs() < 0.0001 && low >= 1.65 && b.y <= 1.9
+        w.despawn(p.root)
+    }
+}

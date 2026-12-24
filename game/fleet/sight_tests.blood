@@ -1,0 +1,78 @@
+/// Trace the actual instanced triangles from the nominal seat, including the open centre of the
+/// handwheel. World.pick deliberately uses boxes and would see a solid disc instead.
+namespace fleet
+
+@derive(Copy)
+priv struct Target {
+    at: math.Vec3
+    allowance: f32
+}
+
+priv fn targets(w: bxr.World, t: Truck, low: bool) -> Vec<Target> {
+    let list: Vec<Target> = []
+    for x in [-0.124f32, -0.060, 0.0, 0.060, 0.124] {
+        for y in [-0.070f32, 0.0, 0.070] {
+            let point = w.world_pos(t.screen).add(w.world_rot(t.screen).mul_vec3(v(x, y, 0.0)))
+            list.push(Target { at: point, allowance: 0.001 })
+        }
+    }
+    for i in 0..2u64 {
+        list.push(Target { at: w.world_pos(t.cab.knobs[i]), allowance: 0.049 })
+        list.push(Target { at: w.world_pos(t.cab.needles[i]), allowance: 0.012 })
+        list.push(Target { at: light_position(i == 0), allowance: 0.021 })
+        if low { list.push(Target { at: v(side(i) * 0.335, 0.093, -2.2275), allowance: 0.001 }) }
+    }
+    list.push(Target { at: w.world_pos(t.wheel).add(wheel_rotation().mul_vec3(v(0.0, 0.049, 0.0))), allowance: 0.004 })
+    list
+}
+
+priv fn sight_lines(w: bxr.World, kit: Kit, shapes: Vec<bxr.geo.Bvh>, truck: Truck, left: bool, pose: Pose) {
+    let points = targets(w, truck, pose.tilt == 0.0)
+    for i in 0..w.slots() {
+        let .Some(e) = w.entity_at(i) else { continue }
+        let mesh = w.mesh_of(e)
+        if mesh == kit.empty || !w.shown(e) { continue }
+        let at = w.world_pos(e)
+        let back = w.world_rot(e).conjugate()
+        let scale = w.world_scale(e)
+        for x in [-0.032f32, 0.0, 0.032] {
+            let eye = v(x, 1.53, 0.20)
+            let o = back.mul_vec3(eye.sub(at)).div(scale)
+            for n in 0..points.len() {
+                let d = points[n].at.sub(eye)
+                let ray = math.Ray.new(o, back.mul_vec3(d).div(scale))
+                let limit = 1.0 - points[n].allowance / d.length()
+                if shapes[mesh.raw.to_u64()].raycast(ray, limit) is .Some(hit) {
+                    dbg("model ${truck.model}, left ${left}, lift ${pose.lift}, tilt ${pose.tilt}, target ${n}, mesh ${mesh.raw}, point ${at.x} ${at.y} ${at.z}, t=${hit.t}")
+                    assert false
+                }
+            }
+        }
+    }
+}
+
+test "driver sees the monitor, both tine markers and cab controls on all 13 models in either hand layout" {
+    let w = bxr.World.new()
+    let kit = Kit.new(mut w)
+    let shapes: Vec<bxr.geo.Bvh> = []
+    for index in 0..w.mesh_count() {
+        let info = [0u32; 5]
+        w.mesh_info(index.to_u32(), mut info)
+        let mesh = bxr.geo.Mesh {
+            verts: Vec.filled(info[0].to_u64() * bxr.abi.VERTEX_STRIDE, 0.0)
+            indices: Vec.filled(info[1].to_u64(), 0)
+        }
+        w.copy_mesh(index.to_u32(), mut mesh.verts, mut mesh.indices)
+        shapes.push(bxr.geo.Bvh.build(mesh))
+    }
+    for model in 0..13u64 {
+        for left in [false, true] {
+            let truck = build(mut w, kit, Style { model: model.to_u32(), left })
+            for pose in [Pose {}, Pose { tilt: 0.22 }, Pose { tilt: 0.22, lift: 1.37, raise: 1.0, pitch: -1.0 }] {
+                truck.animate(mut w, pose)
+                sight_lines(w, kit, shapes, truck, left, pose)
+            }
+            w.despawn(truck.root)
+        }
+    }
+}

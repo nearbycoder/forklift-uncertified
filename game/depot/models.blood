@@ -1,0 +1,110 @@
+/// Reusable scenery. Each root is deliberately independent of the hall and carries no physics.
+namespace depot
+
+/// One through-loading bay. The origin is the centre of the footprint at ground level.
+/// Outside size 3 x 1.45 x 6.45 m. Deck tops are 2.10, 4.20 and 6.30 m above the root.
+pub fn rack(mut w: bxr.World, kit: Kit, site: u32) -> bxr.Entity {
+    let a = origin(mut w, kit)
+    let upright = scheme(site).rack
+    for side in 0..2u64 {
+        let x = sign_at(side)*1.445
+        for end in 0..2u64 {
+            let d = sign_at(end)
+            let z = d*0.670
+            let _ = a.part(mut w, kit.plate, kit.paint, upright, v(x,0.0,z), math.Vec3.ONE)
+            let _ = a.part(mut w, kit.slots, kit.structure, INK, v(x,0.0,d*0.721), math.Vec3.ONE, ry(if end == 0 { PI } else { 0.0 }))
+            a.block(mut w, COAL, x,0.043,z, 0.11,0.086,0.11)
+            a.coat(mut w, GOLD, x,0.209,z, 0.11,0.246,0.11)
+        }
+        for level in 0..3u64 {
+            let y = level.to_f32()*2.10
+            let dz = 0.645*sign_at(level%2)
+            a.bar(mut w, STEEL, v(x,y+0.22,dz), v(x,y+1.97,-dz), 0.058,0.05)
+        }
+        a.block(mut w, upright, x,0.15,0.0, 0.068,0.08,1.26)
+        a.block(mut w, upright, x,6.23,0.0, 0.068,0.10,1.26)
+    }
+    for level in 1..=3u64 {
+        let y = level.to_f32()*2.10
+        // The deck meets the inner web. Leave the lower return proud of both faces.
+        a.block(mut w, 0x91a4b1, 0.0,y-0.062,0.0, 2.89,0.124,1.212)
+        for end in 0..2u64 {
+            let d = sign_at(end)
+            a.coat(mut w, ORANGE, 0.0,y-0.058,d*0.661, 2.78,0.116,0.11)
+            a.block(mut w, 0x9c3007, 0.0,y-0.12,d*0.654, 2.78,0.020,0.135)
+            a.coat(mut w, 0xffab33, 0.0,y-0.014,d*0.683, 2.78,0.022,0.08)
+            a.coat(mut w, CREAM, d*1.15,y-0.065,d*0.721, 0.25,0.064,0.006)
+        }
+    }
+    a.root
+}
+
+/// A box trailer, open on +Z. The root sits on the ground at the centre of the rear edge.
+/// The uninterrupted deck is x = +/-1.55, z = -4..0, y = 0.76. The ceiling begins at y = 4.
+pub fn trailer(mut w: bxr.World, kit: Kit, site: u32) -> bxr.Entity {
+    let a = origin(mut w, kit)
+    let paint = scheme(site)
+    a.shadow(mut w,v(0.0,0.012,-2.004),4.535,5.537,0.701)
+    // Cross-members, rear beam and recessed stop lights.
+    a.block(mut w, INK, 0.0,0.47,-2.0, 2.42,0.24,3.85)
+    a.block(mut w, 0x33404e, 0.0,0.56,-0.10, 3.32,0.23,0.18)
+    a.fillet(mut w, STEEL, 0.0,0.272,-0.125, 2.77,0.125,0.16,0.025)
+    for side in 0..2u64 {
+        let d = sign_at(side)
+        a.block(mut w, COAL, 0.86*d,0.37,-0.125, 0.105,0.26,0.12)
+        a.face(mut w, RED, d*0.99,0.27,-0.039, 0.46,0.075)
+        a.fillet(mut w, INK, 1.33*d,0.554,-0.028, 0.59,0.183,0.056,0.024)
+        for i in 0..3u64 {
+            let x = d*(1.15+0.18*i.to_f32())
+            let c = if i == 0 { GOLD } else { RED }
+            let _ = a.part(mut w, kit.disc, kit.light, c, v(x,0.553,0.003), v(0.122,1.0,0.122),rx(HALF))
+        }
+        for axle in 0..2u64 {
+            let z = -2.98+axle.to_f32()*0.86
+            a.tube(mut w, INK, 1.39*d,0.336,z, 0.672,0.42,rz(HALF))
+            a.tube(mut w, ZINC, 1.603*d,0.336,z, 0.415,0.035,rz(HALF))
+            a.tube(mut w, STEEL, 1.625*d,0.336,z, 0.23,0.065,rz(HALF))
+        }
+    }
+    a.face(mut w, CREAM, 0.0,0.555,-0.006, 0.76,0.168)
+    a.words(mut w, INK, 0.0,0.555,0.0, 0.094,0.67, "LL  404")
+    // Separate deck boards keep a contrasting steel lip, with one continuous surface below.
+    a.block(mut w, STEEL, 0.0,0.698,-2.0, 3.32,0.10,4.0)
+    for i in 0..10u64 {
+        let color = if i%3 == 0 { 0xba976e } else { 0xcda978 }
+        a.block(mut w, color, -1.395+0.31*i.to_f32(),0.754,-2.048, 0.31,0.012,3.904)
+    }
+    a.block(mut w, ZINC, 0.0,0.754,-0.048, 3.1,0.012,0.096)
+    a.block(mut w, 0xc4ced3, 0.0,2.392,-4.065, 3.32,3.264,0.102)
+    a.block(mut w, 0x9dadb7, 0.0,4.06,-2.057, 3.32,0.12,4.114)
+    a.coat(mut w, paint.accent, 0.0,2.34,-4.010, 3.10,0.135,0.004)
+    a.face(mut w, COAL, 0.0,2.88,-4.006, 2.05,0.78)
+    a.words(mut w, CREAM, 0.0,2.96,-4.0, 0.224,1.85, "LIABILITY")
+    a.words(mut w, GOLD, 0.0,2.68,-4.0, 0.115,1.5, "LOGISTICS")
+    for side in 0..2u64 {
+        let d = sign_at(side)
+        a.block(mut w, 0xdde4e6, d*1.622,2.392,-2.01, 0.084,3.264,4.02)
+        a.coat(mut w, paint.accent, d*1.67,2.15,-2.0, 0.02,0.55,4.0)
+        a.coat(mut w, GOLD, d*1.67,1.79,-2.0, 0.02,0.08,4.0)
+        for i in 0..6u64 {
+            let z = -0.43-i.to_f32()*0.65
+            a.block(mut w, 0x9cacbc, d*1.575,2.38,z, 0.015,3.24,0.066)
+            a.block(mut w, ZINC, d*1.684,2.38,z, 0.027,3.24,0.072)
+        }
+        for i in 0..2u64 {
+            let y = 1.36+1.32*i.to_f32()
+            a.block(mut w, STEEL, d*1.56,y,-2.0, 0.012,0.12,3.98)
+            a.block(mut w, ZINC, d*1.5525,y,-2.0, 0.005,0.039,3.98)
+        }
+        a.fillet(mut w, COAL, d*1.643,2.38,-0.062, 0.155,3.24,0.135,0.026)
+        a.coat(mut w, GOLD, d*1.64,2.38,0.012, 0.10,3.20,0.02)
+        for i in 0..5u64 {
+            a.coat(mut w, INK, d*1.64,0.996+0.66*i.to_f32(),0.029, 0.101,0.31,0.016)
+        }
+        a.lens(mut w, CREAM, d*1.56,3.92,-2.03, 0.02,0.072,3.27)
+        a.block(mut w, STEEL, d*1.565,0.90,-2.0, 0.03,0.28,4.0)
+    }
+    a.coat(mut w, RED, 0.0,4.089,-0.035, 3.42,0.165,0.09)
+    for i in 0..5u64 { a.lens(mut w, GOLD, i.to_f32()*0.799-1.598,4.10,0.016, 0.123,0.063,0.025) }
+    a.root
+}

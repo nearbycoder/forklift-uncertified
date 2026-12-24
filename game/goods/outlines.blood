@@ -1,0 +1,160 @@
+namespace goods
+
+fn cut(outline: [math.Vec2]) -> bxr.geo.Mesh { fitted(bxr.geo.extrude(outline, 1.0, 0.42)) }
+
+fn sparkle() -> bxr.geo.Mesh {
+    cut([p(0.0, 1.0), p(0.18, 0.195), p(1.0, 0.0), p(0.18, -0.195),
+         p(0.0, -1.0), p(-0.18, -0.195), p(-1.0, 0.0), p(-0.18, 0.195)])
+}
+
+// Both wheel openings are part of the sill silhouette. The wings cut back above the tyres.
+fn coachwork() -> bxr.geo.Mesh {
+    cut([
+        p(-0.50, 0.195), p(-0.475, 0.393), p(-0.32, 0.47), p(-0.147, 0.451), p(0.156, 0.43),
+        p(0.28, 0.45), p(0.394, 0.403), p(0.489, 0.295), p(0.5, 0.167), p(0.451, 0.105),
+        p(0.417, 0.1), p(0.41, 0.223), p(0.347, 0.341), p(0.295, 0.353), p(0.235, 0.322),
+        p(0.18, 0.228), p(0.171, 0.098), p(-0.167, 0.098), p(-0.18, 0.224), p(-0.232, 0.319),
+        p(-0.301, 0.358), p(-0.361, 0.337), p(-0.412, 0.234), p(-0.423, 0.126), p(-0.455, 0.134),
+    ])
+}
+
+fn windscreen() -> bxr.geo.Mesh {
+    cut([p(-0.34, 0.0), p(-0.158, 0.25), p(-0.096, 0.286), p(0.028, 0.286),
+         p(0.074, 0.26), p(0.26, 0.006), p(0.251, -0.035), p(-0.31, -0.045)])
+}
+
+// The open jaw, orbit and incisors are separate pieces, visible from both sides.
+fn fossil() -> bxr.geo.Mesh {
+    cut([p(-0.5, 0.1), p(-0.45, 0.347), p(-0.31, 0.493), p(-0.064, 0.5),
+         p(0.032, 0.359), p(0.39, 0.26), p(0.5, 0.124), p(0.495, -0.131),
+         p(0.428, -0.275), p(0.08, -0.223), p(-0.157, -0.238), p(-0.251, -0.5),
+         p(-0.42, -0.382), p(-0.49, -0.234)])
+}
+
+fn arch() -> bxr.geo.Mesh {
+    fitted(bxr.geo.tube([
+        v(0.0, 0.015, -0.119), v(0.0, 0.055, -0.315), v(0.0, 0.177, -0.43),
+        v(0.0, 0.48, -0.5), v(0.0, 0.772, -0.366), v(0.0, 0.947, -0.187), v(0.0, 1.0, 0.0),
+        v(0.0, 0.947, 0.187), v(0.0, 0.772, 0.366), v(0.0, 0.48, 0.5), v(0.0, 0.177, 0.43),
+        v(0.0, 0.055, 0.315), v(0.0, 0.015, 0.119),
+    ], 0.051, 8))
+}
+
+fn this_way() -> bxr.geo.Mesh {
+    cut([p(-1.0, 0.17), p(0.0, 1.0), p(1.0, 0.17), p(0.383, 0.17),
+         p(0.383, -1.0), p(-0.383, -1.0), p(-0.383, 0.17)])
+}
+
+fn wineglass() -> bxr.geo.Mesh {
+    cut([p(-0.61, 1.0), p(-0.105, 1.0), p(0.058, 0.672), p(-0.125, 0.64),
+         p(0.18, 0.25), p(0.069, 0.555), p(0.214, 0.60), p(0.115, 1.0),
+         p(0.61, 1.0), p(0.529, 0.251), p(0.364, 0.056), p(0.09, -0.05),
+         p(0.09, -0.76), p(0.425, -0.88), p(0.438, -1.0), p(-0.438, -1.0),
+         p(-0.425, -0.88), p(-0.09, -0.76), p(-0.09, -0.05), p(-0.364, 0.056), p(-0.529, 0.251)])
+}
+
+fn postage() -> bxr.geo.Mesh {
+    let m = bxr.geo.Mesh.new()
+    let bar = bxr.geo.cuboid(math.Vec3.ONE)
+    let x: f32 = 0.0
+    for width in [1.0f32, 2.0, 1.0, 3.0, 1.0, 1.0, 2.0, 4.0, 1.0, 2.0, 2.0, 1.0, 1.0, 3.0, 1.0] {
+        m.append(bar, math.Transform.from_scale_rotation_translation(
+            v(width, 1.0, 1.0), math.Quat.IDENTITY, v(x + width * 0.5, 0.0, 0.0),
+        ))
+        x += width + 1.5
+    }
+    fitted(move m)
+}
+
+fn voltage() -> bxr.geo.Mesh {
+    cut([p(0.1, 1.0), p(-0.7, -0.137), p(-0.11, -0.065), p(-0.38, -1.0),
+         p(0.72, 0.247), p(0.104, 0.156), p(0.465, 1.0)])
+}
+
+fn wedge() -> bxr.geo.Mesh {
+    cut([p(-0.5, -0.5), p(0.5, 0.0), p(-0.5, 0.5)])
+}
+
+fn petal() -> bxr.geo.Mesh {
+    let m = bxr.geo.icosphere(0.5, 1)
+    for i in 0..m.vertex_count() {
+        let pos = m.position(i)
+        let k = 0.78 - 0.70 * pos.y
+        m.set_position(i, v(pos.x * k, pos.y, pos.z * k + 0.19 * pos.y * pos.y))
+    }
+    m.recompute_normals(2.8)
+    fitted(move m)
+}
+
+fn helix() -> bxr.geo.Mesh {
+    let path: Vec<math.Vec3> = []
+    for i in 0..=32u64 {
+        let t = i.to_f32() / 32.0
+        let (s, c) = std.f32.sin_cos(t * std.f32.TAU * 1.75)
+        let r = 0.40 - 0.113 * t
+        path.push(v(s * r, t * 1.24, c * r))
+    }
+    fitted(bxr.geo.tube(path, 0.093, 8))
+}
+
+fn feather() -> bxr.geo.Mesh {
+    cut([p(-0.5, 0.5), p(-0.24, 0.163), p(0.155, 0.15), p(0.405, 0.075),
+         p(0.50, -0.123), p(0.432, -0.341), p(0.235, -0.47), p(-0.163, -0.50),
+         p(-0.396, -0.29), p(-0.37, -0.12), p(-0.5, -0.05), p(-0.377, 0.055)])
+}
+
+// These repeated details travel as one part on the racks. Keeping the marks in a single
+// mesh leaves room for six separate dominoes, and all their contrasting colours.
+fn spots() -> bxr.geo.Mesh {
+    let m = bxr.geo.Mesh.new()
+    let dot = bxr.geo.cylinder(0.5, 1.0, 8)
+    let line = bxr.geo.cuboid(math.Vec3.ONE)
+    for tier in 0..3u64 {
+        let y = -0.432 + 0.311 * tier.to_f32()
+        let h = if tier == 2 { 0.31f32 } else { 0.234f32 }
+        for s in SIDES {
+            let x = (0.317 - 0.075 * tier.to_f32()) * s
+            for j in 0..3u64 {
+                let u = [-0.044f32, 0.044, 0.0][j]
+                let t = [0.151f32, 0.331, 0.754][j]
+                m.append(dot, math.Transform.from_scale_rotation_translation(
+                    v(0.049, 1.0, 0.046), math.Quat.from_rotation_x(std.f32.HALF_PI), v(x + u, y + h * t, 0.0),
+                ))
+            }
+            m.append(line, math.Transform.from_scale_rotation_translation(
+                v(0.164, 0.012, 1.0), math.Quat.IDENTITY, v(x, y + 0.5 * h, 0.0),
+            ))
+        }
+    }
+    m
+}
+
+fn ribcage() -> bxr.geo.Mesh {
+    let m = bxr.geo.Mesh.new()
+    let rib = arch()
+    for i in 0..3u64 {
+        let scale = 0.753 + i.to_f32() * 0.122
+        m.append(rib, math.Transform.from_scale_rotation_translation(
+            v(0.17, scale, scale), math.Quat.IDENTITY, v(i.to_f32() * 0.412, 0.0, 0.0),
+        ))
+    }
+    fitted(move m)
+}
+
+fn spokes() -> bxr.geo.Mesh {
+    let m = bxr.geo.Mesh.new()
+    let rail = bxr.geo.cylinder(0.5, 1.0, 6)
+    for x in SIDES {
+        for z in SIDES {
+            let foot = v(x * 0.315, -0.219, z * 0.315)
+            for end in [v(0.0, 0.219, 0.0), v(0.0, -0.219, 0.0)] {
+                let line = end.sub(foot)
+                let q = math.Quat.from_rotation_arc(math.Vec3.Y, line.normalize_or_zero())
+                m.append(rail, math.Transform.from_scale_rotation_translation(
+                    v(0.038, line.length(), 0.038), q, end.add(foot).scale(0.5),
+                ))
+            }
+        }
+    }
+    fitted(move m)
+}

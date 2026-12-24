@@ -1,0 +1,254 @@
+namespace depot
+
+// A zero clip matrix makes all six culling planes zero. This deliberately counts the
+// entire building at once, including the wall behind the driver's head.
+struct Buffers {
+    f: bxr.input.Frame
+    out: Vec<u32>
+    inst: Vec<f32>
+    draws: Vec<u32>
+    events: Vec<u32>
+    env: Vec<f32>
+}
+
+fn buffers() -> Buffers {
+    let words: Vec<f32> = Vec.filled(bxr.abi.IN_WORDS, 0.0)
+    Buffers {
+        f: bxr.input.Frame.decode(words)
+        out: Vec.filled(bxr.abi.OUT_WORDS, 0)
+        inst: Vec.filled(bxr.abi.INSTANCE_STRIDE*4096, 0.0)
+        draws: Vec.filled(bxr.abi.DRAW_STRIDE*128, 0)
+        events: Vec.filled(bxr.abi.EVENT_STRIDE*8, 0)
+        env: Vec.filled(bxr.abi.ENV_WORDS, 0.0)
+    }
+}
+
+fn Buffers.draw(mut b: Buffers, mut w: bxr.World) {
+    w.begin()
+    w.finish(b.f,mut b.out,mut b.inst,mut b.draws,mut b.events,mut b.env)
+    assert w.dropped() == 0
+    assert b.out[bxr.abi.OUT_CULLED] == 0
+}
+
+test "one reusable kit covers all sites and power transitions without warm allocations" {
+    let w = bxr.World.new()
+    let kit = Kit.new(mut w)
+    let nm = w.mesh_count()
+    let nmat = w.material_count()
+    let b = buffers()
+    assert nmat < 30
+    let largest = 0u64
+    let most = 0u32
+    let peak = 0u32
+    for i in 0..48u64 {
+        let h = build(mut w,kit,(i%24).to_u32(),i >= 24)
+        assert w.alive(h.root)
+        assert w.world_pos(h.root).length_sq() == 0.0
+        assert w.world_rot(h.root).w == 1.0
+        assert w.world_scale(h.root).distance(math.Vec3.ONE) == 0.0
+        let start = w.env.sun_color
+        let before = std.perf.heap_allocs()
+        h.animate(mut w,0.4,false)
+        h.animate(mut w,0.6,true)
+        assert w.env.sun_color.length_sq() < start.length_sq()
+        h.animate(mut w,3.5,false)
+        assert start.distance(w.env.sun_color) == 0.0
+        assert before == std.perf.heap_allocs()
+        b.draw(mut w)
+        let entities = w.count()
+        let draws = b.out[bxr.abi.OUT_DRAWS]
+        let tris = b.out[bxr.abi.OUT_TRIANGLES]
+        if entities > largest { largest = entities }
+        if draws > most { most = draws }
+        if tris > peak { peak = tris }
+        assert entities <= 2000
+        assert draws < 80
+        assert tris <= 75000
+        assert nm == w.mesh_count()
+        assert nmat == w.material_count()
+        w.despawn(h.root)
+        assert w.count() == 0
+    }
+    let _ = dbg("$nm meshes, $nmat materials, peak $largest entities, $most draws, $peak triangles")
+}
+
+test "one rack meets the simultaneous entity and triangle budgets" {
+    let w = bxr.World.new()
+    let kit = Kit.new(mut w)
+    let r = rack(mut w,kit,0)
+    let b = buffers()
+    b.draw(mut w)
+    dbg("rack ${w.count()} entities, ${b.out[bxr.abi.OUT_DRAWS]} draws, ${b.out[bxr.abi.OUT_TRIANGLES]} triangles")
+    assert w.count() <= 55
+    assert b.out[bxr.abi.OUT_TRIANGLES] < 1500
+    w.set_pos(r,v(1.0,0.3,4.0))
+    w.set_rot(r,rz(1.55))
+    w.despawn(r)
+    assert w.count() == 0
+    let t = trailer(mut w,kit,0)
+    b.draw(mut w)
+    dbg("trailer ${w.count()} entities, ${b.out[bxr.abi.OUT_DRAWS]} draws, ${b.out[bxr.abi.OUT_TRIANGLES]} triangles")
+    w.despawn(t)
+    assert w.count() == 0
+}
+
+// Give the two eyes parallel projections 64 mm apart, with a 100 degree vertical field of view.
+fn Buffers.stereo(mut b: Buffers, mut w: bxr.World, at: math.Vec3, direction: math.Vec3) {
+    let right = direction.cross(math.Vec3.Y).normalize_or_zero()
+    b.f.view_count = 2
+    for i in 0..2u64 {
+        let eye = at.add(right.scale(0.032*sign_at(i)))
+        b.f.views[i] = bxr.input.View {
+            view: math.Mat4.look_to_rh(eye,direction,math.Vec3.Y)
+            proj: math.Mat4.perspective_rh_no(1.74533,1.0,0.06,100.0)
+        }
+    }
+    w.begin()
+    w.finish(b.f,mut b.out,mut b.inst,mut b.draws,mut b.events,mut b.env)
+    assert w.dropped() == 0 && b.out[bxr.abi.OUT_CULLED] > 0
+    assert b.out[bxr.abi.OUT_INSTANCES] > 0 && b.out[bxr.abi.OUT_DRAWS] < 80
+}
+
+test "twenty racks and three trailers share the hall kit, survive a teardown and draw without warm allocations" {
+    let w = bxr.World.new()
+    let kit = Kit.new(mut w)
+    let b = buffers()
+    let eyes = buffers()
+    let stereo_draws = 0u32
+    let stereo_tris = 0u32
+    w.limit_view = true
+    let roots: Vec<bxr.Entity> = []
+    for row in 0..4u64 {
+        for col in 0..5u64 {
+            let r = rack(mut w,kit,(row*5+col).to_u32())
+            w.set_pos(r,v((row.to_f32()-1.5)*6.3,0.0,(col.to_f32()-2.0)*3.12))
+            w.set_rot(r,ry(HALF))
+            roots.push(r)
+        }
+    }
+    for i in 0..3u64 {
+        let t = trailer(mut w,kit,i.to_u32())
+        w.set_pos(t,v((i.to_f32()-1.0)*8.0,0.0,-15.6))
+        roots.push(t)
+    }
+    b.draw(mut w)
+    let props = w.count()
+    let prop_tris = b.out[bxr.abi.OUT_TRIANGLES]
+    let prop_inst = b.out[bxr.abi.OUT_INSTANCES]
+    let largest = 0u64
+    let most = 0u32
+    let peak = 0u32
+    let instances = 0u32
+    for site in 0..24u64 {
+        let h = build(mut w,kit,site.to_u32(),false)
+        b.draw(mut w)
+        let full = b.out[bxr.abi.OUT_INSTANCES]
+        let draws = b.out[bxr.abi.OUT_DRAWS]
+        let tris = b.out[bxr.abi.OUT_TRIANGLES]
+        if w.count() > largest { largest = w.count() }
+        if draws > most { most = draws }
+        if tris > peak { peak = tris }
+        if full > instances { instances = full }
+        assert full > prop_inst && full <= 4096 && draws < 80 && tris <= 75000+prop_tris
+        let start = std.perf.heap_allocs()
+        for frame in 0..8u64 {
+            h.animate(mut w,frame.to_f32()*0.125,frame >= 2 && frame < 6)
+            b.draw(mut w)
+            assert b.out[bxr.abi.OUT_INSTANCES] == full
+        }
+        for i in 0..12u64 {
+            let theta = i.to_f32()*TAU/12.0
+            let look = v(std.f32.sin(theta),0.17,-std.f32.cos(theta))
+            let at = v(0.0,1.81,if i%2 == 0 { 11.5 } else { -8.8 })
+            eyes.stereo(mut w,at,look)
+            let calls = eyes.out[bxr.abi.OUT_DRAWS]
+            let visible = eyes.out[bxr.abi.OUT_TRIANGLES]
+            if calls > stereo_draws { stereo_draws = calls }
+            if visible > stereo_tris { stereo_tris = visible }
+            assert visible <= tris
+        }
+        assert std.perf.heap_allocs() == start
+        w.set_shown(h.root,false)
+        b.draw(mut w)
+        assert b.out[bxr.abi.OUT_INSTANCES] == prop_inst && b.out[bxr.abi.OUT_TRIANGLES] == prop_tris
+        w.set_shown(h.root,true)
+        b.draw(mut w)
+        assert b.out[bxr.abi.OUT_INSTANCES] == full
+        w.despawn(h.root)
+        assert w.count() == props
+        for root in roots { assert w.alive(root) }
+    }
+    dbg("combined peak $largest entities, $instances instances, $most draws, $peak triangles")
+    dbg("combined stereo sample peak $stereo_draws draws, $stereo_tris triangles")
+    for root in roots { w.despawn(root) }
+    assert w.count() == 0
+}
+
+test "fans hold their angle across outages while dust moves, and a stale hall cannot darken its replacement" {
+    let w = bxr.World.new()
+    let k = Kit.new(mut w)
+    let h = build(mut w,k,0,false)
+    let fan = h.root
+    let mote = h.root
+    for i in 0..w.slots() {
+        let .Some(e) = w.entity_at(i) else { continue }
+        if w.mesh_of(e) == k.fan { fan = e }
+        if w.mesh_of(e) == k.box && !w.pickable(e) { mote = e }
+    }
+    assert fan != h.root && mote != h.root
+    w.env.lamp = bxr.Lamp { reach: 7.7 }
+    h.animate(mut w,0.5,false)
+    assert w.env.lamp.reach == 0.0
+    h.animate(mut w,1.0,true)
+    assert w.env.lamp.reach > 0.0
+    let emergency = w.env.lamp.pos
+    w.env.lamp = bxr.Lamp { reach: 7.7 }
+    let held = w.rot(fan)
+    let air = w.pos(mote)
+    h.animate(mut w,4.25,true)
+    assert w.env.lamp.pos == emergency
+    assert w.rot(fan) == held
+    assert air.distance(w.pos(mote)) > 0.1
+    h.animate(mut w,8.0,false)
+    assert w.env.lamp.reach == 0.0
+    assert w.rot(fan) == held
+    h.animate(mut w,9.0,false)
+    let advanced = w.rot(fan)
+    assert advanced != held
+    // A backwards seek clears the history of outages.
+    h.animate(mut w,2.0,false)
+    assert w.rot(fan) == advanced
+    w.clear()
+    let replacement = build(mut w,k,13,true)
+    let lit = w.env.sun_color
+    h.animate(mut w,7.0,true)
+    assert lit == w.env.sun_color && w.alive(replacement.root)
+}
+
+test "snow falls and sparks rise during a power failure" {
+    let w = bxr.World.new()
+    let kit = Kit.new(mut w)
+    for site in [16u32,21] {
+        let h = build(mut w,kit,site,false)
+        let seen = 0u64
+        let before: Vec<f32> = Vec.filled(w.slots(),0.0)
+        for i in 0..w.slots() {
+            let .Some(e) = w.entity_at(i) else { continue }
+            if w.mesh_of(e) == kit.box && !w.pickable(e) { before[i] = w.pos(e).y }
+        }
+        h.animate(mut w,0.032,true)
+        for i in 0..w.slots() {
+            if before[i] == 0.0 { continue }
+            let .Some(e) = w.entity_at(i) else { assert false; return }
+            let dy = w.pos(e).y-before[i]
+            assert w.pos(e).y >= 1.139 && w.pos(e).y <= 8.091
+            if dy.abs() > 6.0 {
+                // A particle has just wrapped at the end of its path.
+                assert w.scale(e).x < 0.002
+            } else if site == 16 { assert dy < 0.0 } else { assert dy > 0.0 }
+            seen += 1
+        }
+        assert seen == 84
+        w.clear()
+    }
+}

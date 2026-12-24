@@ -1,0 +1,160 @@
+namespace fleet
+
+fn monster(mut w: bxr.World, k: Kit, root: bxr.Entity, rgb: u32, h: f32) -> Special {
+    let front = upright(h, h)
+    // The open sill exposes the triangulated trailing arms, shocks and lifted frame.
+    let links = [root; 8]
+    for i in 0..8u64 {
+        links[i] = part(mut w, root, k.rod, k.satin, if i % 2 == 0 { RED } else { STEEL }, math.Vec3.ZERO, math.Vec3.ONE)
+    }
+    for s in [-1.0f32, 1.0] {
+        for z in [-0.72f32, 0.70] {
+            paint(mut w, k, root, rgb, v(0.653 * s, 0.857, z), v(0.382, 0.073, 0.668))
+            stamp(mut w, k, root, k.slash, BLACK, v(s * 0.846, 0.856, z), 0.564, 0.052, ry(s * RIGHT))
+        }
+        bar(mut w, k, root, CHROME, v(0.636 * s, 0.438, -0.387), v(0.636 * s, 0.438, 0.391), 0.070)
+        bar(mut w, k, root, RED, v(0.524 * s, 0.807, 0.701), v(POST_X * s, h, front), 0.062)
+        for i in 0..3u64 {
+            let x = 0.599 * s
+            let y = 1.038 + 0.10 * i.to_f32()
+            metal(mut w, k, root, CHROME, v(x, y, 0.773), 0.082, 0.477, rx(RIGHT - 0.28))
+            rod(mut w, k, root, BLACK, v(x, y + 0.067, 1.003), 0.069, 0.013, rx(RIGHT - 0.28))
+        }
+    }
+    casework(mut w, k, root, CHARCOAL, v(0.0, h + 0.060, front), v(0.955, 0.071, 0.094))
+    for i in 0..5u64 {
+        let p = v((i.to_f32() - 2.0) * 0.175, h + 0.127, front)
+        rod(mut w, k, root, BLACK, p, 0.157, 0.117, rx(RIGHT))
+        let _ = part(mut w, root, k.rod, k.lens, AMBER, p.add(v(0.0, 0.0, -0.060)), drum(0.131, 0.026), rx(RIGHT))
+        trim_ring(mut w, k, root, CHROME, p.add(v(0.0, 0.0, -0.069)), 0.145, rx(RIGHT))
+    }
+    .Lifted { links }
+}
+
+fn rockets(mut w: bxr.World, k: Kit, root: bxr.Entity, rgb: u32) -> Special {
+    let jets = [root; 2]
+    for i in 0..2u64 {
+        let s = side(i)
+        // Keep both rocket pods aft of the lever sweep, including the driver's grip.
+        let mount = pivot(mut w, k, root, v(0.572 * s, 1.167, 0.500))
+        let sideways = rx(RIGHT)
+        rod(mut w, k, mount, rgb, v(0.0, 0.0, 0.020), 0.308, 0.714, sideways)
+        let _ = part(mut w, mount, k.ball, k.enamel, RED, v(0.0, 0.0, -0.325), v(0.302, 0.302, 0.336))
+        metal(mut w, k, mount, IRON, v(0.0, 0.0, -0.317), 0.314, 0.056, sideways)
+        for z in [-0.221f32, 0.265] {
+            metal(mut w, k, mount, STEEL, v(0.0, 0.0, z), 0.323, 0.089, sideways)
+            casework(mut w, k, mount, BLACK, v(-s * 0.051, -0.209, z), v(0.136, 0.225, 0.086))
+        }
+        stamp(mut w, k, mount, k.bolt, RED, v(0.155 * s, 0.0, 0.036), 0.225, 0.166, ry(s * RIGHT))
+        let _ = part(mut w, mount, k.fin, k.enamel, CRIMSON, v(0.055 * s, 0.295, 0.216), v(0.528, 0.419, 0.044), ry(RIGHT))
+        let _ = part(mut w, mount, k.jet, k.alloy, STEEL, v(0.0, 0.0, 0.458), math.Vec3.ONE, sideways)
+        let _ = part(mut w, mount, k.rod, k.lens, 0xff5514, v(0.0, 0.0, 0.441), drum(0.173, 0.024), sideways)
+        // Both layers share a root at the throat. Scaling along the jet axis leaves that joint fixed.
+        jets[i] = part(mut w, mount, k.plume, k.lens, 0xffdd83, v(0.0, 0.0, 0.447), math.Vec3.ONE, sideways)
+        let _ = part(mut w, jets[i], k.plume, k.lens, 0xff6417, v(0.0, 0.234, 0.0), v(0.789, 1.041, 0.789))
+    }
+    .Rockets { jets }
+}
+
+fn field_coils(mut w: bxr.World, k: Kit, root: bxr.Entity, rgb: u32, h: f32) -> Special {
+    let rings = [root; 2]
+    let edge = canopy_front(h)
+    let lean = std.f32.atan2(upright(h, h) + 0.646, h - 0.572)
+    let _ = part(mut w, root, k.pad, k.enamel, rgb, v(0.0, h + 0.049, (0.72 + edge) * 0.5), v(1.214, 0.127, 0.72 - edge))
+    let _ = part(mut w, root, k.pad, k.soft, CHARCOAL, v(0.0, h + 0.117, 0.211), v(0.795, 0.092, 0.806))
+    let _ = lamp(mut w, k, root, ICE, v(0.0, h + 0.009, edge - 0.006), v(0.917, 0.024, 0.025))
+    for i in 0..2u64 {
+        let s = side(i)
+        let xy_plane = rz(RIGHT)
+        let pack = pivot(mut w, k, root, v(s * 0.571, 1.227, 0.512))
+        rod(mut w, k, pack, CHARCOAL, math.Vec3.ZERO, 0.546, 0.172, xy_plane)
+        metal(mut w, k, pack, STEEL, v(s * 0.091, 0.0, 0.0), 0.420, 0.037, xy_plane)
+        trim_ring(mut w, k, pack, CHROME, v(s * 0.089, 0.0, 0.0), 0.501, xy_plane)
+        rings[i] = part(mut w, pack, k.ring, k.lens, ICE, v(s * 0.113, 0.0, 0.0), size(0.356), xy_plane)
+        let _ = part(mut w, pack, k.ring, k.lens, 0x60b6ff, v(s * 0.117, 0.0, 0.0), size(0.244), xy_plane)
+        let _ = part(mut w, pack, k.ball, k.lens, ICE, v(s * 0.118, 0.0, 0.0), size(0.126))
+        let _ = lamp(mut w, k, root, ICE, v(s * (POST_X + 0.034), 1.365, upright(h, 1.365)), v(0.023, 0.804, 0.027), rx(lean))
+        casework(mut w, k, root, BLACK, v(s * 0.406, 1.069, 0.822), v(0.252, 0.491, 0.291))
+        for j in 0..3u64 {
+            let _ = lamp(mut w, k, root, ICE, v(s * 0.406, 1.021 + j.to_f32() * 0.063, 0.971), v(0.193, 0.016, 0.027))
+        }
+    }
+    .Magnets { rings }
+}
+
+fn limousine(mut w: bxr.World, k: Kit, root: bxr.Entity, style: Style, h: f32) {
+    let hand: f32 = if style.left { -1.0 } else { 1.0 }
+    let edge = canopy_front(h)
+    let middle = (0.742 + edge) * 0.5
+    let _ = part(mut w, root, k.pad, k.enamel, style.paint, v(0.0, h + 0.021, middle), v(1.251, 0.127, 0.742 - edge))
+    let _ = part(mut w, root, k.pad, k.soft, 0x853b21, v(0.0, h - 0.048, middle), v(0.943, 0.047, 0.477 - edge))
+    casework(mut w, k, root, CHARCOAL, v(0.0, 0.951, 0.840), v(0.868, 0.327, 0.342))
+    for i in 0..11u64 {
+        block(mut w, k, root, GOLD, v((i.to_f32() - 5.0) * 0.062, 0.979, 1.017), v(0.017, 0.205, 0.013))
+    }
+    for s in [-1.0f32, 1.0] {
+        let _ = part(mut w, root, k.pad, k.enamel, style.paint, v(0.496 * s, 1.102, 0.695), v(0.243, 0.695, 0.416))
+        block(mut w, k, root, GOLD, v(s * 0.626, h + 0.021, middle), v(0.014, 0.021, 0.705))
+        let _ = lamp(mut w, k, root, 0xffcc80, v(s * 0.297, h - 0.075, middle), v(0.014, 0.011, 0.581))
+    }
+    let x = -0.393 * hand
+    casework(mut w, k, root, 0x672e18, v(x, 0.841, 0.144), v(0.203, 0.155, 0.474))
+    paint(mut w, k, root, GOLD, v(x, 0.913, 0.144), v(0.206, 0.012, 0.463))
+    let _ = part(mut w, root, k.pad, k.enamel, 0x77351f, v(x, 0.936, 0.271), v(0.192, 0.070, 0.187))
+    for z in [-0.007f32, 0.114] {
+        rod(mut w, k, root, BLACK, v(x, 0.920, z), 0.107, 0.013)
+        trim_ring(mut w, k, root, GOLD, v(x, 0.926, z), 0.116)
+    }
+    // The first holder is occupied by a lidded coffee.
+    rod(mut w, k, root, WHITE, v(x, 0.986, -0.007), 0.076, 0.135)
+    rod(mut w, k, root, CRIMSON, v(x, 0.992, -0.007), 0.079, 0.068)
+    stamp(mut w, k, root, k.logo, WHITE, v(x + hand * 0.041, 0.991, -0.007), 0.048, 0.031, ry(hand * RIGHT))
+    rod(mut w, k, root, BLACK, v(x, 1.059, -0.007), 0.088, 0.020)
+    block(mut w, k, root, STEEL, v(x, 1.070, 0.020), v(0.016, 0.004, 0.009))
+}
+
+fn Special.apply(equipment: Special, mut w: bxr.World, pose: Pose) {
+    match equipment {
+        .Fixed => {}
+        .Boom { beam, extension } => {
+            // Pin to the moving mast. The telescoping core is measured in the outer arm's frame.
+            let from = w.pos(beam)
+            let to = v(0.0, 0.0, -1.0 - pose.reach).add(rx(pose.tilt).mul_vec3(v(from.x, 0.845, 0.075)))
+            let d = to.sub(from)
+            let length = std.f32.max(d.length() - 1.085, 0.01)
+            w.set_rot(beam, math.Quat.from_rotation_arc(math.Vec3.NEG_Z, d))
+            w.set_pos(extension, v(0.0, 0.0, -1.085 - length * 0.5))
+            w.set_scale(extension, v(0.119, 0.136, length))
+        }
+        .Antenna { socket } => {
+            let bend = std.f32.clamp(pose.speed * 0.036, -0.28, 0.28)
+            w.set_rot(socket, rx(0.163 + bend + std.f32.sin(pose.time * 9.0) * bend * 0.16).mul(rz(grip(pose.steer) * 0.115)))
+        }
+        .Lifted { links } => {
+            let y = 0.32 + wheel_travel(pose.compression, 9)
+            for i in 0..4u64 {
+                let s = side(i % 2)
+                let z: f32 = if i < 2 { -0.72 } else { 0.70 }
+                let pin = v(0.585 * s, y, z)
+                between(mut w, links[i * 2], v(0.538 * s, 0.572, z * 0.1), pin, 0.068)
+                between(mut w, links[i * 2 + 1], v(0.340 * s, 0.229, z * 0.32), pin, 0.065)
+            }
+        }
+        .Rockets { jets } => {
+            for i in 0..2u64 {
+                let jet = jets[i]
+                w.set_shown(jet, pose.firing)
+                if pose.firing {
+                    let wave = std.f32.sin(pose.time * 19.0 + i.to_f32() * 2.7)
+                    w.set_scale(jet, v(1.0, 0.649 + 0.095 * wave, 1.0))
+                    w.set_param(jet, 2.0 + 0.46 * wave)
+                }
+            }
+        }
+        .Magnets { rings } => {
+            for ring in rings {
+                w.set_param(ring, 0.43 + 0.31 * std.f32.sin(pose.time * 3.1) + grip(pose.raise).abs())
+            }
+        }
+    }
+}

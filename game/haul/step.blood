@@ -1,0 +1,141 @@
+namespace haul
+
+/// Belts transfer motion through friction at the support contacts. The slow
+/// start keeps an unrestrained load balanced. Power cuts coast to a stop.
+fn machinery(mut a: Yard) {
+    for i in 0..a.items.len() {
+        let item = a.items[i]
+        if !item.active { continue }
+        let kind = item.kind
+        if kind < ROBOT || (kind > GATE && kind != HORSE) { continue }
+        let clock = item.phase + DT * (if kind == ROBOT && a.confused { 2.7 } else { 1.0 })
+        a.items[i].phase = clock
+        let pos = item.origin
+        let dir = item.rot.mul_vec3(math.Vec3.X)
+        if kind == BELT {
+            let target = if a.power { item.span*a.belt_speed } else { 0.0f32 }
+            let speed = toward(item.surface,target,DT*1.46)
+            a.items[i].surface = speed
+            a.items[i].travel += speed*DT
+            a.p.surface_velocity(item.body,dir.scale(speed))
+            continue
+        }
+        if !a.power { a.items[i].phase = item.phase; continue }
+        if kind == LIFT || kind == GATE {
+            let k = if kind == LIFT { 0.53f32 } else { 0.77f32 }
+            pos.y += item.span * clamp(0.50 - 0.77 * std.f32.cos(clock * k), 0.0, 1.0)
+        } else if kind == HORSE {
+            pos.y += item.span * std.f32.sin(clock * 2.2)
+        } else {
+            let k: f32 = if kind == ROBOT { 0.72 } else { 0.49 }
+            pos = pos.add(dir.scale(item.span * std.f32.sin(clock * k)))
+            if kind == ROBOT && a.confused { pos.z += 1.2 * std.f32.cos(clock * 1.9) }
+        }
+        a.p.move_to(item.body, pos, item.rot)
+    }
+}
+
+pub fn Yard.on_forks(a: Yard, i: u64, j: u64) -> bool {
+    if i >= a.trucks.len() || j >= a.items.len() { return false }
+    let item = a.items[j]
+    if !item.active || item.kind != SKID { return false }
+    let s = a.trucks[i].s
+    let local = item.rot.conjugate().mul_vec3(s.forks().sub(item.pos))
+    local.x.abs() < 0.39 && local.z.abs() < 0.68 && (local.y - SLOT).abs() < 0.029
+}
+
+pub fn Yard.load(mut a: Yard, i: u64) {
+    let s = a.trucks[i].s
+    let kg: f32 = 0.0
+    for j in 0..a.items.len() {
+        if !a.on_forks(i, j) { continue }
+        kg += BASE_MASS
+        for box in a.items {
+            if !box.active || box.kind != STOCK || (box.rest != NONE && box.rest != j) { continue }
+            let b = s.local(box.pos)
+            if b.x.abs() < 0.86 && (b.z + CENTER + s.reach).abs() < 0.92 && b.y > s.lift && b.y < s.lift + 3.0 { kg += box.spec.kg }
+        }
+    }
+    a.trucks[i].s.load = kg
+}
+
+fn magnetic(mut a: Yard, i: u64) {
+    let s = a.trucks[i].s
+    let axis = s.forks()
+    for j in 0..a.items.len() {
+        let item = a.items[j]
+        if !item.active || item.kind != SKID { continue }
+        let aim = axis.add(v(0.0, 0.14, 0.0))
+        let delta = aim.sub(item.pos)
+        if delta.length() > 2.1 { continue }
+        let dv = a.p.velocity(a.trucks[i].chassis).sub(a.p.velocity(item.body))
+        let force = delta.scale(6800.0).add(dv.scale(1100.0)).add(v(0.0, BASE_MASS * 9.81, 0.0))
+        a.p.push(item.body, force, a.p.center(item.body))
+        a.magnet = true
+        break
+    }
+}
+
+fn wet(mut a: Yard, s: State) -> f32 {
+    if a.fluid.count() == 0 { return 1.0 }
+    for i in 0..a.fluid.count() {
+        if a.fluid.position(i).sub(s.pos).length_sq() < 1.22 {
+            if s.speed.abs() > 0.57 {
+                let vel = s.forward().scale(s.speed * 0.22).add(v(0.0, 0.52, 0.0))
+                a.fluid.kick(s.pos, 1.15, vel)
+            }
+            return 0.36
+        }
+    }
+    1.0
+}
+
+/// Caller accumulates wall time. One tick always means exactly one physics step.
+pub fn Yard.tick(mut a: Yard, input: [Controls; 2]) {
+    a.time += DT
+    machinery(mut a)
+    a.magnet = false
+    for i in 0..a.trucks.len() {
+        let c = input[i]
+        let s = a.trucks[i].s
+        if c.special && a.trucks[i].id == 11 { magnetic(mut a, i) }
+        let friction = wet(mut a, s)
+        a.trucks[i].drive(mut a.p, c, DT, friction)
+        if a.cleanup && a.time - a.swept > 0.4 { let _ = a.sweep(s.forks(), 2.55) }
+    }
+    a.p.step(DT)
+    a.resolve()
+    for i in 0..a.items.len() {
+        if !a.items[i].active { continue }
+        let item = a.items[i]
+        if item.rattle > 0.0 { a.items[i].rattle = std.f32.max(0.0, item.rattle - DT * 1.9) }
+        if item.kind == RACK || item.kind == TRAILER || item.kind == STAND || item.kind == BLOCK { continue }
+        let (pos, rot) = a.p.pose(item.body)
+        a.items[i].drift = a.p.velocity(item.body)
+        a.items[i].pos = pos
+        a.items[i].rot = rot
+        if pos.y < -1.0 || pos.x.abs() > 16.0 || pos.z.abs() > 22.0 {
+            a.remove(i)
+            if item.kind == STOCK {
+                a.items[i].broken = true
+                a.invoice(LOST, i, item.pos, 1.0, ((1.0 - item.damage) * item.spec.value.to_f32()).to_u32(), item.spec.id)
+            }
+        }
+    }
+    for i in 0..a.trucks.len() {
+        a.trucks[i].sense(a.p)
+        a.load(i)
+    }
+    for i in 0..a.fragments.len() {
+        let d = a.fragments[i]
+        if !d.active { continue }
+        let (point, q) = a.p.pose(d.body)
+        a.fragments[i].pos = point
+        a.fragments[i].rot = q
+        if point.y < -1.0 || point.x.abs() > 15.5 || point.z.abs() > 21.5 {
+            a.p.remove(d.body)
+            a.fragments[i].active = false
+        }
+    }
+    if a.fluid.count() != 0 { a.fluid.step(DT) }
+}

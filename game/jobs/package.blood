@@ -1,0 +1,10 @@
+Package {
+    name: "jobs"
+    deps: [
+        Dep { name: "math", source: .Blood }
+        Dep { name: "bxr.phys", source: .Path { path: "../../engine/phys" } }
+        Dep { name: "haul", source: .Path { path: "../haul" } }
+        Dep { name: "goods", source: .Path { path: "../goods" } }
+    ]
+    caps: []
+}

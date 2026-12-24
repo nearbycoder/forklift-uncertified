@@ -1,0 +1,102 @@
+// The shipped WebAssembly, without a browser. tests/routes.mjs plays every
+// contract; this suite checks the promises the page relies on.
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {test} from 'node:test';
+import {sites} from '../content/dispatch.mjs';
+import {empty,shiftOptions} from '../web/game/progress.mjs';
+import {Shift,modes,outcomes} from '../web/game/simulation.mjs';
+
+const wasm=await WebAssembly.compile(readFileSync(new URL('../web/shift.wasm',import.meta.url)));
+const json=f=>JSON.parse(readFileSync(new URL('../content/'+f,import.meta.url)));
+const fleet=json('fleet.json'),cargo=json('cargo.json');
+const run=(options,frames,input={},each)=>{
+  const g=new Shift(wasm,options);
+  try{Object.assign(g.players[0],input);for(let i=0;i<frames;i++){g.flat(1/90);each?.(g.state,g)}return {...g.state,notes:[]}}finally{g.free()}
+};
+const wreck={mode:modes.destruction,seed:18,quality:1,limit:86};
+
+test('the same inputs cause the same accident',()=>{
+  const a=run(wreck,360,{gas:1}),b=run(wreck,360,{gas:1});
+  assert.ok(a.gross>0&&a.racks>0);assert.deepEqual(a,b);
+});
+
+test('frame rate does not change the outcome',()=>{
+  const at=hz=>{const g=new Shift(wasm,{...wreck});g.players[0].gas=1;for(let i=0;i<hz*3;i++)g.flat(1/hz);const s={...g.state};g.free();return s};
+  const a=at(90),b=at(30);
+  assert.ok(Math.abs(a.z-b.z)<.02,`${a.z} and ${b.z}`);assert.equal(a.gross,b.gross);
+});
+
+test('every vehicle boots, drives and lifts within its mast',()=>{
+  for(let vehicle=0;vehicle<fleet.length;vehicle++) {
+    let from;const s=run({mode:modes.build,layout:1,vehicle},240,{gas:-.5,rise:1},q=>{from??=q.z});
+    assert.equal(s.vehicle,vehicle);assert.ok(s.z>from+1,fleet[vehicle].name);
+    assert.ok(s.lift>.2&&s.lift<=fleet[vehicle].height+.02,fleet[vehicle].name+' '+s.lift);
+  }
+});
+
+test('every site boots in every mode with finite telemetry',()=>{
+  for(const mode of Object.values(modes))for(let site=0;site<sites.length;site++)
+    run({mode,site,seed:7},6,{gas:.4},s=>{for(const [k,v] of Object.entries(s))if(typeof v==='number')assert.ok(Number.isFinite(v),`${k} in ${mode}/${site}`)});
+});
+
+test('heavy daily freight comes with a truck that can lift it',()=>{
+  let swapped=0;
+  for(let i=0;i<120;i++) {
+    const d=new Date(Date.UTC(2027,0,1+i*3)).toISOString().slice(0,10),q=run(shiftOptions(empty(),fleet,{mode:modes.daily},d),1);
+    assert.ok(fleet[q.vehicle].capacity>=cargo[q.cargo].mass,`${d}: ${cargo[q.cargo].name}`);
+    if(cargo[q.cargo].mass>fleet[0].capacity){swapped++;assert.notEqual(q.vehicle,0)}
+  }
+  assert.ok(swapped>0,'The sample includes freight Old Reliable cannot lift');
+});
+
+test('small trucks are swapped before a contract they cannot lift',()=>{
+  for(const site of [4,8])for(const vehicle of [6,7]) {
+    const s=run(shiftOptions(empty(),fleet,{mode:modes.precision,site,vehicle},'2026-12-24',18),1);
+    assert.ok(fleet[s.vehicle].capacity>=cargo[s.cargo].mass+20,`Site ${site}, vehicle ${vehicle}`);
+  }
+});
+
+test('precision ends on the first claim',()=>{
+  let bills=0;const s=run({mode:modes.precision,site:3,vehicle:9},900,{gas:1},q=>{bills+=q.notes.filter(n=>n.amount>0).length});
+  if(s.gross)assert.equal(outcomes[s.result],'damage');else assert.equal(bills,0);
+});
+
+test('replays record, seek, change angle and return to the same shift',()=>{
+  const g=new Shift(wasm,{...wreck});g.view.auto=false;g.players[0].gas=1;
+  try {
+    for(let i=0;i<600&&!g.state.saved;i++)g.flat(1/90);
+    Object.assign(g.players[0],{gas:0});
+    assert.ok(g.state.saved>0);
+    const before={x:g.state.x,z:g.state.z,gross:g.state.gross,time:g.state.time};
+    g.command('replay');g.flat(1/90);assert.equal(g.state.replaying,1);assert.ok(g.state.frames>30);
+    g.command('seek',.5);g.flat(0);assert.ok(Math.abs(g.state.cursor/g.state.frames-.5)<.05);
+    g.command('angle',2);g.flat(0);assert.equal(g.state.angle,2);
+    for(let i=0;i<30;i++)g.flat(1/90);
+    g.command('live');g.flat(0);
+    assert.equal(g.state.replaying,0);
+    for(const k of Object.keys(before))assert.equal(g.state[k],before[k],k);
+  } finally {g.free()}
+});
+
+test('the sandbox places, limits and undoes pieces',()=>{
+  const g=new Shift(wasm,{mode:modes.build,layout:1});
+  try {
+    const live=()=>{let n=0;g.map(()=>n++);return n};
+    g.flat(0);const start=live();
+    g.command('place',1,{id:0,x:4,y:0,z:-3,yaw:0});g.flat(0);assert.equal(g.state.signal,1);assert.ok(live()>start);
+    g.command('undo');g.flat(0);assert.equal(g.state.signal,3);assert.equal(live(),start);
+    let refused=0;for(let i=0;i<100;i++){g.command('place',5,{x:-9+i%10*2,y:0,z:-15+Math.floor(i/10)*2.6,yaw:0});g.flat(0);refused+=g.state.signal===2}
+    assert.ok(refused>=10,'The floor has a limit');
+  } finally {g.free()}
+});
+
+test('a long shift keeps memory bounded',()=>{
+  const g=new Shift(wasm,{...wreck,quality:2,limit:200});
+  try {
+    g.players[0].gas=1;for(let i=0;i<600;i++)g.flat(1/90);
+    const early=g.x.buffer.byteLength;
+    for(let i=0;i<5400;i++){g.players[0].gas=Math.sin(i/70);g.players[0].turn=Math.cos(i/110);g.flat(1/90)}
+    assert.ok(g.x.buffer.byteLength<=early*1.5,`${early} then ${g.x.buffer.byteLength}`);
+  } finally {g.free()}
+});

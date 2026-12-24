@@ -1,0 +1,35 @@
+/// Generated from content/fleet.json with node tools/fleet.mjs.
+namespace haul
+
+@derive(Copy)
+pub struct Model {
+    pub top: f32
+    pub accel: f32
+    pub turn: f32
+    pub rise: f32
+    pub height: f32
+    pub mass: f32
+    pub capacity: f32
+    pub grip: f32
+    pub reach: f32
+}
+
+pub const MODELS: u32 = 13
+
+pub fn model(id: u32) -> Model {
+    match id {
+        1 => Model { top: 6.6, accel: 4.8, turn: 1.0, rise: 1.42, height: 4.48, mass: 2900.0, capacity: 1350.0, grip: 1.12, reach: 0.0 }
+        2 => Model { top: 4.5, accel: 3.1, turn: 0.62, rise: 0.95, height: 5.2, mass: 5900.0, capacity: 3400.0, grip: 1.25, reach: 0.0 }
+        3 => Model { top: 4.8, accel: 3.2, turn: 0.88, rise: 1.65, height: 7.25, mass: 4300.0, capacity: 1900.0, grip: 1.16, reach: 0.55 }
+        4 => Model { top: 5.6, accel: 3.8, turn: 0.87, rise: 1.32, height: 5.4, mass: 3850.0, capacity: 2150.0, grip: 1.18, reach: 0.28 }
+        5 => Model { top: 6.4, accel: 4.0, turn: 0.65, rise: 1.23, height: 7.1, mass: 5100.0, capacity: 2350.0, grip: 1.15, reach: 1.7 }
+        6 => Model { top: 3.8, accel: 4.1, turn: 1.14, rise: 0.74, height: 0.48, mass: 1750.0, capacity: 980.0, grip: 1.19, reach: 0.0 }
+        7 => Model { top: 7.7, accel: 6.2, turn: 1.07, rise: 1.77, height: 2.1, mass: 1450.0, capacity: 690.0, grip: 1.2, reach: 0.0 }
+        8 => Model { top: 5.2, accel: 3.8, turn: 0.59, rise: 1.18, height: 6.9, mass: 7200.0, capacity: 4300.0, grip: 1.3, reach: 0.45 }
+        9 => Model { top: 9.4, accel: 6.9, turn: 0.92, rise: 1.4, height: 5.0, mass: 4750.0, capacity: 2700.0, grip: 1.53, reach: 0.0 }
+        10 => Model { top: 8.3, accel: 6.2, turn: 0.72, rise: 1.62, height: 5.2, mass: 4200.0, capacity: 2000.0, grip: 1.35, reach: 0.0 }
+        11 => Model { top: 6.8, accel: 4.8, turn: 0.86, rise: 1.88, height: 7.3, mass: 4800.0, capacity: 2900.0, grip: 1.28, reach: 0.9 }
+        12 => Model { top: 7.3, accel: 4.6, turn: 0.78, rise: 1.64, height: 6.88, mass: 5400.0, capacity: 3100.0, grip: 1.41, reach: 0.8 }
+        _ => Model { top: 5.4, accel: 3.6, turn: 0.81, rise: 1.12, height: 4.7, mass: 3750.0, capacity: 1800.0, grip: 1.05, reach: 0.0 }
+    }
+}

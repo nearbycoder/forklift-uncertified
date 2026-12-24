@@ -1,0 +1,13 @@
+/.local/
+node_modules/
+.blood/
+.vercel/
+dist/
+release/
+build/
+test-results/
+playwright-report/
+*.log
+*.dat
+.env*
+.DS_Store

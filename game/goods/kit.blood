@@ -1,0 +1,136 @@
+namespace goods
+
+// One named part is exactly one instancing group, however many colours and sizes it wears.
+@derive(Copy)
+struct Part { mesh: bxr.MeshId, finish: bxr.MaterialId }
+
+fn part(mesh: bxr.MeshId, finish: bxr.MaterialId) -> Part { Part { mesh, finish } }
+
+/// The shapes and finishes used by all shipments. Create once for each World.
+pub struct Kit {
+    pivot: Part
+    cube: Part
+    shell: Part
+    pad: Part
+    plate: Part
+    glass: Part
+    globe: Part
+    light: Part
+    drum: Part
+    rim: Part
+    rod: Part
+    ball: Part
+    bead: Part
+    stud: Part
+    bulb: Part
+    spike: Part
+    hoop: Part
+    tire: Part
+    band: Part
+    gem: Part
+    glint: Part
+    urn: Part
+    jar: Part
+    handle: Part
+    fret: Part
+    coupe: Part
+    jelly: Part
+    dish: Part
+    flask: Part
+    cone: Part
+    stripes: Part
+    car: Part
+    canopy: Part
+    skull: Part
+    rib: Part
+    ribs: Part
+    spokes: Part
+    spots: Part
+    egg: Part
+    arrow: Part
+    fragile: Part
+    barcode: Part
+    bolt: Part
+    fin: Part
+    leaf: Part
+    taper: Part
+    curl: Part
+    crown: Part
+    wing: Part
+}
+
+/// Registers a fixed set of instanced meshes. No per-shipment mesh or material uploads.
+pub fn Kit.new(mut w: bxr.World) -> Kit {
+    let matte = w.material(bxr.Material { color: math.Vec3.splat(1.53), roughness: 0.76 })
+    let enamel = w.material(bxr.Material { color: math.Vec3.splat(1.70), roughness: 0.32 })
+    let polish = w.material(bxr.Material { color: math.Vec3.splat(1.82), roughness: 0.18, metallic: 0.12 })
+    let alloy = w.material(bxr.Material { color: math.Vec3.splat(2.00), roughness: 0.24, metallic: 0.61 })
+    let lamp = w.material(bxr.Material { color: math.Vec3.splat(2.65), shade: bxr.abi.SHADE_UNLIT })
+    // One translucent group per layer keeps like shapes together in the depth-sorted pass.
+    let window = w.material(bxr.Material {
+        color: math.Vec3.splat(1.85), roughness: 0.14, opacity: 0.29
+        flags: bxr.abi.MATF_BLEND | bxr.abi.MATF_NO_DEPTH_WRITE
+    })
+    let crystal = w.material(bxr.Material {
+        color: math.Vec3.splat(1.65), roughness: 0.11, opacity: 0.235, layer: 1
+        flags: bxr.abi.MATF_BLEND | bxr.abi.MATF_NO_DEPTH_WRITE
+    })
+    let block = w.mesh(bxr.geo.cuboid(math.Vec3.ONE))
+    let bevel = w.mesh(bxr.geo.rounded_box(math.Vec3.ONE, 0.058))
+    let stone = w.mesh(bxr.geo.icosphere(0.5, 1))
+    let round = w.mesh(bxr.geo.sphere(0.5, 16, 8))
+    Kit {
+        pivot: part(w.mesh(bxr.geo.Mesh.new()), matte)
+        cube: part(block, matte)
+        shell: part(bevel, enamel)
+        pad: part(w.mesh(bxr.geo.rounded_box(math.Vec3.ONE, 0.18)), enamel)
+        plate: part(bevel, alloy)
+        glass: part(bevel, window)
+        globe: part(w.mesh(bxr.geo.sphere(0.5, 24, 12)), crystal)
+        light: part(block, lamp)
+        drum: part(w.mesh(bxr.geo.cylinder(0.5, 1.0, 20)), enamel)
+        rim: part(w.mesh(bxr.geo.cylinder(0.5, 1.0, 24)), alloy)
+        rod: part(w.mesh(bxr.geo.cylinder(0.5, 1.0, 8)), enamel)
+        ball: part(round, polish)
+        bead: part(stone, enamel)
+        stud: part(stone, alloy)
+        bulb: part(stone, lamp)
+        spike: part(w.mesh(bxr.geo.cone(0.5, 1.0, 12)), enamel)
+        hoop: part(w.mesh(fitted(bxr.geo.torus(0.453, 0.047, 24, 6))), alloy)
+        tire: part(w.mesh(fitted(bxr.geo.torus(0.355, 0.145, 16, 6))), enamel)
+        band: part(w.mesh(fitted(bxr.geo.torus(0.407, 0.093, 12, 4))), enamel)
+        gem: part(w.mesh(jewel()), polish)
+        glint: part(w.mesh(sparkle()), lamp)
+        urn: part(w.mesh(amphora(32)), polish)
+        jar: part(w.mesh(amphora(8)), polish)
+        handle: part(w.mesh(scroll_handle()), alloy)
+        fret: part(w.mesh(ornament()), alloy)
+        coupe: part(w.mesh(champagne()), polish)
+        jelly: part(w.mesh(pudding()), polish)
+        dish: part(w.mesh(saucer()), polish)
+        flask: part(w.mesh(bottle()), polish)
+        cone: part(w.mesh(pylon()), enamel)
+        stripes: part(w.mesh(reflectors()), matte)
+        car: part(w.mesh(coachwork()), polish)
+        canopy: part(w.mesh(windscreen()), polish)
+        skull: part(w.mesh(fossil()), matte)
+        rib: part(w.mesh(arch()), matte)
+        ribs: part(w.mesh(ribcage()), matte)
+        spokes: part(w.mesh(spokes()), alloy)
+        spots: part(w.mesh(spots()), matte)
+        egg: part(w.mesh(bxr.geo.lathe([
+            p(0.0, -0.5), p(0.291, -0.441), p(0.468, -0.284), p(0.5, -0.094),
+            p(0.419, 0.173), p(0.259, 0.396), p(0.0, 0.5),
+        ], 12)), matte)
+        arrow: part(w.mesh(this_way()), matte)
+        fragile: part(w.mesh(wineglass()), matte)
+        barcode: part(w.mesh(postage()), matte)
+        bolt: part(w.mesh(voltage()), matte)
+        fin: part(w.mesh(wedge()), enamel)
+        leaf: part(w.mesh(petal()), enamel)
+        taper: part(w.mesh(pot()), enamel)
+        curl: part(w.mesh(helix()), polish)
+        crown: part(w.mesh(dome()), enamel)
+        wing: part(w.mesh(feather()), enamel)
+    }
+}

@@ -1,0 +1,148 @@
+namespace jobs
+
+fn run(mut j: Job, n: u64, c: haul.Controls = haul.Controls {}) {
+    for _ in 0..n {
+        j.yard.notes.clear()
+        j.driver_input([c, haul.Controls {}])
+    }
+}
+
+test "loading all authored sites is safe on arrival" {
+    let bad: u32 = 0
+    for n in 0..SITES.to_u64() {
+        let j = Job.new(Options { site: n.to_u32(), surprises: false })
+        assert j.tasks.len() == 1
+        assert j.yard.racks < 25
+        assert j.yard.items.len() < 180
+        run(mut j, 225)
+        let t = j.tasks[0]
+        let a = j.yard.items[t.skid]
+        let b = j.yard.items[t.stock]
+        let d = j.yard.trucks[0].s.pos.distance(j.spawn)
+        if j.yard.ledger.gross != 0 || !a.active || !b.active || d > 0.15 || j.guide.phase == REISSUE {
+            bad += 1
+            dbg("site ${n} gross ${j.yard.ledger.gross} phase ${j.guide.phase} shifted ${d}")
+            for claim in j.yard.ledger.claims { let _ = dbg("bill type ${claim.kind} index ${claim.index} at ${claim.pos.x} ${claim.pos.z} speed ${claim.speed}") }
+        }
+    }
+    assert bad == 0
+}
+
+fn show(j: Job) {
+    let s = j.yard.trucks[0].s
+    let a = j.yard.items[j.tasks[0].skid]
+    let b = j.yard.items[j.tasks[0].stock]
+    let g = j.guide
+    let _ = dbg("z ${s.pos.z} lift ${s.lift} kg ${s.load} skid y ${a.pos.y} z ${a.pos.z} cargo z ${b.pos.z} gap ${g.gap} phase ${g.phase} cost ${j.yard.ledger.gross} result ${j.result}")
+}
+
+test "first contract completes using only pedals and hydraulics" {
+    let j = Job.new(Options { surprises: false })
+    run(mut j, 220, haul.Controls { gas: 1.0 })
+    show(j)
+    run(mut j, 32, haul.Controls { rise: 1.0 })
+    run(mut j, 30)
+    show(j)
+    run(mut j, 520, haul.Controls { gas: 1.0 })
+    show(j)
+    run(mut j, 94, haul.Controls { rise: -1.0 })
+    show(j)
+    run(mut j, 150, haul.Controls { gas: -1.0 })
+    show(j)
+    assert j.result == SUCCESS && j.yard.ledger.gross == 0 && j.delivered == 1
+}
+
+test "thirteen mode starts have valid playfields" {
+    for mode in 0..13u64 {
+        let j = Job.new(Options { mode: mode.to_u32(), surprises: false })
+        run(mut j, 165)
+        if j.result != ACTIVE || j.yard.ledger.gross != 0 { let _ = dbg("mode ${mode} cost ${j.yard.ledger.gross} result ${j.result}") }
+        assert j.result == ACTIVE && j.yard.ledger.gross == 0
+    }
+}
+
+test "a reissued load does not erase a claim" {
+    let j = Job.new(Options { surprises: false })
+    let t = j.tasks[0]
+    let body = j.yard.items[t.stock].body
+    j.yard.p.set_velocity(body, point(0.0, 5.0, 4.0), math.Vec3.ZERO)
+    run(mut j, 175)
+    assert j.yard.ledger.gross >= 2700000 && j.guide.phase == REISSUE
+    let lost = j.yard.ledger.gross
+    j.recover(true)
+    run(mut j, 90)
+    assert j.yard.ledger.gross == lost && j.guide.phase == APPROACH
+    assert j.tasks[0].stock == t.stock
+    assert j.yard.find(body) == NONE
+    let count = j.yard.items.len()
+    for _ in 0..400u64 {
+        j.recover(true)
+        assert j.yard.find(j.yard.items[t.skid].body) == t.skid
+        assert j.yard.find(j.yard.items[t.stock].body) == t.stock
+    }
+    assert j.yard.items.len()==count && j.yard.ledger.gross == lost
+}
+
+fn hoist(mut j: Job, target: f32) {
+    for _ in 0..840u64 {
+        let error = target - j.yard.trucks[j.driver].s.lift
+        if error.abs() < 0.018 { break }
+        run(mut j, 1, haul.Controls { rise: haul.clamp(error * 4.8, -1.0, 1.0) })
+    }
+    run(mut j, 36)
+}
+
+test "truck bed can be loaded" {
+    let j = Job.new(Options { site: 1, surprises: false })
+    run(mut j, 220, haul.Controls { gas: 1.0 })
+    hoist(mut j, 1.11)
+    show(j)
+    run(mut j, 1050, haul.Controls { gas: 1.0 })
+    show(j)
+    hoist(mut j, 0.853)
+    show(j)
+    run(mut j, 150, haul.Controls { gas: -1.0, fine: true })
+    run(mut j, 110)
+    show(j)
+    assert j.result == SUCCESS && j.yard.ledger.gross == 0
+}
+
+test "take porcelain from a shelf and put it down" {
+    let j = Job.new(Options { site: 2, surprises: false })
+    hoist(mut j, 2.193)
+    show(j)
+    run(mut j, 255, haul.Controls { gas: 1.0 })
+    show(j)
+    hoist(mut j, 2.43)
+    show(j)
+    run(mut j, 355, haul.Controls { gas: -1.0, fine: true })
+    show(j)
+    hoist(mut j, 0.45)
+    show(j)
+    for _ in 0..690u64 {
+        if j.yard.items[j.tasks[0].skid].pos.z > 12.75 { break }
+        run(mut j, 1, haul.Controls { gas: -1.0, fine: true })
+    }
+    run(mut j, 60)
+    show(j)
+    hoist(mut j, haul.LOW)
+    show(j)
+    run(mut j, 190, haul.Controls { gas: -1.0 })
+    show(j)
+    assert j.result == SUCCESS && j.yard.ledger.gross == 0
+}
+
+test "insert onto the second bay and get free again" {
+    let j = Job.new(Options { site: 11, surprises: false })
+    run(mut j, 220, haul.Controls { gas: 1.0 })
+    hoist(mut j, 2.42)
+    show(j)
+    run(mut j, 600, haul.Controls { gas: 0.54 })
+    show(j)
+    hoist(mut j, 2.193)
+    show(j)
+    run(mut j, 170, haul.Controls { gas: -1.0, fine: true })
+    show(j)
+    run(mut j, 60)
+    assert j.result == SUCCESS && j.yard.ledger.gross == 0
+}

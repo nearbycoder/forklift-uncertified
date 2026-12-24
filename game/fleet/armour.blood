@@ -1,0 +1,96 @@
+/// Bolt-on protection and trim stay outboard of the working gap. These belong to the tilting
+/// frame or to the moving fork carrier, never to the cab.
+namespace fleet
+
+fn dress_mast(mut w: bxr.World, k: Kit, foot: bxr.Entity, carriage: bxr.Entity, style: Style, h: f32) {
+    let id = style.model
+    let rgb = style.paint
+    let heavy = id == 2 || id == 8
+    let face = ry(std.f32.PI)
+    let tec = id == 1 || id == 11
+    // A tied pair of short diagonal webs leaves space to sight through the load backrest.
+    for s in [-1.0f32, 1.0] {
+        let top: f32 = if id == 6 { 0.455 } else { 0.548 }
+        beam(mut w, k, carriage, IRON, v(s * 0.288, 0.387, 0.003), v(s * 0.445, top, 0.003), 0.028, 0.023)
+        let x = s * 0.508
+        if heavy {
+            let outer: f32 = if id == 8 { 0.609 } else { 0.569 }
+            let centre = v(outer * s, h * 0.485, 0.025)
+            paint(mut w, k, foot, rgb, centre, v(0.169, h * 0.710, 0.126))
+            casework(mut w, k, foot, CHARCOAL, centre.add(v(0.0, 0.0, -0.064)), v(0.104, h * 0.671, 0.021))
+            for j in 0..6u64 {
+                let y = h * (0.185 + 0.12 * j.to_f32())
+                fasten(mut w, k, foot, CHROME, v(outer * s, y, -0.054), 0.039, rx(RIGHT))
+            }
+            casework(mut w, k, foot, IRON, v(outer * s, h - 0.062, 0.052), v(0.189, 0.194, 0.187))
+            let _ = lamp(mut w, k, foot, AMBER, v(outer * s, h - 0.054, -0.043), v(0.103, 0.047, 0.012))
+        } else if tec {
+            let shine = if id == 11 { ICE } else { 0x4affc6u32 }
+            let casing = if id == 11 { 0xb9d1d9u32 } else { rgb }
+            let _ = part(mut w, foot, k.pad, k.enamel, casing, v(x, h * 0.518, -0.012), v(0.103, h * 0.837, 0.061))
+            let _ = lamp(mut w, k, foot, shine, v(0.492 * s, h * 0.534, -0.043), v(0.017, h * 0.568, 0.006))
+            if id == 11 {
+                for j in 0..3u64 {
+                    let y = h * (0.243 + 0.266 * j.to_f32())
+                    casework(mut w, k, foot, CHARCOAL, v(0.558 * s, y, 0.061), v(0.146, 0.083, 0.205))
+                    let _ = lamp(mut w, k, foot, shine, v(0.558 * s, y, -0.045), v(0.111, 0.021, 0.014))
+                }
+            }
+        } else if id == 3 {
+            paint(mut w, k, foot, rgb, v(0.527 * s, 1.388, -0.011), v(0.048, 2.323, 0.023))
+            for i in 0..3u64 {
+                block(mut w, k, foot, RED, v(0.525 * s, h - 0.301 - 0.128 * i.to_f32(), -0.024), v(0.053, 0.071, 0.007))
+            }
+            metal(mut w, k, foot, STEEL, v(x, h + 0.062, 0.065), 0.054, 0.163)
+            let _ = lamp(mut w, k, foot, RED, v(x, h + 0.152, 0.065), v(0.086, 0.053, 0.084))
+        } else if id == 4 {
+            let _ = part(mut w, carriage, k.panel, k.enamel, rgb, v(0.489 * s, 0.340, -0.019), v(0.164, 0.521, 0.059))
+            fasten(mut w, k, carriage, CHARCOAL, v(0.489 * s, 0.345, -0.053), 0.067, rx(RIGHT))
+        } else if id == 5 {
+            paint(mut w, k, foot, rgb, v(0.536 * s, 0.846, 0.071), v(0.153, 0.267, 0.166))
+            if (s < 0.0) == style.left {
+                metal(mut w, k, foot, STEEL, v(s * 0.698, 0.845, 0.075), 0.123, 0.213, rz(RIGHT))
+                fasten(mut w, k, foot, CHROME, v(s * 0.805, 0.845, 0.075), 0.086, rz(RIGHT))
+            } else {
+                fasten(mut w, k, foot, STEEL, v(0.615 * s, 0.846, 0.071), 0.095, rz(RIGHT))
+            }
+            stamp(mut w, k, foot, k.slash, BLACK, v(0.535 * s, 0.842, -0.014), 0.205, 0.099, face.mul(rz(s * RIGHT)))
+        } else if id == 6 {
+            paint(mut w, k, foot, rgb, v(x, 0.930, 0.044), v(0.130, 0.796, 0.156))
+            casework(mut w, k, foot, BLACK, v(x, h, 0.041), v(0.140, 0.048, 0.169))
+        } else if id == 7 {
+            let _ = part(mut w, foot, k.spring, k.enamel, RED, v(s * 0.572, 0.666, 0.112), v(1.41, 2.50, 1.41))
+            casework(mut w, k, foot, rgb, v(x, h - 0.118, 0.057), v(0.148, 0.195, 0.207))
+            fasten(mut w, k, foot, CHROME, v(x, h - 0.114, -0.047), 0.108, rx(RIGHT))
+        } else if id == 9 {
+            bar(mut w, k, foot, RED, v(s * 0.543, 0.35, 0.069), v(s * 0.689, 0.888, 0.069), 0.068)
+            bar(mut w, k, foot, RED, v(s * 0.688, 0.884, 0.069), v(s * 0.519, 1.306, 0.069), 0.068)
+            let _ = part(mut w, foot, k.spring, k.enamel, CHROME, v(s * 0.574, 0.782, 0.111), v(1.484, 2.56, 1.484))
+        } else if id == 10 {
+            let _ = part(mut w, foot, k.fin, k.enamel, RED, v(s * 0.568, 1.369, 0.031), v(0.229, 0.866, 0.101), if s < 0.0 { face } else { math.Quat.IDENTITY })
+            block(mut w, k, foot, WHITE, v(x, 1.36, -0.023), v(0.043, 0.655, 0.012))
+        } else if id == 12 {
+            block(mut w, k, foot, GOLD, v(0.526 * s, h * 0.524, -0.013), v(0.032, h * 0.749, 0.019))
+            metal(mut w, k, foot, GOLD, v(0.573 * s, 0.770, 0.111), 0.090, 0.357)
+        } else {
+            // Old Reliable got one repaired upright and three different bolts.
+            let y: f32 = if s < 0.0 { 0.716 } else { 1.274 }
+            casework(mut w, k, foot, if s < 0.0 { STEEL } else { rgb }, v(x, y, -0.016), v(0.094, 0.334, 0.023))
+            for j in [-1.0f32, 1.0] {
+                fasten(mut w, k, foot, if j == s { CHROME } else { IRON }, v(x, y + j * 0.124, -0.031), 0.041, rx(RIGHT))
+            }
+            stamp(mut w, k, foot, k.chip, CHARCOAL, v(x, y, -0.029), 0.152, 0.085, face.mul(rz(1.44)))
+        }
+    }
+    if heavy {
+        paint(mut w, k, foot, rgb, v(0.0, h + 0.032, 0.076), v(1.264, 0.108, 0.186))
+        stamp(mut w, k, foot, k.slash, BLACK, v(0.0, h + 0.039, -0.019), 0.895, 0.061, face)
+    } else if tec {
+        let _ = part(mut w, foot, k.pad, k.enamel, rgb, v(0.0, h + 0.023, 0.083), v(1.188, 0.123, 0.186))
+    }
+    // The diagonal warning stripes face the load.
+    if id != 6 {
+        let stripe = if id == 11 { ICE } else if id == 12 { GOLD } else { AMBER }
+        stamp(mut w, k, carriage, k.slash, stripe, v(0.0, 0.348, -0.017), 0.411, 0.056, face)
+    }
+}

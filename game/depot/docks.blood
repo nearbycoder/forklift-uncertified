@@ -1,0 +1,135 @@
+/// Shipping end. A door is modelled in its own XY plane, 20 cm deep at most.
+namespace depot
+
+fn stripe_floor(mut w: bxr.World, a: Mount, c: u32, x: f32, z: f32, dx: f32, dz: f32, yaw: f32 = 0.0) {
+    let _ = a.part(mut w,a.k.quad,a.k.structure,c,v(x,0.005,z),v(dx,dz,1.0),ry(yaw).mul(rx(-HALF)))
+}
+
+fn ground_paint(mut w: bxr.World, a: Mount, p: Paint) {
+    for side in 0..2u64 {
+        let d = sign_at(side)
+        stripe_floor(mut w,a,GOLD,d*12.96,0.0,0.11,38.12)
+        stripe_floor(mut w,a,CREAM,d*13.15,0.0,0.041,38.12)
+        stripe_floor(mut w,a,GOLD,0.0,d*19.13,26.3,0.11)
+        for j in 0..8u64 {
+            let z = j.to_f32()*4.5-15.75
+            stripe_floor(mut w,a,0xd2b872,d*13.59,z,0.073,0.71,0.88*d)
+        }
+    }
+    // Keep the centre free for each contract's own destinations and obstacle markings.
+    for i in 0..3u64 {
+        let x = i.to_f32()*8.0-8.0
+        for side in 0..2u64 {
+            let d = sign_at(side)
+            stripe_floor(mut w,a,CREAM,x+2.18*d,-16.52,0.099,5.04)
+            stripe_floor(mut w,a,GOLD,x+2.36*d,-16.52,0.11,5.04)
+            stripe_floor(mut w,a,CREAM,x+1.83*d,-13.935,0.80,0.105)
+            for j in 0..4u64 {
+                stripe_floor(mut w,a,0xdfb43d,x+d*2.75,-18.46+j.to_f32()*1.11,0.135,0.78,-d*0.68)
+            }
+        }
+        for k in 0..3u64 {
+            stripe_floor(mut w,a,0xf7dc99,x,-18.35+1.43*k.to_f32(),0.077,0.64)
+        }
+    }
+    stripe_floor(mut w,a,p.accent,0.0,18.89,25.7,0.083)
+}
+
+fn logo(mut w: bxr.World, a: Mount, x: f32, y: f32, z: f32, size: f32) {
+    // Nested speed lines form two Ls, continuing the lower edge of the long sign.
+    for i in 0..2u64 {
+        let c = if i == 0 { GOLD } else { RED }
+        let ox = x + (-0.411+i.to_f32()*0.325)*size
+        let oy = y + (-0.098+i.to_f32()*0.156)*size
+        a.face(mut w,c,ox,oy,z,0.202*size,0.825*size,-0.22)
+        a.face(mut w,c,ox+0.23*size,oy-0.303*size,z+0.001,0.654*size,0.204*size)
+    }
+}
+
+fn company(mut w: bxr.World, a: Mount, y: f32, width: f32) {
+    a.block(mut w, INK, 0.0,y,0.052, width,1.37,0.096)
+    a.face(mut w, RED, 0.0,y-0.596,0.106, width,0.111)
+    a.face(mut w, GOLD, -width*0.405,y-0.596,0.108, width*0.19,0.111)
+    logo(mut w,a,0.9-width*0.5,y+0.024,0.115,0.92)
+    a.words(mut w, CREAM, 0.81,y+0.052,0.136,0.595,width-2.31,"LIABILITY LOGISTICS")
+}
+
+// The flush shutters have vision panels, a rubber seal, bump stops, a folded hood and a light tree.
+fn door(mut w: bxr.World, a: Mount, p: Paint, mut h: Hall, index: u64) {
+    let id = if index == 0 { "01" } else if index == 1 { "02" } else { "03" }
+    a.block(mut w, INK, 0.0,2.88,0.059, 4.93,5.76,0.051)
+    let _ = a.part(mut w,a.k.slats,a.k.structure,0x97a8b0,v(0.0,0.0,0.100),math.Vec3.ONE)
+    a.block(mut w, COAL, 0.0,0.105,0.138,4.46,0.21,0.067)
+    a.coat(mut w, GOLD, 0.0,0.31,0.132,4.34,0.18,0.02)
+    let _ = a.part(mut w,a.k.hatching,a.k.structure, INK,v(0.0,0.31,0.151), v(4.31,0.18,1.0))
+    a.face(mut w, p.belt, 0.0,3.921,0.129, 4.34,2.13)
+    a.face(mut w, p.accent, 0.0,2.872,0.138, 4.34,0.108)
+    a.words(mut w, 0xfff0d3, 0.0,3.98,0.156, 1.61,3.64,id)
+    for i in 0..4u64 {
+        let x = i.to_f32()*0.97-1.455
+        a.fillet(mut w, INK, x,2.07,0.137,0.826,0.537,0.055,0.023)
+        a.face(mut w, 0x365573, x,2.07,0.170,0.734,0.425)
+        a.face(mut w, 0x7797a6, x,2.205,0.175,0.706,0.106)
+        a.face(mut w, 0x51778b, x+0.105,2.047,0.181,0.084,0.286,-0.42)
+    }
+    for j in 0..2u64 {
+        let d = sign_at(j)
+        a.coat(mut w, 0x8397a5, d*2.33,2.78,0.122, 0.177,5.55,0.075)
+        a.block(mut w, INK, d*2.22,2.78,0.152, 0.052,5.55,0.032)
+        a.fillet(mut w, COAL, d*2.472,0.615,0.126, 0.38,1.23,0.125,0.037)
+        for j2 in 0..3u64 {
+            a.face(mut w, GOLD, d*2.472,0.24+j2.to_f32()*0.36,0.194,0.342,0.14,-0.20*d)
+        }
+        a.block(mut w, p.belt, d*1.88,6.496,0.092, 1.30,1.02,0.087)
+        a.face(mut w, p.accent, d*1.88,6.496,0.145,1.30,0.125)
+    }
+    a.fillet(mut w, 0x4a5663, 0.0,5.666,0.116,5.08,0.336,0.122,0.051)
+    a.block(mut w, INK, 0.0,6.515,0.086,2.49,1.43,0.098)
+    a.face(mut w, GOLD, 0.0,6.515,0.142,2.27,1.259)
+    a.words(mut w, INK, 0.0,6.524,0.171,0.942,2.056,id)
+    a.block(mut w, INK, 2.738,2.31,0.094,0.354,0.892,0.123)
+    for i in 0..2u64 {
+        let y = 2.132+0.357*i.to_f32()
+        a.circle(mut w, STEEL, 2.738,y,0.16,0.261,0.261)
+        if i == index%2 {
+            let e = a.part(mut w,a.k.disc,a.k.light,RED,v(2.738,y,0.175),v(0.215,1.0,0.215),rx(HALF))
+            h.track(w,e,.Pilot,math.Vec3.ZERO,1.13,index.to_f32()*2.2,if i == 0 { 0x3be594 } else { GOLD })
+        } else {
+            a.circle(mut w, INK, 2.738,y,0.173,0.212,0.212)
+        }
+    }
+}
+
+fn docks(mut w: bxr.World, a: Mount, p: Paint, mut h: Hall) {
+    let end = a.at(mut w,0.0,0.0,-20.0)
+    for i in 0..4u64 {
+        let _ = end.part(mut w,a.k.wall,a.k.panel,p.wall,v(-10.5+7.0*i.to_f32(),0.0,0.0),v(0.875,1.0,1.0))
+    }
+    end.block(mut w,p.belt,0.0,0.83,0.014,28.0,1.66,0.026)
+    end.coat(mut w,p.accent,0.0,1.728,0.015,28.0,0.121,0.026)
+    end.block(mut w,COAL,0.0,7.448,0.04,27.98,0.126,0.068)
+    company(mut w,end,8.45,13.32)
+    for i in 0..3u64 {
+        let bay = end.at(mut w,i.to_f32()*8.0-8.0,0.0,0.0)
+        door(mut w,bay,p,mut h,i)
+    }
+    for j in 0..2u64 {
+        let d = sign_at(j)
+        end.block(mut w,STEEL,11.355*d,4.68,0.084,0.21,9.36,0.151)
+        end.block(mut w,STEEL,4.0*d,3.722,0.059,0.16,7.444,0.101)
+        end.block(mut w,INK,12.577*d,1.524,0.064,1.544,3.045,0.072)
+        end.coat(mut w,RED,12.577*d,1.46,0.104,1.353,2.92,0.059)
+        end.face(mut w,INK,12.577*d,2.12,0.15,0.81,0.54)
+        end.block(mut w,CREAM,12.577*d,1.13,0.148,1.17,0.076,0.083)
+        end.face(mut w,0x126943,12.577*d,3.418,0.09,1.30,0.506)
+        end.words(mut w,WHITE,12.577*d,3.418,0.12,0.262,1.11,"EXIT")
+        end.block(mut w,COAL,4.0*d,3.48,0.124,1.42,1.735,0.069)
+        end.face(mut w,GOLD,4.0*d,3.99,0.164,1.28,0.567)
+        end.words(mut w,INK,4.0*d,3.99,0.186,0.265,1.13,"8 km/h")
+        end.words(mut w,WHITE,4.0*d,3.173,0.177,0.215,1.165,"IN THEORY")
+        for i in 0..4u64 {
+            let x = (7.86+1.426*i.to_f32())*d
+            window(mut w,end,p,mut h,v(x,8.48,0.021),v(1.26,1.305,1.0),i)
+        }
+    }
+}

@@ -1,0 +1,229 @@
+/// A contract is a set of physical destinations plus the rules for a mode.
+/// The UI and the driver both consume the same measurements from Guide.
+namespace jobs
+
+pub const CAREER: u32 = 0
+pub const PRECISE: u32 = 1
+pub const WRECK: u32 = 2
+pub const STACK: u32 = 3
+pub const RUSH: u32 = 4
+pub const TOWER: u32 = 5
+pub const MILLION: u32 = 6
+pub const SPORTS: u32 = 7
+pub const NIGHT: u32 = 8
+pub const BUILDER: u32 = 9
+pub const QUIET: u32 = 10
+pub const TEAM: u32 = 11
+pub const DAILY: u32 = 12
+
+pub const ACTIVE: u32 = 0
+pub const SUCCESS: u32 = 1
+pub const EXPIRED: u32 = 2
+pub const DAMAGED: u32 = 3
+pub const COLLAPSED: u32 = 4
+pub const CLOCKED_OUT: u32 = 5
+
+pub const APPROACH: u32 = 0
+pub const RAISE: u32 = 1
+pub const CARRY: u32 = 2
+pub const DEPOSIT: u32 = 3
+pub const WITHDRAW: u32 = 4
+pub const REISSUE: u32 = 5
+pub const DONE: u32 = 6
+pub const WAIT: u32 = 7
+pub const CHECKPOINT: u32 = 8
+pub const STRIKE: u32 = 9
+pub const INSPECT: u32 = 10
+
+pub const STRAIGHT: f32 = 0.0
+pub const RIGHT: f32 = -std.f32.PI * 0.5
+pub const NONE: u64 = haul.NONE
+pub const RAMP: f32 = 0.76
+pub const MAX_ITEMS: u64 = 340
+
+@derive(Copy)
+pub struct Options {
+    pub mode: u32 = 0
+    pub site: u32 = 0
+    pub seed: u32 = 18
+    pub vehicle: u32 = 0
+    pub tune: haul.Tuning = haul.Tuning {}
+    pub quality: u32 = 1
+    pub limit: u64 = 86
+    pub ruined: u32 = 0
+    pub assistants: u32 = 0
+    pub surprises: bool = true
+    pub assist: bool = true
+    pub layout: u32 = 0
+    pub day: u32 = 0
+    pub override_id: u32 = 0
+}
+
+@derive(Copy)
+pub struct Route {
+    pub start: math.Vec3 = math.Vec3.ZERO
+    pub goal: math.Vec3 = math.Vec3.ZERO
+    pub cargo: u32 = 0
+    pub kind: u32 = 0
+    pub employee: u32 = 0
+}
+
+@derive(Copy)
+pub struct Task {
+    pub skid: u64
+    pub stock: u64
+    pub start: math.Vec3
+    pub goal: math.Vec3
+    pub from: u64 = NONE
+    pub to: u64 = NONE
+    pub phase: u32 = APPROACH
+    pub first: u64 = NONE
+    pub lifted: bool = false
+    pub secured: bool = false
+    pub laid: bool = false
+    pub delivered: bool = false
+    pub settle: f32 = 0.0
+    pub rescue: u32 = 0
+    pub relay: bool = false
+    pub score: u32 = 0
+    pub offset: f32 = 0.0
+}
+
+@derive(Copy)
+pub struct Guide {
+    pub phase: u32 = APPROACH
+    pub pos: math.Vec3 = math.Vec3.ZERO
+    pub target: math.Vec3 = math.Vec3.ZERO
+    pub aim: math.Vec3 = math.Vec3.ZERO
+    pub height: f32 = haul.LOW
+    pub gap: f32 = 0.0
+    pub cross: f32 = 0.0
+    pub dist: f32 = 0.0
+    pub alignment: f32 = 0.0
+    pub aligned: bool = false
+    pub engaged: bool = false
+    pub valid: bool = false
+    pub backing: bool = false
+    pub inside: bool = false
+}
+
+pub struct Job {
+    pub options: Options
+    pub yard: haul.Yard
+    pub route: Route = Route {}
+    pub tasks: Vec<Task> = []
+    pub index: u64 = 0
+    pub driver: u64 = 0
+    pub guide: Guide = Guide {}
+    pub spawn: math.Vec3 = math.Vec3.ZERO
+    pub start_yaw: f32 = 0.0
+    pub result: u32 = ACTIVE
+    pub finished: f32 = 0.0
+    pub deadline: f32 = 0.0
+    pub delivered: u32 = 0
+    pub bonus: u32 = 0
+    pub penalty: u32 = 0
+    pub next_event: f32 = 32.0
+    pub event: u32 = 0
+    pub until: f32 = 0.0
+    pub paperwork: bool = false
+    pub inspected: bool = false
+    pub next_robot: f32 = 0.0
+    pub fault: f32 = 0.0
+    pub assisted: bool = false
+    pub tower: u64 = NONE
+    pub goal: u64 = NONE
+    pub pickup: u64 = NONE
+    pub other: u64 = NONE
+    pub checkpoint: u64 = 0
+    pub pins: u32 = 0
+    pub gates: Vec<math.Vec3> = []
+    pub custom: Vec<u64> = []
+    pub deck: Vec<u64> = []
+    pub custom_floor: u64 = 0
+    pub lock: bool = false
+    pub latch: u32 = 0
+    pub accidents: u32 = 0
+    pub random: u32 = 1
+}
+
+pub fn point(x: f32, y: f32, z: f32) -> math.Vec3 { math.Vec3.new(x, y, z) }
+pub fn distance(a: math.Vec3, b: math.Vec3) -> f32 {
+    let x = a.x - b.x
+    let z = a.z - b.z
+    std.f32.sqrt(x * x + z * z)
+}
+
+@overflow(wrap)
+fn roll(mut j: Job, n: u32) -> u32 {
+    j.random = j.random * 1664525 + 1013904223
+    (j.random >> 8) % n
+}
+
+pub fn freight(id: u32) -> haul.Freight {
+    let info = goods.spec(id)
+    haul.Freight {
+        id, size: point(info.width, info.height, info.depth), kg: info.mass, friction: info.friction
+        offset: info.offset, weak: info.fragility, value: info.cost, material: info.material
+        bounce: if info.material == 4 { 0.38 } else if info.material == 6 { 0.22 } else { 0.029 }
+    }
+}
+
+pub fn Job.order(mut j: Job, at: math.Vec3, dest: math.Vec3, id: u32, from: u64 = NONE, to: u64 = NONE) {
+    let spec = freight(id)
+    let (skid, stock) = j.yard.pair(at, 0.0, spec, j.tasks.len(), from)
+    j.tasks.push(Task { skid, stock, start: at, goal: dest, from, to })
+}
+
+pub fn Job.new(options: Options) -> Job {
+    let j = Job { options, yard: haul.Yard.new(options.seed, options.quality, options.limit), random: options.seed }
+    let m = options.mode
+    j.yard.boost = m == WRECK
+    j.yard.insured = m == QUIET
+    j.deadline = if m == RUSH { 168.0 } else if m == WRECK { 90.0 } else if m == SPORTS { 120.0 } else if m == DAILY { 215.0 } else { 0.0 }
+    let ordered = m == CAREER || m == NIGHT || m == PRECISE
+    let build = m == BUILDER
+    layout(mut j, ordered)
+    j.spawn = point(0.0, 0.0, 12.0)
+    if ordered {
+        prepare(mut j)
+    } else {
+        alternative(mut j)
+    }
+    if !build || options.layout != 1 { sides(mut j) }
+    if !build {
+        // Put dispatch behind a fixed barrier. The introductory stand is
+        // beside the first pallet and outside its two access lanes.
+        let intro = ordered && options.site == 0
+        let pos = if intro { point(2.83,1.26,6.51) } else { point(-6.36,1.26,17.50) }
+        let _ = j.yard.prop(haul.STAND,pos,point(1.93,2.52,1.65),if intro {-0.45} else {2.72})
+    }
+    let fixed = j.yard.racks
+    if options.ruined != 0 && fixed > 0 {
+        for i in 0..j.yard.items.len() {
+            let rack = j.yard.items[i]
+            if rack.kind != haul.RACK || rack.code >= 24 || options.ruined & (1u32 << rack.code) == 0 { continue }
+            if i == j.goal || i == j.pickup || i == j.tower { continue }
+            for k in 0..j.yard.items.len() {
+                let o = j.yard.items[k]
+                if o.rest == i || (o.rest < j.yard.items.len() && j.yard.items[o.rest].rest == i) { j.yard.remove(k) }
+            }
+            j.yard.collapse(i, math.Vec3.ZERO, true)
+        }
+    }
+    // A dated or randomized assignment may select a load above the chosen
+    // hydraulics' rating. Dispatch a heavy loaner before the driver clocks in.
+    let rating = haul.model(options.vehicle).capacity*(1.0+0.13*options.tune.ballast.to_f32())
+    for task in j.tasks {
+        if j.yard.items[task.stock].spec.kg + haul.BASE_MASS > rating {
+            j.options.vehicle = 2
+            break
+        }
+    }
+    j.yard.add_truck(j.spawn, 0.0, j.options.vehicle, options.tune)
+    if m == TEAM { j.yard.add_truck(point(4.0, 0.0, 4.0), 0.0, 1) }
+    j.custom_floor = j.yard.items.len()
+    j.next_event = if m == NIGHT { 9.0 } else if m == CAREER && options.site == 0 { 68.0 } else { 18.0 + roll(mut j, 15).to_f32() }
+    j.guide = j.measure()
+    j
+}

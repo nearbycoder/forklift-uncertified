@@ -1,0 +1,173 @@
+/// From computer parts to wedding cakes.
+namespace depot
+
+fn electronics(mut w: bxr.World, a: Mount, p: Paint, mut h: Hall, side: u64) {
+    for column in 0..4u64 {
+        let x = (column.to_f32()-1.5)*1.663
+        a.fillet(mut w,0x506177,x,1.948,-0.64,1.541,3.86,1.35,0.055)
+        a.block(mut w,INK,x,1.992,0.051,1.349,3.524,0.095)
+        for row in 0..6u64 {
+            let y = 0.577+row.to_f32()*0.512
+            a.block(mut w,0x323d54,x,y,0.145,1.243,0.4,0.116)
+            a.face(mut w,INK,x+0.172,y,0.221,0.708,0.207)
+            a.face(mut w,STEEL,x+0.172,y,0.229,0.552,0.035)
+            let e = a.part(mut w,a.k.quad,a.k.light,p.accent,v(x-0.387,y,0.225),v(0.20,0.084,1.0))
+            let color = if (column+row+side)%5 == 0 { GOLD } else { p.accent }
+            h.track(w,e,.Pilot,math.Vec3.ZERO,1.7+0.2*row.to_f32(),(column*7+row*3+side).to_f32(),color)
+        }
+    }
+    for line in 0..3u64 {
+        let y = 4.06+0.136*line.to_f32()
+        a.tube(mut w,if line == 1 { p.accent } else { 0x555681 },0.0,y,-0.39,0.107,7.32,rz(HALF))
+    }
+}
+
+fn china_shop(mut w: bxr.World, a: Mount, p: Paint, mut h: Hall, side: u64) {
+    // The cobalt band, gilded foot and painted rosette are separate from the turned porcelain.
+    for j in 0..3u64 {
+        let x = (j.to_f32()-1.0)*2.17
+        let s: f32 = if j == 1 { 1.51 } else { 1.0+0.15*side.to_f32() }
+        let base: f32 = if j == 1 { 0.753 } else { 0.473 }
+        a.fillet(mut w,0x814429,x,base*0.5,0.07,1.694,base,1.597,0.054)
+        a.coat(mut w,GOLD,x,base-0.075,0.07,1.707,0.058,1.603)
+        let jar = a.at(mut w,x,base,0.02)
+        let _ = jar.part(mut w,a.k.porcelain,a.k.paint,0xf5eee2,math.Vec3.ZERO,math.Vec3.splat(s))
+        jar.tube(mut w,GOLD,0.0,0.079*s,0.0,0.959*s,0.056*s)
+        jar.tube(mut w,p.accent,0.0,1.618*s,0.0,0.442*s,0.117*s)
+        jar.tube(mut w,GOLD,0.0,1.924*s,0.0,0.633*s,0.051*s)
+        jar.tube(mut w,p.belt,0.0,1.091*s,0.0,1.36*s,0.084*s)
+        jar.hoop(mut w,p.belt,0.0,0.768*s,0.69*s,0.454*s)
+        for petal in 0..5u64 {
+            let t = petal.to_f32()*TAU/5.0
+            jar.circle(mut w,p.accent,0.088*s*std.f32.cos(t),(0.768+0.088*std.f32.sin(t))*s,0.694*s,0.171*s,0.092*s,t)
+        }
+    }
+    for i in 0..2u64 {
+        let x = sign_at(i)*2.402
+        a.circle(mut w,CREAM,x,3.57,-2.12,1.3,1.3)
+        a.hoop(mut w,p.accent,x,3.57,-2.11,1.175)
+        let e = a.part(mut w,a.k.star,a.k.enamel,p.belt,v(x,3.57,-2.079),math.Vec3.splat(0.726))
+        h.track(w,e,.Spin,math.Vec3.Z,0.12*sign_at(i))
+    }
+}
+
+fn lounge(mut w: bxr.World, a: Mount, c: u32) {
+    for side in 0..2u64 {
+        let d = sign_at(side)
+        for j in 0..2u64 { a.tube(mut w,0x794424,d*0.862,0.213,0.587*sign_at(j),0.13,0.473,rz(-0.114*d)) }
+        a.fillet(mut w,c,d*0.984,0.956,0.0,0.402,0.988,1.505,0.139)
+        a.fillet(mut w,0x995331,d*0.984,1.45,0.0,0.407,0.121,1.507,0.053)
+    }
+    a.fillet(mut w,c,0.0,0.621,0.0,1.986,0.522,1.594,0.158)
+    a.fillet(mut w,c,0.0,1.469,-0.566,2.02,1.64,0.44,0.196,rx(-0.167))
+    a.fillet(mut w,0xf8be48,-0.301,1.245,0.067,0.786,0.715,0.277,0.123,rz(0.141))
+}
+
+fn furniture(mut w: bxr.World, a: Mount, p: Paint, mut h: Hall, side: u64) {
+    let d = sign_at(side)
+    a.block(mut w,0xa2683b,d*1.946,1.735,-0.518,2.417,3.458,1.18)
+    for level in 0..4u64 {
+        let y = 0.475+0.831*level.to_f32()
+        a.fillet(mut w,0xd69c5d,d*1.946,y,0.122,2.256,0.756,0.131,0.033)
+        a.tube(mut w,0x784725,d*1.946,y,0.213,0.145,0.19,rx(HALF))
+    }
+    let chair = a.at(mut w,-0.671*d,0.0,0.345,ry(d*0.31))
+    lounge(mut w,chair,if side == 1 { 0x3c9285 } else { 0x8e452a })
+    let x = -2.57*d
+    a.tube(mut w,INK,x,0.104,-0.267,0.748,0.184)
+    a.tube(mut w,GOLD,x,1.586,-0.267,0.088,2.975)
+    a.orb(mut w,CREAM,x,2.861,-0.267,0.535,0.415,0.535)
+    a.funnel(mut w,p.accent,x,3.408,-0.267,1.54,1.11,1.54)
+    let chain = a.at(mut w,x+0.25,2.933,-0.067)
+    chain.block(mut w,COAL,0.0,-0.28,0.0,0.022,0.562,0.023)
+    chain.orb(mut w,GOLD,0.0,-0.564,0.0,0.118,0.158,0.118)
+    h.track(w,chain.root,.Pendulum,v(0.0,0.0,0.198),1.83)
+}
+
+fn motor_club(mut w: bxr.World, a: Mount, p: Paint, mut h: Hall, side: u64) {
+    let c = if side == 0 { 0xec2423 } else { 0x2284e9 }
+    a.fillet(mut w,COAL,0.0,0.226,0.0,6.198,0.452,2.954,0.208)
+    a.lens(mut w,p.accent,0.0,0.287,1.469,5.493,0.052,0.026)
+    let car = a.at(mut w,0.0,0.456,0.0,ry(-0.174*sign_at(side)))
+    let _ = car.part(mut w,a.k.coupe_body,a.k.paint,c,math.Vec3.ZERO,math.Vec3.ONE)
+    let _ = car.part(mut w,a.k.coupe_glass,a.k.polish,0x213651,math.Vec3.ZERO,math.Vec3.ONE)
+    car.fillet(mut w,c,-0.542,1.579,0.0,1.214,0.119,1.526,0.048)
+    car.fillet(mut w,c,-2.202,1.245,0.0,0.352,0.096,1.951,0.036)
+    for i in 0..2u64 {
+        let d = sign_at(i)
+        let x = d*1.554
+        car.tube(mut w,INK,x,0.435,0.0,0.868,1.92,rx(HALF))
+        car.tube(mut w,ZINC,x,0.435,0.969,0.594,0.094,rx(HALF))
+        car.circle(mut w,COAL,x,0.435,1.021,0.459,0.459)
+        let spokes = car.at(mut w,x,0.435,1.037)
+        for j in 0..3u64 {
+            spokes.face(mut w,ZINC,0.0,0.0,0.0,0.473,0.043,j.to_f32()*PI/3.0)
+        }
+        spokes.circle(mut w,GOLD,0.0,0.0,0.009,0.144,0.144)
+        h.track(w,spokes.root,.Spin,math.Vec3.Z,-0.425)
+        car.block(mut w,c,-2.193,1.134,d*0.639,0.08,0.191,0.069)
+        car.lens(mut w,CREAM,2.251,0.669,d*0.85,0.406,0.108,0.115,rz(-0.26))
+        car.lens(mut w,RED,-2.432,0.846,d*0.799,0.136,0.168,0.228)
+    }
+    car.face(mut w,COAL,0.0,0.457,0.882,1.965,0.106)
+    car.face(mut w,ZINC,-0.522,0.852,0.883,0.306,0.051)
+    car.face(mut w,c,-0.84,1.27,0.75,0.108,0.633,-0.203)
+    a.words(mut w,CREAM,0.0,3.577,-2.114,0.418,5.65,"APEX  /  V12")
+}
+
+fn wedding(mut w: bxr.World, a: Mount, p: Paint, mut h: Hall, side: u64) {
+    for i in 0..2u64 {
+        let d = sign_at(i)
+        a.fillet(mut w,CREAM,2.533*d,1.16,-1.35,0.527,2.317,0.778,0.188)
+        a.tube(mut w,GOLD,d*2.533,2.315,-1.35,0.689,0.17)
+        a.rim(mut w,GOLD,d*0.34,3.22,-0.276,1.189,rx(HALF).mul(rz(0.285*d)))
+        for j in 0..4u64 {
+            let x = 2.533*d + (j.to_f32()-1.5)*0.284
+            let y = 2.553 + 0.211*std.f32.sin(j.to_f32())
+            a.orb(mut w,if (j+side)%2 == 0 { p.accent } else { CREAM },x,y,-1.299,0.495,0.511,0.498)
+        }
+    }
+    let arch = a.at(mut w,0.0,1.579,-1.524)
+    let _ = arch.part(mut w,a.k.looped,a.k.paint,0xf6bf9e,math.Vec3.ZERO,v(5.595,3.246,5.542),rx(HALF))
+    for tier in 0..3u64 {
+        let d = 2.62-tier.to_f32()*0.678
+        let y = 0.367+tier.to_f32()*0.648
+        a.tube(mut w,CREAM,0.0,y,0.0,d,0.664)
+        a.tube(mut w,p.accent,0.0,y-0.184,0.0,d+0.012,0.132)
+        a.tube(mut w,GOLD,0.0,y+0.259,0.0,d+0.018,0.042)
+    }
+    for i in 0..4u64 {
+        let x = -0.399+i.to_f32()*0.266
+        a.tube(mut w,0xe8848e,x,2.112,0.0,0.092,0.262)
+        let flame = a.part(mut w,a.k.globe,a.k.light,GOLD,v(x,2.325,0.0),v(0.103,0.187,0.094))
+        h.track(w,flame,.Pilot,math.Vec3.ZERO,2.151,i.to_f32(),GOLD)
+    }
+}
+
+fn grocer(mut w: bxr.World, a: Mount, p: Paint, mut h: Hall, side: u64) {
+    for i in 0..11u64 {
+        let x = (i.to_f32()-5.0)*0.631
+        let c = if i%2 == 0 { 0x409534 } else { CREAM }
+        a.coat(mut w,c,x,3.962,-0.12,0.63,0.154,2.908,rx(0.346))
+        a.fillet(mut w,c,x,3.279,1.274,0.629,0.482,0.152,0.064)
+    }
+    for i in 0..3u64 {
+        let x = (i.to_f32()-1.0)*2.214
+        let c = if (i+side)%3 == 0 { RED } else if (i+side)%3 == 1 { p.accent } else { ORANGE }
+        a.block(mut w,0x83512b,x,0.594,-0.13,2.12,1.172,1.914)
+        for j in 0..3u64 { a.block(mut w,0xc88a47,x,0.322+j.to_f32()*0.347,0.877,2.135,0.26,0.14) }
+        for j in 0..4u64 {
+            for row in 0..2u64 {
+                let px = x+(j.to_f32()-1.5)*0.508
+                let y = 1.326+row.to_f32()*0.258
+                a.orb(mut w,c,px,y,0.525-row.to_f32()*0.65,0.552,0.498,0.56)
+                if row == 1 { a.orb(mut w,0x257b29,px+0.056,y+0.228,-0.12,0.206,0.071,0.116,rz(0.511)) }
+            }
+        }
+        let tag = a.at(mut w,x,3.292,1.33)
+        tag.block(mut w,COAL,0.0,-0.282,0.0,0.026,0.593,0.026)
+        tag.face(mut w,INK,0.0,-0.728,0.02,1.285,0.703)
+        tag.words(mut w,WHITE,0.0,-0.729,0.048,0.352,1.035,if i == 1 { "2/1" } else { "99c" })
+        h.track(w,tag.root,.Pendulum,v(0.0,0.0,0.106),1.073,i.to_f32())
+    }
+}

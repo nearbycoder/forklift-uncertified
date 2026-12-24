@@ -1,0 +1,135 @@
+namespace crew
+
+@derive(Copy)
+struct Arm {
+    shoulder: bxr.Entity
+    elbow: bxr.Entity
+    hand: bxr.Entity
+    side: f32
+    start: math.Vec3
+    upper: f32
+    lower: f32
+}
+
+fn arm(mut w: bxr.World, b: Joint, c: Cut, s: f32) -> Arm {
+    let k = b.k
+    let top = c.height * 0.565
+    let bottom = top+11.0
+    let id = c.id
+    let short = id == 0 || id == 2 || id == 3
+    let width = c.width*0.238 + 32.0
+    let start = v(s*c.width*0.446,c.height-74.0,0.0)
+    let upper = b.at(mut w,start.x,start.y,start.z)
+    let lower = upper.at(mut w,0.0,-top,0.0)
+    let palm = lower.at(mut w,0.0,-bottom,0.0)
+    upper.part(mut w,k.limb,c.sleeve,0.0,-top*0.417,0.0,width,top+43.0,width)
+    upper.oval(mut w,c.sleeve,0.0,-8.0,0.0,width*0.98,width,width)
+    if short || id == 4 {
+        upper.part(mut w,k.drum,if id == 4 { ORANGE } else if id == 0 { TEAL } else { 0xe2cca9u32 },
+            0.0,-top*0.68,0.0,width*1.035,59.0,width*1.035)
+    }
+    let lower_color = if short { c.skin } else { c.sleeve }
+    lower.part(mut w,k.limb,lower_color,0.0,-bottom*0.423,0.0,width*0.844,bottom+60.0,width*0.844)
+    lower.oval(mut w,lower_color,0.0,0.0,0.0,width*0.778,width*0.764,width*0.778)
+    if !short || id == 2 {
+        let cuff = match id {
+            2 => 0xbe5522u32
+            5 => 0xda7520u32
+            6 => 0x522336u32
+            _ => BONE
+        }
+        lower.part(mut w,k.drum,cuff,0.0,-bottom+70.0,0.0,width*0.834,53.0,width*0.834)
+    }
+    if (id == 4 && s > 0.0) || (id == 7 && s < 0.0) {
+        let strap = if id == 7 { YELLOW } else { INK }
+        lower.part(mut w,k.drum,strap,0.0,-bottom+71.0,0.0,width*0.86,42.0,width*0.86)
+        lower.part(mut w,k.drum,strap,s*width*0.402,-bottom+71.0,0.0,74.0,30.0,74.0,rz(HALF))
+        lower.part(mut w,k.drum,BONE,s*width*0.507,-bottom+71.0,0.0,58.0,10.0,58.0,rz(HALF))
+    }
+    hand(mut w,palm,c,s)
+    Arm { shoulder: upper.e, elbow: lower.e, hand: palm.e, side: s, start, upper: top, lower: bottom }
+}
+
+@derive(Copy)
+struct Pose { at: math.Vec3, roll: f32 = 0.0, pitch: f32 = 0.0, yaw: f32 = 0.0 }
+
+// Hand targets relative to shoulder height. Personal gestures continue while speaking.
+// The damage pose is driven by the caller's alarm envelope, with no independent timer.
+fn gesture(id: u32, left: bool, t: f32, a: f32, speak: f32) -> Pose {
+    let wave = std.f32.sin(t*2.17)
+    let tap = std.f32.sin(t*5.7)
+    let beat = wave*11.0 + speak*25.0
+    if id == 0 {
+        if left {
+            return Pose { at: v(-239.0-a*164.0,131.0+beat+a*109.0,50.0+a*147.0), roll: -0.14-a*0.52 }
+        }
+        return Pose { at: v(259.0,-193.0+beat+a*93.0,303.0+a*74.0), roll: 0.025*wave-a*0.11 }
+    }
+    if id == 1 {
+        if left {
+            return Pose { at: v(-226.0,-212.0+wave*6.0+a*94.0,332.0), roll: -0.16+a*0.28, pitch: -0.17 }
+        }
+        return Pose { at: v(88.0+tap*31.0+a*208.0,-131.0+beat+tap*12.0+a*267.0,376.0-a*90.0),
+            roll: -0.91+tap*0.12+a*1.15 }
+    }
+    if id == 2 {
+        if left {
+            return Pose { at: v(-278.0-99.0*a,-121.0+beat+68.0*wave+a*129.0,316.0),
+                roll: 0.14-wave*0.17+a*1.08, yaw: -0.19 }
+        }
+        return Pose { at: v(327.0+a*69.0,-142.0+beat+a*38.0,147.0+a*99.0), roll: -0.18-wave*0.07-a*0.36 }
+    }
+    if id == 3 {
+        if left {
+            return Pose { at: v(-215.0,-212.0+wave*8.0,317.0+a*21.0), roll: -0.09+0.39*a, pitch: -0.1 }
+        }
+        return Pose { at: v(112.0+tap*26.0+a*196.0,-134.0+beat+a*284.0,391.0-tap*19.0-a*135.0),
+            roll: 1.87+0.17*wave-a*2.18, pitch: -0.11 }
+    }
+    if id == 4 {
+        if left {
+            return Pose { at: v(-261.0-a*65.0,-218.0+beat+a*121.0,314.0), roll: -0.07-a*0.49 }
+        }
+        return Pose { at: v(33.0+38.0*wave+a*262.0,-205.0+beat+40.0*wave+a*209.0,266.0+a*117.0),
+            roll: 1.07-a*1.58, pitch: -0.35 }
+    }
+    if id == 5 {
+        // A shared translation keeps both palms on the same carton during a jump.
+        let x = if left { -165.0f32 } else { 165.0f32 }
+        return Pose { at: v(x+wave*8.0,-219.0+beat+a*147.0,324.0-a*52.0) }
+    }
+    if id == 6 {
+        if left {
+            return Pose { at: v(-146.0+wave*35.0-a*148.0,-109.0+beat+a*225.0,332.0),
+                roll: -0.44+tap*0.13+a*0.55 }
+        }
+        return Pose { at: v(289.0,-208.0+wave*5.0+a*88.0,274.0), roll: -0.13-a*0.22, pitch: -0.09 }
+    }
+    if left {
+        return Pose { at: v(-298.0-59.0*a,-50.0+beat+27.0*wave+a*118.0,355.0),
+            roll: -0.17+0.15*wave+a*0.23 }
+    }
+    Pose { at: v(69.0+a*247.0,-119.0+beat-13.0*wave+a*252.0,243.0+a*66.0),
+        roll: 0.68+0.10*wave-1.13*a }
+}
+
+// Solve two fixed-length links in the plane through the hand and an outward elbow pole.
+// Limit reach just short of full extension so a straight arm never flips its bending plane.
+fn Arm.place(arm: Arm, mut w: bxr.World, pose: Pose) {
+    let offset = pose.at.add(v(0.0,arm.start.y,0.0)).sub(arm.start)
+    let length = offset.length()
+    let d = std.f32.clamp(length, 32.0, arm.upper+arm.lower-1.0)
+    let axis = offset.scale(1.0/length)
+    let pole = v(arm.side*0.86,-1.0,-0.49)
+    let out = pole.sub(axis.scale(pole.dot(axis))).normalize_or_zero()
+    let along = (arm.upper*arm.upper + d*d - arm.lower*arm.lower) / (2.0*d)
+    let bend = std.f32.sqrt(std.f32.max(0.0,arm.upper*arm.upper-along*along))
+    let elbow = axis.scale(along).add(out.scale(bend))
+    let fore = axis.scale(d).sub(elbow)
+    let upper = math.Quat.from_rotation_arc(math.Vec3.NEG_Y, elbow.scale(1.0/arm.upper))
+    let lower = math.Quat.from_rotation_arc(math.Vec3.NEG_Y, fore.scale(1.0/arm.lower))
+    let fingers = math.Quat.from_euler(.Yxz,pose.yaw,pose.pitch,pose.roll)
+    w.set_rot(arm.shoulder,upper)
+    w.set_rot(arm.elbow,upper.conjugate().mul(lower))
+    w.set_rot(arm.hand,lower.conjugate().mul(fingers))
+}

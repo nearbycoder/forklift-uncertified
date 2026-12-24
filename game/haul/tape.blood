@@ -1,0 +1,222 @@
+/// The last incident and the rolling lead-in have separate banks. Freezing a
+/// clip is a bank flip, independent of its length and the number of objects.
+/// Playback reads transforms. It cannot run a contact or send a second bill.
+namespace haul
+
+pub const RATE: f32 = 30.0
+const FRAMES: u64 = 183
+
+@derive(Copy)
+pub struct Sample {
+    pub pos: math.Vec3
+    pub rot: math.Quat
+    pub scale: f32 = 0.0
+    pub active: bool = true
+}
+
+@derive(Copy)
+pub struct Chip {
+    pub pose: Sample
+    pub size: math.Vec3
+    pub kind: u32
+    pub color: u32
+    pub id: u32
+}
+
+pub struct Snap {
+    pub trucks: [State; 2] = [State {}; 2]
+    pub items: Vec<Sample> = []
+    pub chips: Vec<Chip> = []
+    pub drops: Vec<math.Vec3> = []
+    pub clock: f32 = 0.0
+    pub cost: u64 = 0
+    pub combo: u32 = 0
+}
+
+fn Snap.capture(mut x: Snap, a: Yard) {
+    for i in 0..a.trucks.len() { x.trucks[i] = a.trucks[i].s }
+    x.clock = a.time
+    x.cost = a.ledger.gross
+    x.combo = a.ledger.combo
+    x.items.clear()
+    for item in a.items { x.items.push(Sample { pos: item.pos, rot: item.rot, active: item.active, scale: if item.kind==BELT {item.travel} else {item.dent} }) }
+    x.chips.clear()
+    for d in a.fragments {
+        x.chips.push(Chip { pose: Sample { pos: d.pos, rot: d.rot, active: d.active }, size: d.size, kind: d.kind, color: d.color, id: d.id })
+    }
+    x.drops.clear()
+    for i in 0..a.fluid.count() { x.drops.push(a.fluid.position(i)) }
+}
+
+pub struct Tape {
+    pub frames: Vec<Snap> = []
+    pub frames_per_bank: u64 = FRAMES
+    pub bank: u64 = 0
+    pub next: u64 = 0
+    pub recorded: u64 = 0
+    pub clip: u64 = 0
+    pub start: u64 = 0
+    pub span: u64 = 0
+    pub cursor: f32 = 0.0
+    pub speed: f32 = 0.42
+    pub angle: u32 = 0
+    pub playing: bool = false
+    pub paused: bool = false
+    pub focus: math.Vec3 = math.Vec3.ZERO
+    pub where: math.Vec3 = math.Vec3.ZERO
+    pub last: f32 = -20.0
+    pub due: f32 = -1.0
+    pub price: u32 = 0
+    pub biggest: u32 = 0
+    pub countdown: u32 = 0
+    pub saved: u32 = 0
+}
+
+pub fn Tape.new(count: u64, quality: u32) -> Tape {
+    let n = if quality == 0 { 126u64 } else { FRAMES }
+    let t = Tape { frames_per_bank: n }
+    t.frames.reserve(n * 2)
+    for _ in 0..n * 2 {
+        let shot = Snap {}
+        shot.items.reserve(count + 8)
+        t.frames.push(shot)
+    }
+    t
+}
+
+pub fn Tape.mark(mut t: Tape, n: Note) {
+    if n.amount < 800 && n.kind != COLLAPSE && n.kind != SPILL && n.kind != FRACTURE { return }
+    if t.due < 0.0 {
+        t.due = n.time + 1.98
+        t.biggest = 0
+    }
+    if n.amount >= t.biggest {
+        t.where = n.pos
+        t.biggest = n.amount
+    }
+}
+
+pub fn Tape.record(mut t: Tape, a: Yard) -> bool {
+    if t.playing { return false }
+    if t.countdown == 0 {
+        let i = t.bank + t.next
+        t.frames[i].capture(a)
+        t.next = (t.next + 1) % t.frames_per_bank
+        t.recorded = std.num.min(t.recorded + 1, t.frames_per_bank)
+        t.countdown = 2
+    } else { t.countdown -= 1 }
+    if t.due > 0.0 && a.time >= t.due {
+        t.freeze(t.where, a.time)
+        return true
+    }
+    false
+}
+
+pub fn Tape.freeze(mut t: Tape, focus: math.Vec3, now: f32) {
+    if t.recorded == 0 { return }
+    t.focus = focus
+    t.clip = t.bank
+    t.start = if t.recorded == t.frames_per_bank { t.next } else { 0 }
+    t.span = t.recorded
+    t.bank = if t.bank == 0 { t.frames_per_bank } else { 0 }
+    t.next = 0
+    t.recorded = 0
+    t.last = now
+    t.price = t.biggest
+    t.due = -1.0
+    t.saved += 1
+}
+
+pub fn Tape.watch(mut t: Tape, a: Yard, recent: bool = false) {
+    if t.span == 0 || recent {
+        let aim = if t.due > 0.0 { t.where } else { a.trucks[0].s.forks().add(math.Vec3.Y) }
+        t.freeze(aim, a.time)
+    }
+    if t.span == 0 { return }
+    t.playing = true
+    t.cursor = 0.0
+    t.paused = false
+}
+
+pub fn Tape.advance(mut t: Tape, dt: f32) {
+    if t.playing && !t.paused {
+        t.cursor += dt * RATE * t.speed
+        if t.cursor >= t.span.to_f32() - 1.0 {
+            t.cursor = t.span.to_f32() - 1.0
+            t.paused = true
+        }
+    }
+}
+
+pub fn Tape.seek(mut t: Tape, fraction: f32) {
+    t.cursor = clamp(fraction, 0.0, 1.0) * std.f32.max(0.0, t.span.to_f32() - 1.0)
+}
+
+pub fn Tape.index(t: Tape, offset: u64 = 0) -> u64 {
+    t.clip + (t.start + std.num.min(t.span - 1, t.cursor.to_u64() + offset)) % t.frames_per_bank
+}
+
+fn delta(t: Tape) -> f32 { t.cursor - std.f32.floor(t.cursor) }
+
+fn smooth(a: Sample, b: Sample, k: f32) -> Sample {
+    if !a.active || !b.active || a.pos.sub(b.pos).length_sq() > 2.0 { return a }
+    Sample { pos: a.pos.lerp(b.pos, k), rot: a.rot.nlerp(b.rot, k), scale: a.scale+(b.scale-a.scale)*k }
+}
+
+pub fn Tape.item(t: Tape, i: u64) -> Sample {
+    let j = t.index()
+    let k = t.index(1)
+    if i >= t.frames[j].items.len() { return Sample { active: false, pos: math.Vec3.ZERO, rot: math.Quat.IDENTITY } }
+    let a = t.frames[j].items[i]
+    if i >= t.frames[k].items.len() { return a }
+    smooth(a, t.frames[k].items[i], delta(t))
+}
+
+pub fn Tape.chip(t: Tape, i: u64) -> Chip {
+    let a = t.frames[t.index()].chips[i]
+    let k = t.index(1)
+    if i >= t.frames[k].chips.len() { return a }
+    let b = t.frames[k].chips[i]
+    if a.id == b.id { a.pose = smooth(a.pose, b.pose, delta(t)) }
+    a
+}
+
+pub fn Tape.state(t: Tape, i: u64) -> State {
+    let a = t.frames[t.index()].trucks[i]
+    let b = t.frames[t.index(1)].trucks[i]
+    let f = delta(t)
+    if a.pos.sub(b.pos).length_sq() < 4.0 {
+        a.pos = a.pos.lerp(b.pos, f)
+        a.rot = a.rot.nlerp(b.rot, f)
+        a.lift += (b.lift - a.lift) * f
+        a.tilt += (b.tilt - a.tilt) * f
+        a.roll += (b.roll - a.roll) * f
+        a.reach += (b.reach - a.reach) * f
+    }
+    a
+}
+
+test "clip starts before impact, keeps the tail and survives another full ring" {
+    let a = Yard.new(53, 0)
+    a.add_truck(math.Vec3.ZERO, 0.0, 0)
+    let t = Tape.new(1, 0)
+    for i in 0..690u64 {
+        if i == 440 { t.mark(Note { kind: COLLAPSE, amount: 18600, pos: v(1.0, 0.0, 0.0), time: a.time }) }
+        a.tick([Controls { gas: 0.18 }, Controls {}])
+        let _ = t.record(a)
+    }
+    assert t.span == 126 && t.saved == 1 && t.price == 18600
+    let first = t.frames[t.index()].clock
+    assert first < 4.8 && first > 2.0
+    for _ in 0..500u64 {
+        a.tick([Controls {}, Controls {}])
+        let _ = t.record(a)
+    }
+    t.watch(a)
+    assert t.frames[t.index()].clock == first
+    t.seek(1.0)
+    assert t.frames[t.index()].clock > 6.7
+    let where = t.state(0)
+    assert where.pos.is_finite()
+    assert a.ledger.gross == 0
+}

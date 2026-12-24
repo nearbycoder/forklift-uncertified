@@ -1,0 +1,60 @@
+/// Four recessed windows look onto adjoining departments. Coordinates start at the sill.
+namespace depot
+
+fn display(mut w: bxr.World, a: Mount, p: Paint, mut h: Hall, side: u64) {
+    a.block(mut w,p.belt,0.0,2.303,-2.197,7.39,4.645,0.067)
+    let strip = a.part(mut w,a.k.box,a.k.light,p.sky,v(0.0,4.418,-0.372),v(6.25,0.074,0.16))
+    h.wire(w,strip,tint(INK))
+    a.shadow(mut w,v(0.0,0.005,0.018),7.287,3.565,0.534)
+    match h.site {
+        1 => electronics(mut w,a,p,mut h,side)
+        2 => china_shop(mut w,a,p,mut h,side)
+        3 => furniture(mut w,a,p,mut h,side)
+        4 => motor_club(mut w,a,p,mut h,side)
+        5 => wedding(mut w,a,p,mut h,side)
+        6 => grocer(mut w,a,p,mut h,side)
+        7 => gallery(mut w,a,p,mut h,side)
+        8 => aquarium(mut w,a,p,mut h,side)
+        9 => airport(mut w,a,p,mut h,side)
+        10 => toy_works(mut w,a,p,mut h,side)
+        11 => furnace(mut w,a,p,mut h,side)
+        12 => orbit(mut w,a,p,mut h,side)
+        13 => specimen(mut w,a,p,mut h,side)
+        14 => lifts(mut w,a,p,mut h,side)
+        15 => picker(mut w,a,p,mut h,side)
+        16 => freezer(mut w,a,p,mut h,side)
+        17 => greenhouse(mut w,a,p,mut h,side)
+        18 => theatre(mut w,a,p,mut h,side)
+        19 => shipyard(mut w,a,p,mut h,side)
+        20 => bowling(mut w,a,p,mut h,side)
+        21 => caldera(mut w,a,p,mut h,side)
+        22 => penthouse(mut w,a,p,mut h,side)
+        23 => vault(mut w,a,p,mut h,side)
+        _ => distribution(mut w,a,p,mut h,side)
+    }
+}
+
+fn distribution(mut w: bxr.World, a: Mount, p: Paint, mut h: Hall, side: u64) {
+    // Parcels pass beneath the travelling scanner on the next line.
+    a.block(mut w,STEEL,0.0,0.93,0.186,7.31,0.294,1.59)
+    a.block(mut w,INK,0.0,1.103,0.19,7.262,0.122,1.307)
+    for i in 0..14u64 {
+        a.tube(mut w,ZINC,i.to_f32()*0.50-3.25,1.152,0.21,0.139,1.385,rx(HALF))
+    }
+    for i in 0..3u64 {
+        let x = (i.to_f32()-1.0)*2.23
+        let height = 0.905+((i+side)%3).to_f32()*0.343
+        a.block(mut w,COAL,x,0.426,0.712,0.202,0.852,0.224)
+        let carton = a.at(mut w,x,1.22,0.18)
+        carton.fillet(mut w,0xc69054,0.0,height*0.5,0.0,1.43,height,1.09,0.038)
+        carton.block(mut w,0xe8bc7f,0.0,height*0.5,0.0,0.25,height+0.008,1.099)
+        carton.face(mut w,CREAM,0.34,height*0.44,0.564,0.357,0.295)
+        carton.face(mut w,INK,0.34,height*0.402,0.575,0.25,0.061)
+        h.track(w,carton.root,.Shuttle,v(0.505,0.0,0.0),0.515,side.to_f32()*PI)
+    }
+    a.coat(mut w,p.accent,0.0,3.863,0.03,7.26,0.181,0.347)
+    let scanner = a.at(mut w,0.0,3.58,0.09)
+    scanner.fillet(mut w,INK,0.0,0.0,0.0,1.01,0.4,0.68,0.056)
+    scanner.lens(mut w,RED,0.0,-0.173,0.0,0.78,0.082,0.684)
+    h.track(w,scanner.root,.Shuttle,v(2.81,0.0,0.0),0.74,side.to_f32()*1.48)
+}

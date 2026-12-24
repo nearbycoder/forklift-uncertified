@@ -1,0 +1,133 @@
+/// A location marker hangs on the last full truss before the docks. Its two wings
+/// are visible over the tops of full racks, even when the lateral views are blocked.
+namespace depot
+
+fn gantry(mut w: bxr.World, a: Mount, p: Paint, mut h: Hall) {
+    let rail = a.at(mut w,0.0,8.67,-11.533)
+    rail.fillet(mut w,INK,0.0,0.0,0.0,10.352,1.321,0.242,0.079)
+    rail.face(mut w,p.belt,0.0,0.0,0.132,10.173,1.149)
+    rail.face(mut w,p.accent,0.0,-0.496,0.142,10.179,0.102)
+    rail.words(mut w,0xffefd9,0.0,0.058,0.161,0.485,8.136,division(h.site))
+    for j in 0..2u64 {
+        let d = sign_at(j)
+        let x = 4.593*d
+        rail.block(mut w,COAL,4.04*d,0.806,-0.064,0.123,0.585,0.164)
+        for arrow in 0..2u64 {
+            let s = sign_at(arrow)
+            rail.face(mut w,p.accent,x+0.126*s,0.039,0.152,0.154,0.431,-0.758*s)
+        }
+        let wing = rail.at(mut w,7.516*d,0.0,0.239)
+        if h.site < 12 { retail_sign(mut w,wing,p,mut h,j) } else { industrial_sign(mut w,wing,p,mut h,j) }
+    }
+}
+
+fn retail_sign(mut w: bxr.World, a: Mount, p: Paint, mut h: Hall, side: u64) {
+    let d = sign_at(side)
+    match h.site {
+        1 => {
+            // Board traces and the package pins of a giant integrated circuit.
+            a.block(mut w,0x0e3842,0.0,0.0,0.0,4.354,1.222,0.119)
+            for j in 0..2u64 {
+                let dx = sign_at(j)
+                for i in 0..4u64 {
+                    let y = (i.to_f32()-1.5)*0.229
+                    a.lens(mut w,0x177d90,dx*1.162,y,0.08,1.256,0.051,0.027)
+                    a.circle(mut w,p.accent,dx*1.797,y,0.103,0.171,0.171)
+                    a.face(mut w,CREAM,dx*0.569,y,0.106,0.341,0.111)
+                }
+            }
+            a.fillet(mut w,INK,0.0,0.0,0.167,0.948,0.936,0.216,0.043)
+            a.face(mut w,p.accent,0.0,0.0,0.286,0.524,0.533)
+        }
+        2 => {
+            for i in 0..2u64 {
+                let x = 0.992*sign_at(i)
+                a.tube(mut w,CREAM,x,0.0,0.0,1.422,0.137,rx(HALF))
+                a.hoop(mut w,p.accent,x,0.0,0.083,1.314)
+                for j in 0..5u64 {
+                    let t = j.to_f32()*TAU/5.0
+                    a.circle(mut w,p.belt,x+0.205*std.f32.cos(t),0.205*std.f32.sin(t),0.107,0.415,0.228,t)
+                }
+                a.circle(mut w,GOLD,x,0.0,0.114,0.173,0.173)
+            }
+        }
+        3 => {
+            for i in 0..4u64 {
+                let y = i.to_f32()*0.242-0.416
+                a.block(mut w,if i%2 == 0 { 0xb97238 } else { 0xd59b58 },0.0,y,0.0,4.001,0.207,0.58)
+            }
+            for i in 0..2u64 { a.block(mut w,COAL,1.237*sign_at(i),0.037,0.0,0.183,1.653,0.607) }
+        }
+        4 | 9 => {
+            let racing = h.site == 4
+            a.block(mut w,COAL,0.0,0.0,0.0,4.367,1.093,0.147)
+            for i in 0..10u64 {
+                let x = (i.to_f32()-4.5)*0.402
+                if racing {
+                    for j in 0..2u64 {
+                        a.face(mut w,if (i+j)%2 == 0 { INK } else { WHITE },x,sign_at(j)*0.201,0.083,0.403,0.401)
+                    }
+                } else {
+                    let e = a.part(mut w,a.k.box,a.k.light,CREAM,v(x,0.0,0.101),v(0.168,0.509,0.047))
+                    h.track(w,e,.Pilot,math.Vec3.ZERO,1.996,d*i.to_f32()*0.771,if i == 0 || i == 9 { RED } else { CREAM })
+                }
+            }
+            a.lens(mut w,p.accent,0.0,0.506,0.101,4.331,0.09,0.076)
+        }
+        5 => {
+            for i in 0..3u64 {
+                let x = (i.to_f32()-1.0)*1.293
+                a.rim(mut w,0xffc977,x,0.043,0.0,1.424,rx(HALF).mul(rz(sign_at(i%2)*0.292)))
+                a.orb(mut w,p.accent,x,0.733,0.0,0.316,0.355,0.343)
+            }
+        }
+        6 => {
+            for i in 0..8u64 {
+                let c = if i%2 == 0 { 0x34843e } else { CREAM }
+                let x = (i.to_f32()-3.5)*0.532
+                a.coat(mut w,c,x,0.126,0.0,0.53,0.796,0.33)
+                a.orb(mut w,c,x,-0.241,0.0,0.529,0.497,0.349)
+            }
+        }
+        7 => {
+            for i in 0..2u64 {
+                let x = sign_at(i)*0.967
+                a.fillet(mut w,GOLD,x,0.0,0.0,1.598,1.318,0.211,0.061)
+                a.face(mut w,p.belt,x,0.0,0.122,1.438,1.163)
+                a.circle(mut w,0xe35227,x+0.203,0.093,0.134,0.782,0.782)
+                a.face(mut w,0x26a59c,x-0.191,-0.016,0.144,0.375,0.956,-0.394)
+            }
+        }
+        8 => {
+            for j in 0..2u64 {
+                let x = 0.953*sign_at(j)
+                let swimmer = a.at(mut w,x,0.0,0.0)
+                fish(mut w,swimmer,if j == side { 0xffac36 } else { p.accent },0.901)
+                h.track(w,swimmer.root,.Loop,v(0.224,0.133,0.048),0.911,j.to_f32()*2.4)
+            }
+        }
+        10 => {
+            for i in 0..3u64 {
+                let x = (i.to_f32()-1.0)*1.362
+                let c = if i == 0 { RED } else if i == 1 { 0x1466cf } else { 0x1a924b }
+                a.fillet(mut w,c,x,0.0,0.0,1.231,1.207,0.456,0.057)
+                a.face(mut w,CREAM,x,0.0,0.235,0.991,0.972)
+                a.words(mut w,c,x,0.0,0.262,0.717,0.824,if i == 0 { "A" } else if i == 1 { "B" } else { "C" })
+            }
+        }
+        11 => {
+            for i in 0..5u64 {
+                let x = (i.to_f32()-2.0)*0.813
+                let y = 0.172-0.37*(i%2).to_f32()
+                a.tube(mut w,STEEL,x,0.648+y*0.5,0.0,0.041,1.29-y)
+                a.orb(mut w,if i%2 == 0 { p.accent } else { 0xf2a55a },x,y,0.0,0.632,0.818,0.623)
+                a.orb(mut w,CREAM,x-0.112,y+0.125,0.256,0.068,0.241,0.052)
+            }
+        }
+        _ => {
+            a.block(mut w,COAL,0.0,0.0,0.0,4.324,0.518,0.141)
+            a.face(mut w,GOLD,0.0,0.0,0.079,4.269,0.438)
+            let _ = a.part(mut w,a.k.hatching,a.k.structure,INK,v(0.0,0.0,0.099),v(4.263,0.432,1.0))
+        }
+    }
+}

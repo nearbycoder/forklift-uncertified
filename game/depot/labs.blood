@@ -1,0 +1,124 @@
+/// Wind-up test stand, annealing oven, orbital dock and specimen lab.
+namespace depot
+
+fn toy_works(mut w: bxr.World, a: Mount, p: Paint, mut h: Hall, side: u64) {
+    let body = if side == 0 { p.accent } else { 0x1d9dc2 }
+    for i in 0..2u64 {
+        let x = sign_at(i)
+        a.fillet(mut w,GOLD,0.461*x,0.35,0.112,0.687,0.515,1.071,0.129)
+        a.tube(mut w,STEEL,0.446*x,0.769,0.0,0.318,0.442)
+        let arm = a.at(mut w,0.97*x,2.217,0.0,rz(0.63*x))
+        arm.orb(mut w,ZINC,0.0,0.0,0.0,0.41,0.41,0.41)
+        arm.fillet(mut w,body,0.0,-0.534,0.0,0.394,0.814,0.472,0.079)
+        arm.rim(mut w,GOLD,0.0,-1.117,0.0,0.51,rx(HALF))
+        if i == side { h.track(w,arm.root,.Pendulum,v(0.0,0.0,0.55),1.97) }
+    }
+    a.fillet(mut w,body,0.0,1.62,0.0,1.711,1.473,1.008,0.169)
+    a.circle(mut w,CREAM,0.0,1.656,0.513,0.95,0.95)
+    let _ = a.part(mut w,a.k.star,a.k.enamel,p.belt,v(0.0,1.656,0.58),math.Vec3.splat(0.749))
+    a.fillet(mut w,GOLD,0.0,2.921,0.0,1.844,1.114,1.128,0.223)
+    a.fillet(mut w,COAL,0.0,2.937,0.523,1.508,0.792,0.172,0.079)
+    for i in 0..2u64 {
+        a.circle(mut w,CREAM,0.359*sign_at(i),3.036,0.615,0.25,0.25)
+        a.face(mut w,WHITE,0.093*sign_at(i),2.752,0.619,0.228,0.042,0.292*sign_at(i))
+    }
+    a.tube(mut w,STEEL,0.0,3.618,0.0,0.119,0.407)
+    let key = a.at(mut w,0.0,3.952,0.0)
+    for j in 0..2u64 { key.rim(mut w,GOLD,0.244*sign_at(j),0.0,0.0,0.564,rx(HALF)) }
+    h.track(w,key.root,.Spin,math.Vec3.Y,1.039)
+    for j in 0..3u64 {
+        let x = if j == 1 { 2.661 } else { -2.737 }
+        let y: f32 = if j == 2 { 1.91 } else { 0.656 }
+        let c = if j == 1 { 0x2ca45d } else if j == 0 { RED } else { GOLD }
+        let letter = if j == 1 { "B" } else if j == 0 { "A" } else { "C" }
+        a.fillet(mut w,c,x,y,0.0,1.256,1.256,1.246,0.08)
+        a.face(mut w,CREAM,x,y,0.629,1.033,1.033)
+        a.words(mut w,c,x,y,0.656,0.755,0.956,letter)
+    }
+}
+
+fn furnace(mut w: bxr.World, a: Mount, p: Paint, mut h: Hall, side: u64) {
+    let d = sign_at(side)
+    let x = -1.701*d
+    a.block(mut w,0x753c29,x,1.911,-0.983,3.603,3.817,1.99)
+    for row in 0..6u64 {
+        let y = 0.365+row.to_f32()*0.618
+        a.face(mut w,0x452629,x,y-0.28,0.026,3.597,0.049)
+        for j in 0..3u64 {
+            let px = x-1.506+j.to_f32()*1.19+0.465*(row%2).to_f32()
+            a.face(mut w,0x482c2a,px,y,0.028,0.054,0.572)
+        }
+    }
+    a.tube(mut w,COAL,x,2.058,0.156,2.842,0.35,rx(HALF))
+    a.rim(mut w,0x8b5740,x,2.058,0.362,2.691,rx(HALF))
+    let core = a.part(mut w,a.k.disc,a.k.light,ORANGE,v(x,2.058,0.366),math.Vec3.splat(2.236),rx(HALF))
+    h.track(w,core,.Pilot,math.Vec3.ZERO,2.807,0.0,0xff550e)
+    a.circle(mut w,0xffb527,x,2.058,0.387,1.536,1.536)
+    a.tube(mut w,COAL,x,4.167,-1.035,1.211,0.787)
+    let iron = a.at(mut w,x,2.098,0.691)
+    iron.tube(mut w,STEEL,2.203*d,0.0,0.023,0.101,4.742,rz(HALF))
+    iron.orb(mut w,0xf85805,0.495*d,0.0,0.0,1.09,0.722,0.752)
+    iron.orb(mut w,0xffea7a,0.347*d,0.11,0.339,0.252,0.095,0.097)
+    h.track(w,iron.root,.Shuttle,v(0.496*d,-0.116,0.017),0.777)
+    for i in 0..3u64 {
+        let x2 = (0.665+1.094*i.to_f32())*d
+        let y = 3.327+0.332*(i%2).to_f32()
+        a.tube(mut w,ZINC,x2,(4.558+y)*0.5,0.0,0.043,4.558-y)
+        a.orb(mut w,p.accent,x2,y,0.0,0.751,0.953,0.719)
+        a.orb(mut w,CREAM,x2-0.141,y+0.128,0.295,0.069,0.245,0.048,rz(-0.229))
+        let _ = a.part(mut w,a.k.porcelain,a.k.polish,p.sky,v(x2,0.094,0.0),math.Vec3.splat(0.658))
+    }
+}
+
+fn orbit(mut w: bxr.World, a: Mount, p: Paint, mut h: Hall, side: u64) {
+    a.face(mut w,0x050a1e,0.0,2.28,-2.137,7.354,4.57)
+    let _ = a.part(mut w,a.k.stars,a.k.light,0xd2eaff,v(0.0,2.28,-2.097),v(7.3,4.54,1.0),rz(side.to_f32()*PI))
+    let d = sign_at(side)
+    let planet = a.at(mut w,-1.618*d,1.992,-0.328)
+    planet.orb(mut w,0x2975c0,0.0,0.0,0.0,2.571,2.571,2.571)
+    for j in 0..3u64 {
+        let y = (j.to_f32()-1.0)*0.475
+        let width: f32 = if j == 1 { 2.623 } else { 2.466 }
+        planet.orb(mut w,if j == 1 { 0x20aec5 } else { 0xa8e2f4 },0.0,y,0.0,width,0.207,width)
+    }
+    planet.rim(mut w,0xe2b88b,0.0,0.0,0.0,3.844,rz(0.263).mul(rx(-0.241)))
+    let satellite = a.at(mut w,1.622*d,2.225,0.24)
+    satellite.fillet(mut w,GOLD,0.0,0.0,0.0,0.735,0.911,0.735,0.042)
+    satellite.rim(mut w,ZINC,0.0,0.029,0.371,0.58,rx(HALF))
+    satellite.tube(mut w,STEEL,0.0,0.568,0.0,0.084,0.394)
+    satellite.funnel(mut w,CREAM,0.0,0.972,0.0,0.756,0.419,0.756,rx(PI))
+    for i in 0..2u64 {
+        let x = sign_at(i)
+        satellite.block(mut w,ZINC,x*0.953,0.0,0.0,1.071,0.755,0.12)
+        for j in 0..3u64 { satellite.face(mut w,0x21257e,x*(0.635+j.to_f32()*0.32),0.0,0.07,0.273,0.651) }
+    }
+    h.track(w,satellite.root,.Pendulum,v(0.0,0.0,0.388),0.46,1.423)
+}
+
+fn specimen(mut w: bxr.World, a: Mount, p: Paint, mut h: Hall, side: u64) {
+    for i in 0..3u64 {
+        let x = (i.to_f32()-1.0)*2.282
+        let c = if i == 1 { p.accent } else { 0x1fe1c0 }
+        a.tube(mut w,INK,x,0.363,0.0,1.98,0.71)
+        a.tube(mut w,STEEL,x,3.949,0.0,1.929,0.572)
+        a.tube(mut w,0x164745,x,2.23,-0.711,1.596,3.126)
+        for j in 0..2u64 {
+            let y = 0.744+2.867*j.to_f32()
+            let _ = a.part(mut w,a.k.tube,a.k.light,c,v(x,y,0.0),v(1.839,0.086,1.839))
+            a.tube(mut w,STEEL,x+sign_at(j)*0.888,2.207,0.1,0.103,2.893)
+        }
+        let alien = a.at(mut w,x,2.267,0.218)
+        let s: f32 = if i == 1 { 1.03 } else { 0.725 }
+        alien.orb(mut w,c,0.0,0.0,0.0,1.271*s,1.452*s,1.023*s)
+        for j in 0..2u64 {
+            let eye = 0.281*sign_at(j)*s
+            alien.orb(mut w,INK,eye,0.103,0.431*s,0.304*s,0.414*s,0.149*s,rz(sign_at(j)*0.266))
+            alien.circle(mut w,CREAM,eye-0.033,0.137,0.528*s,0.077*s,0.077*s)
+            alien.funnel(mut w,c,eye,0.693*s,0.0,0.28*s,0.476*s,0.214*s,rz(-sign_at(j)*0.245))
+        }
+        h.track(w,alien.root,.Loop,v(0.097,0.273,0.0),0.905,(i+side).to_f32()*1.843)
+        a.face(mut w,0x76bcac,x+0.614,2.137,0.745,0.049,2.359)
+        a.face(mut w,0x594f21,x,0.365,0.999,1.088,0.382)
+        let _ = a.part(mut w,a.k.hatching,a.k.enamel,GOLD,v(x,0.365,1.012),v(1.081,0.381,1.0))
+    }
+}

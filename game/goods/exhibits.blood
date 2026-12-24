@@ -1,0 +1,273 @@
+namespace goods
+
+fn Model.rocket(a: Model, mut w: bxr.World) {
+    let k = a.k
+    let paint = if a.style % 2 == 0 { MILK } else { pastel(a.c) }
+    a.put(mut w, k.taper, SLATE, 0.0, 0.097, 0.0, 0.433, 0.194, 0.433, turn(std.f32.PI))
+    a.put(mut w, k.drum, paint, 0.0, 0.452, 0.0, 0.492, 0.562, 0.492)
+    a.put(mut w, k.spike, a.c, 0.0, 0.861, 0.0, 0.507, 0.278, 0.507)
+    for s in SIDES {
+        a.put(mut w, k.fin, a.c, s * 0.358, 0.238, 0.0, 0.284, 0.437, 0.099, flip(s))
+        a.put(mut w, k.fin, a.c, 0.0, 0.238, s * 0.358, 0.284, 0.437, 0.099, math.Quat.from_rotation_y(-s * std.f32.HALF_PI))
+    }
+    a.face(mut w, k.drum, BLUE, 0.0, 0.573, 0.227, 0.256, 0.133, 0.105)
+    a.put(mut w, k.rim, a.c, 0.0, 0.371, 0.0, 0.504, 0.065, 0.504)
+    if !a.hi { return }
+    a.put(mut w, k.hoop, CHROME, 0.0, 0.179, 0.0, 0.538, 0.042, 0.538)
+    a.put(mut w, k.rim, a.c, 0.0, 0.713, 0.0, 0.508, 0.037, 0.508)
+    a.put(mut w, k.rim, INK, 0.0, 0.318, 0.0, 0.501, 0.019, 0.501)
+    a.face(mut w, k.hoop, CHROME, 0.0, 0.573, 0.273, 0.301, 0.154, 0.061)
+    a.put(mut w, k.glint, ICE, -0.049, 0.599, 0.282, 0.048, 0.053, 0.012)
+    for i in 0..10u64 {
+        let (s, c) = std.f32.sin_cos(i.to_f32() * std.f32.TAU / 10.0)
+        a.put(mut w, k.stud, CHROME, s * 0.247, 0.207, c * 0.247, 0.043, 0.022, 0.043)
+        a.put(mut w, k.rod, BRONZE, s * 0.146, 0.094, c * 0.146, 0.036, 0.112, 0.036)
+    }
+    for s in SIDES {
+        a.put(mut w, k.bulb, if s < 0.0 { RED } else { MINT }, s * 0.463, 0.238, 0.0, 0.069, 0.034, 0.117)
+    }
+}
+
+fn Model.cactus(a: Model, mut w: bxr.World) {
+    let k = a.k
+    let clay = if a.style % 2 == 0 { 0xd36d3du32 } else { 0x4478a8u32 }
+    a.put(mut w, k.taper, clay, 0.0, 0.126, 0.0, 0.689, 0.252, 0.889)
+    a.put(mut w, k.drum, pastel(clay), 0.0, 0.257, 0.0, 0.787, 0.091, 1.0)
+    a.put(mut w, k.drum, WALNUT, 0.0, 0.304, 0.0, 0.69, 0.013, 0.878)
+    a.put(mut w, if a.hi { k.ball } else { k.bead }, a.c, 0.0, 0.622, 0.0, 0.381, 0.756, 0.466)
+    for s in SIDES {
+        let y = if s < 0.0 { 0.604f32 } else { 0.473f32 }
+        let x = s * 0.384
+        a.put(mut w, k.bead, a.c, s * 0.264, y, 0.0, 0.42, 0.132, 0.231)
+        a.put(mut w, if a.hi { k.ball } else { k.bead }, a.c, x, y + 0.102, 0.0, 0.232, 0.311, 0.279)
+        a.put(mut w, k.bead, if s < 0.0 { ROSE } else { LEMON }, x, y + 0.257, 0.0, 0.134, 0.072, 0.154)
+        if !a.hi { continue }
+        for i in 0..5u64 {
+            let (sn, cs) = std.f32.sin_cos(i.to_f32() * std.f32.TAU / 5.0)
+            a.put(mut w, k.leaf, if s < 0.0 { RED } else { ORANGE }, x + sn * 0.068, y + 0.257, cs * 0.078, 0.071, 0.091, 0.083)
+        }
+        for i in 0..3u64 {
+            a.put(mut w, k.spike, BONE, x, y + 0.045 + i.to_f32() * 0.066, 0.131, 0.025, 0.061, 0.033, math.Quat.from_rotation_x(0.856))
+        }
+    }
+    if !a.hi { return }
+    a.put(mut w, k.rim, GOLD, 0.0, 0.177, 0.0, 0.642, 0.018, 0.831)
+    for i in 0..11u64 {
+        let (s, c) = std.f32.sin_cos(std.f32.TAU * i.to_f32() / 11.0)
+        a.put(mut w, k.bead, if i % 2 == 0 { BONE } else { BRONZE }, s * 0.246, 0.318, c * 0.321, 0.106, 0.037, 0.088)
+    }
+    for i in 0..4u64 {
+        let y = 0.452 + i.to_f32() * 0.125
+        for j in 0..3u64 {
+            let x = (j.to_f32() - 1.0) * 0.104
+            let fac = (y - 0.622) / 0.378
+            let z = 0.226 * std.f32.sqrt(1.0 - x * x / 0.0363 - fac * fac)
+            a.put(mut w, k.spike, BONE, x, y, z, 0.028, 0.055, 0.035, math.Quat.from_rotation_x(0.937))
+        }
+    }
+}
+
+fn Model.scope(a: Model, mut w: bxr.World) {
+    let k = a.k
+    a.put(mut w, k.drum, INK, 0.0, 0.027, 0.0, 1.0, 0.054, 1.0)
+    for i in 0..3u64 {
+        let (s, c) = std.f32.sin_cos(std.f32.TAU * i.to_f32() / 3.0 + 0.591)
+        a.bar(mut w, k.rod, CHROME, 0.0, 0.557, 0.0, s * 0.388, 0.046, c * 0.388, 0.056)
+        if a.hi {
+            a.bar(mut w, k.rod, BRONZE, s * 0.356, 0.091, c * 0.356, s * 0.181, 0.32, c * 0.181, 0.078)
+            a.put(mut w, k.bead, SLATE, s * 0.374, 0.064, c * 0.374, 0.088, 0.063, 0.109)
+        }
+    }
+    a.put(mut w, k.rim, GOLD, 0.0, 0.574, 0.0, 0.23, 0.137, 0.317)
+    a.bar(mut w, k.drum, a.c, -0.287, 0.532, 0.0, 0.264, 0.824, 0.0, 0.287)
+    a.bar(mut w, k.rim, CHROME, 0.24, 0.811, 0.0, 0.344, 0.866, 0.0, 0.336)
+    a.bar(mut w, k.rod, CARBON, -0.429, 0.456, 0.0, -0.264, 0.544, 0.0, 0.119)
+    a.put(mut w, k.rod, GOLD, 0.021, 0.857, 0.0, 0.047, 0.234, 0.067)
+    a.put(mut w, k.plate, INK, 0.021, 0.971, 0.0, 0.222, 0.058, 0.091)
+    if !a.hi { return }
+    a.bar(mut w, k.drum, 0x274d71, 0.311, 0.849, 0.0, 0.359, 0.874, 0.0, 0.264)
+    a.bar(mut w, k.rim, INK, -0.288, 0.531, 0.0, -0.217, 0.569, 0.0, 0.313)
+    a.bar(mut w, k.rim, GOLD, 0.093, 0.733, 0.0, 0.141, 0.759, 0.0, 0.315)
+    a.bar(mut w, k.rod, SLATE, -0.424, 0.461, 0.0, -0.391, 0.478, 0.0, 0.182)
+    for s in SIDES {
+        a.face(mut w, k.rim, GOLD, 0.0, 0.606, 0.133 * s, 0.164, 0.138, 0.139)
+        a.face(mut w, k.drum, SLATE, 0.0, 0.606, 0.206 * s, 0.091, 0.071, 0.075)
+    }
+    a.put(mut w, k.bulb, RED, 0.128, 0.969, 0.0, 0.034, 0.031, 0.058)
+}
+
+fn Model.reel(a: Model, mut w: bxr.World) {
+    let k = a.k
+    let wood = if a.style % 2 == 0 { 0xdca35au32 } else { 0xa97240u32 }
+    a.face(mut w, k.drum, shade(a.c), 0.0, 0.5, 0.0, 0.779, 0.779, 0.85)
+    for s in SIDES {
+        a.face(mut w, k.drum, wood, 0.0, 0.5, s * 0.447, 1.0, 1.0, 0.082)
+        a.face(mut w, k.rim, SLATE, 0.0, 0.5, s * 0.484, 0.331, 0.331, 0.028)
+        a.face(mut w, k.rod, INK, 0.0, 0.5, s * 0.496, 0.195, 0.195, 0.008)
+        if !a.hi { continue }
+        a.face(mut w, k.hoop, WALNUT, 0.0, 0.5, s * 0.481, 0.963, 0.963, 0.031)
+        for i in 0..8u64 {
+            let (sn, cs) = std.f32.sin_cos(i.to_f32() * std.f32.TAU / 8.0)
+            a.face(mut w, k.rod, CHROME, sn * 0.256, 0.5 + cs * 0.256, s * 0.49, 0.048, 0.048, 0.018)
+        }
+    }
+    if !a.hi {
+        a.face(mut w, k.drum, a.c, 0.0, 0.5, 0.0, 0.832, 0.832, 0.793)
+        return
+    }
+    for i in 0..10u64 {
+        let z = -0.367 + i.to_f32() * 0.0815
+        a.face(mut w, k.tire, a.c, 0.0, 0.5, z, 0.846, 0.846, 0.102)
+    }
+    a.label(mut w, 0.0, 0.832, 0.491, 0.351, 0.103)
+    a.put(mut w, k.arrow, WALNUT, 0.0, 0.161, 0.491, 0.167, 0.101, 0.009, turn(-std.f32.HALF_PI))
+}
+
+fn Model.pencil(a: Model, mut w: bxr.World) {
+    let k = a.k
+    a.put(mut w, k.drum, ROSE, 0.0, 0.049, 0.0, 0.844, 0.098, 0.844)
+    let ferrule = if a.hi { 0.983f32 } else { 1.0f32 }
+    a.put(mut w, k.rim, CHROME, 0.0, 0.124, 0.0, ferrule, 0.084, ferrule)
+    a.put(mut w, k.rod, a.c, 0.0, 0.446, 0.0, 0.962, 0.575, 0.962)
+    a.put(mut w, k.spike, 0xf1bd78, 0.0, 0.852, 0.0, 0.953, 0.243, 0.953)
+    a.put(mut w, k.spike, INK, 0.0, 0.962, 0.0, 0.234, 0.076, 0.234)
+    if !a.hi { return }
+    for i in 0..3u64 {
+        a.put(mut w, k.rim, shade(CHROME), 0.0, 0.106 + i.to_f32() * 0.017, 0.0, 1.0, 0.006, 1.0)
+    }
+    for s in SIDES {
+        a.put(mut w, k.plate, pastel(a.c), s * 0.317, 0.442, 0.353, 0.047, 0.519, 0.043)
+        a.put(mut w, k.plate, pastel(a.c), s * 0.317, 0.442, -0.353, 0.047, 0.519, 0.043)
+    }
+    a.put(mut w, k.pad, INK, 0.0, 0.344, 0.463, 0.262, 0.212, 0.051)
+    a.put(mut w, k.bolt, LEMON, 0.0, 0.345, 0.492, 0.17, 0.084, 0.011)
+}
+
+fn Model.target(a: Model, mut w: bxr.World) {
+    let k = a.k
+    for s in SIDES {
+        a.put(mut w, k.shell, WALNUT, 0.296 * s, 0.034, 0.0, 0.121, 0.068, 1.0)
+        a.put(mut w, k.shell, BRONZE, 0.296 * s, 0.234, -0.061, 0.086, 0.373, 0.119)
+    }
+    let colors = [INK, MILK, a.c, MILK, a.c, LEMON]
+    for i in 0..6u64 {
+        let d = 1.0 - 0.172 * i.to_f32()
+        let z = if i == 0 { 0.0f32 } else { 0.128f32 + 0.009 * i.to_f32() }
+        a.face(mut w, k.drum, colors[i], 0.0, 0.59, z, d, d * 0.82, if i == 0 { 0.267 } else { 0.014 })
+    }
+    if !a.hi { return }
+    a.face(mut w, k.hoop, BRONZE, 0.0, 0.59, 0.118, 0.997, 0.818, 0.068)
+    for s in SIDES {
+        a.bar(mut w, k.shell, BRONZE, 0.296 * s, 0.435, -0.076, 0.296 * s, 0.05, -0.408, 0.062)
+        a.face(mut w, k.rod, CHROME, 0.296 * s, 0.145, -0.003, 0.044, 0.038, 0.061)
+    }
+    // The third missed by enough to lodge in the very edge.
+    for i in 0..3u64 {
+        let x = [-0.027f32, 0.089, -0.375][i]
+        let y = [0.593f32, 0.68, 0.406][i]
+        let u = x - 0.075
+        let h = y + 0.077
+        a.bar(mut w, k.rod, SLATE, x, y, 0.124, u, h, 0.439, 0.024)
+        let feathers = accent(a.style + i.to_u32() + 1)
+        a.put(mut w, k.fin, feathers, u, h, 0.42, 0.083, 0.124, 0.019, math.Quat.from_rotation_y(-std.f32.HALF_PI))
+        a.put(mut w, k.bead, feathers, u, h, 0.45, 0.051, 0.036, 0.079)
+    }
+}
+
+fn Model.clock(a: Model, mut w: bxr.World) {
+    let k = a.k
+    let brass = if a.style % 2 == 0 { GOLD } else { CHROME }
+    a.put(mut w, k.shell, a.c, 0.0, 0.056, 0.0, 1.0, 0.112, 1.0)
+    a.put(mut w, k.shell, a.c, 0.0, 0.411, 0.0, 0.758, 0.665, 0.722)
+    a.put(mut w, k.shell, shade(a.c), 0.0, 0.347, 0.359, 0.55, 0.419, 0.041)
+    a.put(mut w, k.rod, brass, 0.0, 0.414, 0.393, 0.028, 0.395, 0.033)
+    a.face(mut w, k.rim, brass, 0.0, 0.248, 0.411, 0.276, 0.102, 0.059)
+    a.put(mut w, k.pad, a.c, 0.0, 0.781, 0.0, 0.955, 0.409, 0.842)
+    a.put(mut w, k.plate, brass, 0.0, 0.981, 0.0, 0.792, 0.038, 0.726)
+    a.face(mut w, k.drum, BONE, 0.0, 0.776, 0.419, 0.761, 0.279, 0.059)
+    let t = a.style.to_f32() * 1.047 - 1.047
+    a.bar(mut w, k.rod, INK, 0.0, 0.776, 0.461, std.f32.sin(t) * 0.181, 0.776 + std.f32.cos(t) * 0.073, 0.461, 0.034)
+    a.bar(mut w, k.rod, INK, 0.0, 0.776, 0.466, 0.162, 0.86, 0.466, 0.024)
+    if !a.hi { return }
+    a.face(mut w, k.hoop, brass, 0.0, 0.776, 0.439, 0.807, 0.292, 0.089)
+    a.face(mut w, k.rim, brass, 0.0, 0.776, 0.471, 0.089, 0.032, 0.05)
+    for i in 0..12u64 {
+        let (s, c) = std.f32.sin_cos(i.to_f32() * std.f32.TAU / 12.0)
+        let size = if i % 3 == 0 { 0.036f32 } else { 0.024f32 }
+        a.bar(mut w, k.cube, INK, s * 0.263, 0.776 + c * 0.095, 0.45, s * 0.308, 0.776 + c * 0.111, 0.45, size)
+    }
+    a.put(mut w, k.glass, ICE, 0.0, 0.351, 0.449, 0.512, 0.445, 0.022)
+    for s in SIDES {
+        a.put(mut w, k.rod, brass, s * 0.189, 0.438, 0.398, 0.019, 0.259, 0.021)
+        a.put(mut w, k.rim, brass, s * 0.189, 0.359, 0.401, 0.066, 0.114, 0.077)
+        a.put(mut w, k.rod, a.c, s * 0.321, 0.344, 0.358, 0.086, 0.486, 0.093)
+        a.put(mut w, k.plate, brass, 0.0, 0.343 + 0.235 * s, 0.0, 0.838, 0.028, 0.831)
+    }
+    a.put(mut w, k.glint, MILK, -0.134, 0.451, 0.464, 0.076, 0.057, 0.014)
+}
+
+fn Model.winter(a: Model, mut w: bxr.World) {
+    let k = a.k
+    a.put(mut w, k.drum, shade(a.c), 0.0, 0.105, 0.0, 0.869, 0.21, 0.869)
+    a.put(mut w, k.rim, GOLD, 0.0, 0.21, 0.0, 0.765, 0.082, 0.765)
+    a.put(mut w, k.globe, a.c, 0.0, 0.572, 0.0, 1.0, 0.856, 1.0)
+    a.put(mut w, k.drum, MILK, 0.0, 0.255, 0.0, 0.642, 0.062, 0.642)
+    a.put(mut w, k.bead, ICE, -0.081, 0.411, 0.037, 0.333, 0.313, 0.333)
+    a.put(mut w, k.bead, MILK, -0.081, 0.615, 0.049, 0.267, 0.213, 0.267)
+    a.put(mut w, k.rod, INK, -0.081, 0.707, 0.049, 0.274, 0.026, 0.274)
+    a.put(mut w, k.rod, INK, -0.081, 0.751, 0.049, 0.151, 0.089, 0.152)
+    a.put(mut w, k.spike, TEAL, 0.183, 0.475, -0.053, 0.259, 0.401, 0.259)
+    a.put(mut w, k.spike, ORANGE, -0.081, 0.61, 0.21, 0.052, 0.111, 0.05, math.Quat.from_rotation_x(std.f32.HALF_PI))
+    if !a.hi { return }
+    a.put(mut w, k.drum, RED, -0.081, 0.727, 0.049, 0.158, 0.027, 0.158)
+    a.put(mut w, k.band, RED, -0.081, 0.532, 0.037, 0.274, 0.061, 0.274)
+    a.put(mut w, k.pad, RED, -0.161, 0.477, 0.159, 0.074, 0.144, 0.038, turn(0.213))
+    for s in SIDES {
+        a.put(mut w, k.bead, CARBON, -0.081 + s * 0.042, 0.649, 0.166, 0.029, 0.035, 0.028)
+        a.bar(mut w, k.rod, WALNUT, -0.081 + s * 0.105, 0.455, 0.037, -0.081 + s * 0.214, 0.536, 0.051, 0.021)
+    }
+    for i in 0..3u64 {
+        a.put(mut w, k.bead, INK, -0.081, 0.374 + i.to_f32() * 0.051, 0.192, 0.028, 0.027, 0.032)
+    }
+    a.put(mut w, k.spike, 0x269a6d, 0.183, 0.561, -0.053, 0.226, 0.297, 0.226)
+    a.put(mut w, k.spike, MILK, 0.183, 0.663, -0.053, 0.157, 0.18, 0.157)
+    a.put(mut w, k.glint, MILK, -0.249, 0.785, 0.328, 0.103, 0.141, 0.017)
+    a.put(mut w, k.glint, ICE, -0.173, 0.73, 0.424, 0.052, 0.067, 0.014)
+    a.put(mut w, k.hoop, GOLD, 0.0, 0.038, 0.0, 0.907, 0.066, 0.907)
+    for i in 0..19u64 {
+        let (s, c) = std.f32.sin_cos(2.39996 * i.to_f32())
+        let y = 0.343 + i.to_f32() * 0.027
+        let r = 0.224 + (i % 4).to_f32() * 0.031
+        a.put(mut w, k.bead, MILK, r * s, y, r * c, 0.028, 0.026, 0.028)
+    }
+}
+
+fn Model.mushrooms(a: Model, mut w: bxr.World) {
+    let k = a.k
+    a.put(mut w, k.drum, 0x59974a, 0.0, 0.06, 0.0, 1.0, 0.12, 1.0)
+    for i in 0..3u64 {
+        let x = [0.0f32, -0.271, 0.29][i]
+        let z = [-0.076f32, 0.156, 0.186][i]
+        let size = [0.803f32, 0.395, 0.349][i]
+        let top = [1.0f32, 0.562, 0.478][i]
+        let cap = size * 0.477
+        let shade_y = top - cap
+        let color = if i == 1 { pastel(a.c) } else { a.c }
+        a.put(mut w, k.taper, BONE, x, 0.5 * (shade_y + 0.141), z, size * 0.379, shade_y - 0.055, size * 0.379, turn(std.f32.PI))
+        a.put(mut w, k.crown, color, x, top - cap * 0.5, z, size, cap, size)
+        if !a.hi { continue }
+        a.put(mut w, k.dish, 0xe8af85, x, shade_y + cap * 0.063, z, size * 0.914, cap * 0.383, size * 0.914)
+        a.put(mut w, k.band, MILK, x, shade_y - cap * 0.298, z, size * 0.439, cap * 0.173, size * 0.439)
+        for j in 0..8u64 {
+            let (s, c) = std.f32.sin_cos(std.f32.TAU * j.to_f32() / 8.0 + i.to_f32() * 0.467)
+            let r = if j % 2 == 0 { 0.372f32 } else { 0.452f32 }
+            let y = if j % 2 == 0 { 0.709f32 } else { 0.485f32 }
+            a.put(mut w, k.bead, MILK, x + s * size * r, shade_y + cap * y, z + c * size * r, size * 0.166, cap * 0.281, size * 0.166)
+        }
+    }
+    if !a.hi { return }
+    for i in 0..13u64 {
+        let (s, c) = std.f32.sin_cos(std.f32.TAU * i.to_f32() / 13.0)
+        a.put(mut w, k.leaf, if i % 2 == 0 { 0x91c939 } else { 0x348552 }, s * 0.391, 0.165, c * 0.391, 0.079, 0.163, 0.097, turn(-s * 0.327))
+    }
+}

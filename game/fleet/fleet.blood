@@ -1,0 +1,79 @@
+/// Cab coordinates are metres from the ground centre. Forward is -Z.
+namespace fleet
+
+/// Select a chassis (0 through 12), sRGB paint and wheel, dashboard, upholstery and badge trims (0 through 3).
+@derive(Copy)
+pub struct Style {
+    pub model: u32 = 0
+    pub paint: u32 = 0xffb719
+    pub wheels: u32 = 0
+    pub dash: u32 = 0
+    pub seat: u32 = 0
+    pub decal: u32 = 0
+    pub left: bool = false
+}
+
+/// All travel is absolute. A recorded pose renders identically after a seek or a pause.
+@derive(Copy)
+pub struct Pose {
+    pub pos: math.Vec3 = math.Vec3.ZERO
+    pub rot: math.Quat = math.Quat.IDENTITY
+    pub lift: f32 = 0.093
+    pub tilt: f32 = 0.0
+    pub steer: f32 = 0.0
+    pub roll: f32 = 0.0
+    pub raise: f32 = 0.0
+    pub pitch: f32 = 0.0
+    pub speed: f32 = 0.0
+    pub time: f32 = 0.0
+    pub lights: bool = false
+    pub horn: bool = false
+    pub compression: f32 = 0.0
+    pub reach: f32 = 0.0
+    pub firing: bool = false
+    pub crab: bool = false
+}
+
+/// Use the root to hide, scale or despawn the entire assembly.
+@derive(Copy)
+pub struct Truck {
+    pub root: bxr.Entity
+    /// 16:9 display with the front face pointing along local +Z. Supply a video material here.
+    pub screen: bxr.Entity
+    /// Frame of the handwheel, +Y out of the hub.
+    pub wheel: bxr.Entity
+    /// Lifting plane at the heels. Child coordinates are exactly the fork collider coordinates.
+    pub carriage: bxr.Entity
+    model: u32
+    suspension: Suspension
+    mast: Mast
+    cab: Cab
+    lamps: Lamps
+    special: Special
+}
+
+/// Build once per vehicle. Every drawable references the world's shared kit.
+pub fn build(mut w: bxr.World, kit: Kit, style: Style) -> Truck {
+    let root = w.spawn(kit.empty, kit.satin, math.Vec3.ZERO)
+    w.set_pickable(root, false)
+    let suspension = running_gear(mut w, kit, root, style)
+    body(mut w, kit, root, style)
+    let lamps = guard(mut w, kit, root, style)
+    let mast = crane(mut w, kit, root, style)
+    let cab = cockpit(mut w, kit, root, style)
+    let special = coachwork(mut w, kit, root, style)
+    let truck = Truck { root, screen: cab.screen, wheel: cab.wheel, carriage: mast.carriage, model: style.model, suspension, mast, cab, lamps, special }
+    truck.animate(mut w, Pose {})
+    truck
+}
+
+/// Set the visual state before World.finish. Keeps the scale chosen by the caller.
+pub fn Truck.animate(mut t: Truck, mut w: bxr.World, pose: Pose) {
+    w.set_pos(t.root, pose.pos)
+    w.set_rot(t.root, pose.rot)
+    t.suspension.drive(mut w, pose, t.model)
+    t.mast.apply(mut w, pose)
+    t.cab.apply(mut w, pose)
+    t.lamps.apply(mut w, pose)
+    t.special.apply(mut w, pose)
+}

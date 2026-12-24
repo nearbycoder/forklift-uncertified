@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Blood XR render test</title>
+<link rel="icon" href="data:,">
+<style>*{ margin:0 }canvas{display:block;width:100vw;height:100vh}</style>
+<canvas id="scene"></canvas>
+<script type="module">
+import {Shift,shiftModule} from '/game/simulation.mjs';
+import {Display} from '/game/display.mjs';
+const canvas=document.querySelector('#scene');
+const [module,d]=await Promise.all([shiftModule(),Display.make(canvas)]);
+window.display=d;
+window.boot=async(options={},view={})=>{
+  window.sim?.free();
+  const sim=window.sim=new Shift(module,options);
+  Object.assign(sim.view,view);
+  d.resize(1);
+  d.split=sim.options.mode===11;
+  await d.prepare(sim);
+  return window.step();
+};
+window.step=(frames=1,changes={})=>{
+  const {sim}=window;
+  Object.assign(sim.view,changes);
+  for(let i=1;i<frames;i++) sim.flat(1/90);
+  const state=d.run(sim,1/90,sim.seconds*1000);
+  return {state:{...state},stats:{...d.renderer.stats},error:d.renderer.gl.getError(),memory:sim.x.buffer.byteLength};
+};
+window.capture=(frames,changes)=>{
+  const report=step(frames,changes);
+  return {report,pixels:canvas.toDataURL('image/jpeg',.96).split(',')[1]};
+};
+window.ready=true;
+</script>
+</html>

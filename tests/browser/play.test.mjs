@@ -1,0 +1,99 @@
+// A new employee's first day, through the real page and a real keyboard.
+import assert from 'node:assert/strict';
+import {after,before,test} from 'node:test';
+import {start} from '../chrome.mjs';
+
+const dist=!!process.env.DIST,origin=process.env.ORIGIN??null;
+let app,page;
+const s=()=>page.evaluate(()=>({...shiftDesk.sim.state,notes:0}));
+const ready=()=>page.waitForFunction(()=>window.shiftDesk?.desk?.visible&&!shiftDesk.busy,null,{timeout:90000});
+const hold=async(key,done,timeout=20000)=>{await page.keyboard.down(key);try{await page.waitForFunction(done,null,{timeout,polling:16})}finally{await page.keyboard.up(key)}};
+
+before(async()=>{app=await start({dist,origin,width:1280,height:720});page=app.page;await page.goto(app.origin+'/play.html');await ready()});
+after(()=>app?.close());
+
+test('the first contract can be delivered with W, E, Q and S',{timeout:120000},async()=>{
+  await page.click('[data-do=start]');
+  await page.waitForFunction(()=>shiftDesk.live&&!shiftDesk.desk.visible);
+  await hold('KeyW',()=>{const q=shiftDesk.sim.state;return q.aligned&&q.gap<.12||q.phase===1});
+  await page.waitForTimeout(500);
+  await hold('KeyE',()=>shiftDesk.sim.state.lift>.38);
+  assert.equal((await s()).lifted,1);
+  await hold('KeyW',()=>{const q=shiftDesk.sim.state;return q.inside&&q.pz<q.tz+.2});
+  await page.waitForTimeout(700);
+  await hold('KeyQ',()=>shiftDesk.sim.state.lift<.095);
+  await hold('KeyS',()=>shiftDesk.sim.state.result===1);
+  await page.waitForFunction(()=>shiftDesk.session.receipt&&shiftDesk.desk.tab==='receipt',null,{timeout:15000});
+  const r=await page.evaluate(()=>shiftDesk.session.receipt);
+  assert.equal(r.result,1);assert.equal(r.delivered,1);assert.ok(r.net>0);
+  assert.equal(await page.locator('[data-do=next]').count(),1);
+});
+
+test('the career survives a reload',async()=>{
+  const cash=await page.evaluate(()=>shiftDesk.profile.cash);
+  await page.reload();await ready();
+  assert.deepEqual(await page.evaluate(()=>[shiftDesk.profile.cash,shiftDesk.profile.passed,shiftDesk.selection.site]),[cash,[0],1]);
+});
+
+test('destruction files claims, replays them and bills the shift',{timeout:60000},async()=>{
+  await page.click('[data-do=mode][data-mode="2"]');await page.click('[data-do=start]');
+  await page.waitForFunction(()=>shiftDesk.live&&shiftDesk.sim.options.mode===2);
+  await hold('KeyW',()=>shiftDesk.sim.state.gross>1e5||shiftDesk.sim.state.replaying);
+  await page.waitForFunction(()=>shiftDesk.sim.state.saved>0,null,{timeout:15000});
+  await page.evaluate(()=>{const g=shiftDesk;if(!g.sim.state.replaying)g.act('replay')});
+  await page.waitForFunction(()=>shiftDesk.sim.state.replaying);
+  await page.keyboard.press('Escape');await page.waitForFunction(()=>!shiftDesk.sim.state.replaying);
+  await page.keyboard.press('Escape');await page.waitForFunction(()=>shiftDesk.desk.visible);
+  await page.click('[data-tab=claims]');
+  assert.ok(await page.locator('.form tbody tr').count()>0);
+  await page.evaluate(()=>shiftDesk.finish());
+  await page.waitForFunction(()=>shiftDesk.session.receipt&&shiftDesk.desk.visible,null,{timeout:30000});
+  assert.ok((await page.evaluate(()=>shiftDesk.session.receipt.gross))>1e5);
+});
+
+test('screenshots, report cards and certificates are real images',async()=>{
+  const saved=async click=>{const [d]=await Promise.all([page.waitForEvent('download'),click()]);return d.suggestedFilename()};
+  assert.equal(await saved(()=>page.click('[data-do=card]')),'forklift-uncertified-report.png');
+  await page.click('[data-do=tab][data-tab=company]');
+  assert.match(await saved(()=>page.click('[data-do=certificate]')),/^Certificate-ish.*\.png$/);
+  assert.equal(await saved(()=>page.click('[data-do=export]')),'forklift-uncertified-record.json');
+});
+
+test('every desk screen fits and stays keyboard reachable',async()=>{
+  for(const tab of ['garage','company','settings','training','shifts']) {
+    await page.click(`[data-do=tab][data-tab=${tab}]`);await page.waitForTimeout(120);
+    const wide=await page.evaluate(()=>{const e=document.querySelector('.sheet');return e.scrollWidth-e.clientWidth});
+    assert.ok(wide<=1,tab+' overflows by '+wide);
+    const names=await page.evaluate(()=>[...document.querySelectorAll('#desk button,#desk a,#desk select,#desk input')].filter(e=>e.offsetParent&&!(e.textContent.trim()||e.ariaLabel||e.title||e.labels?.length)).length);
+    assert.equal(names,0,tab+' has unnamed controls');
+  }
+});
+
+test('the builder places a piece and remembers it',async()=>{
+  await page.evaluate(()=>shiftDesk.leave());await page.waitForFunction(()=>shiftDesk.desk.tab==='shifts'&&!shiftDesk.busy);
+  await page.click('[data-do=mode][data-mode="9"]');await page.click('[data-do=start]');
+  await page.waitForFunction(()=>shiftDesk.live);await page.evaluate(()=>shiftDesk.act('build'));
+  await page.click('[data-do=part][data-value="2"]');
+  await page.locator('#plan').click({position:{x:120,y:180}});
+  await page.click('[data-do=place]');
+  await page.waitForFunction(()=>shiftDesk.profile.workshop.length===1);
+  await page.reload();await ready();
+  assert.equal(await page.evaluate(()=>shiftDesk.profile.workshop.length),1);
+  assert.deepEqual(app.errors,[]);
+});
+
+test('a phone gets sticks, and they drive',{timeout:90000},async()=>{
+  const phone=await start({dist,origin,width:844,height:390,mobile:true});
+  try {
+    const p=phone.page;await p.goto(phone.origin+'/play.html?mode=10');
+    await p.waitForFunction(()=>window.shiftDesk?.desk?.visible&&!shiftDesk.busy,null,{timeout:60000});
+    await p.locator('[data-do=start]').scrollIntoViewIfNeeded();await p.tap('[data-do=start]');
+    await p.waitForFunction(()=>shiftDesk.live&&shiftDesk.hud.touch);
+    const z=await p.evaluate(()=>shiftDesk.sim.state.z);
+    const box=await p.evaluate(()=>{const e=[...document.querySelectorAll('#hud *')].find(n=>n.textContent.trim()==='Drive'&&n.children.length<=2)?.closest('[class*=stick],[data-stick]')??[...document.querySelectorAll('#hud [data-stick],#hud .stick')][0];const r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}});
+    const cdp=await p.context().newCDPSession(p),touch=(type,y)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x:box.x,y}]});
+    await touch('touchStart',box.y);await touch('touchMove',box.y-45);await p.waitForTimeout(900);await touch('touchEnd');
+    assert.ok(await p.evaluate(()=>shiftDesk.sim.state.z)<z-.3,'The truck moved forward');
+    assert.deepEqual(phone.errors,[]);
+  } finally {await phone.close()}
+});

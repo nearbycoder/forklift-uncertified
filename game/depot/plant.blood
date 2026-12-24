@@ -1,0 +1,126 @@
+/// Lift tests, automatic picking, refrigeration and the greenhouse.
+namespace depot
+
+fn lifts(mut w: bxr.World, a: Mount, p: Paint, mut h: Hall, side: u64) {
+    for i in 0..3u64 {
+        let x = (i.to_f32()-1.0)*2.346
+        a.tube(mut w,COAL,x,0.694,-0.137,0.873,1.344)
+        a.tube(mut w,p.accent,x,1.291,-0.137,1.007,0.151)
+        a.block(mut w,STEEL,x,2.267,-1.85,0.612,4.528,0.279)
+        for j in 0..7u64 { a.face(mut w,INK,x,0.425+j.to_f32()*0.586,-1.702,0.608,0.094) }
+        let lift = a.at(mut w,x,2.457,-0.127)
+        lift.tube(mut w,ZINC,0.0,-0.884,0.0,0.472,1.733)
+        lift.fillet(mut w,COAL,0.0,0.0,0.0,2.205,0.364,2.021,0.056)
+        lift.face(mut w,p.accent,0.0,0.0,1.019,2.12,0.262)
+        let _ = lift.part(mut w,a.k.hatching,a.k.structure,INK,v(0.0,0.0,1.032),v(2.103,0.252,1.0))
+        for j in 0..2u64 { lift.block(mut w,ZINC,sign_at(j)*0.467,0.214,0.0,0.62,0.066,1.616) }
+        let e = lift.part(mut w,a.k.globe,a.k.light,RED,v(-0.935,0.347,-0.839),v(0.155,0.277,0.166))
+        h.track(w,e,.Pilot,math.Vec3.ZERO,2.267,i.to_f32(),RED)
+        h.track(w,lift.root,.Shuttle,v(0.0,0.897,0.0),0.808,i.to_f32()*1.896+side.to_f32()*1.25)
+    }
+}
+
+fn picker(mut w: bxr.World, a: Mount, p: Paint, mut h: Hall, side: u64) {
+    let d = sign_at(side)
+    for row in 0..4u64 {
+        for col in 0..6u64 {
+            let x = (col.to_f32()-2.5)*1.165
+            let y = 0.561+row.to_f32()*1.043
+            let c = if (col+row)%3 == 0 { p.accent } else { 0x8290b2 }
+            a.block(mut w,c,x,y,-1.763,1.091,0.925,0.493)
+            a.face(mut w,INK,x,y+0.211,-1.507,0.439,0.157)
+        }
+    }
+    a.block(mut w,COAL,0.0,0.48,0.503,7.295,0.391,1.336)
+    a.coat(mut w,p.accent,0.0,0.48,1.19,7.295,0.085,0.066)
+    for j in 0..2u64 {
+        let x = (0.176+j.to_f32()*2.14)*d
+        let tote = a.at(mut w,x,1.162,0.498)
+        tote.fillet(mut w,0xf2af54,0.0,0.0,0.0,1.277,0.957,1.114,0.045)
+        tote.face(mut w,CREAM,0.0,0.0,0.566,0.723,0.351)
+        for i in 0..6u64 {
+            tote.face(mut w,INK,i.to_f32()*0.095-0.247,0.0,0.573,0.026+0.012*(i%3).to_f32(),0.26)
+        }
+        h.track(w,tote.root,.Shuttle,v(0.542,0.0,0.0),0.744,j.to_f32()*0.246)
+    }
+    let x = -2.081*d
+    a.tube(mut w,COAL,x,1.081,0.415,1.124,0.79)
+    a.bar(mut w,0xe8e3df,v(x,1.292,0.415),v(x-0.449*d,2.926,0.415),0.515,0.509)
+    let elbow = a.at(mut w,x-0.449*d,2.926,0.415)
+    elbow.tube(mut w,p.accent,0.0,0.0,0.0,0.813,0.67,rx(HALF))
+    elbow.tube(mut w,COAL,0.0,0.0,0.0,0.445,0.719,rx(HALF))
+    elbow.fillet(mut w,0xe4e6f1,d*1.157,0.0,0.0,2.208,0.411,0.383,0.079)
+    let grip = elbow.at(mut w,2.409*d,0.0,0.0)
+    grip.tube(mut w,COAL,0.0,0.0,0.0,0.55,0.693,rx(HALF))
+    grip.block(mut w,p.accent,0.0,-0.254,0.0,1.159,0.194,0.401)
+    for i in 0..2u64 {
+        grip.block(mut w,COAL,sign_at(i)*0.57,-0.521,0.0,0.104,0.654,0.37,rz(sign_at(i)*0.165))
+    }
+    h.track(w,elbow.root,.Pendulum,v(0.0,0.0,0.161*d),0.965)
+    h.track(w,grip.root,.Pendulum,v(0.0,0.0,-0.161*d),0.965)
+}
+
+fn freezer(mut w: bxr.World, a: Mount, p: Paint, mut h: Hall, side: u64) {
+    a.fillet(mut w,0xb9dbef,0.0,3.445,-1.415,6.096,1.76,1.036,0.063)
+    for i in 0..3u64 {
+        let x = (i.to_f32()-1.0)*1.906
+        a.circle(mut w,p.belt,x,3.441,-0.89,1.513,1.513)
+        let fan = a.part(mut w,a.k.fan,a.k.polish,ZINC,v(x,3.441,-0.849),math.Vec3.splat(1.424))
+        h.track(w,fan,.Spin,math.Vec3.Z,1.27+0.515*i.to_f32())
+        a.circle(mut w,COAL,x,3.441,-0.793,0.372,0.372)
+    }
+    for j in 0..13u64 {
+        let x = j.to_f32()*0.532-3.201
+        let length = 0.296+((j*5+3*side)%7).to_f32()*0.135
+        a.funnel(mut w,0xbfeefd,x,4.416-length*0.5,1.41,0.162+0.037*(j%4).to_f32(),length,0.263,rx(PI))
+    }
+    for i in 0..3u64 {
+        let x = (i.to_f32()-1.0)*2.30
+        let size: f32 = if i == 1 { 2.251 } else { 1.681 }
+        a.fillet(mut w,0x63b1e1,x,size*0.5,-0.048,2.179,size,1.531,0.146)
+        let catch = a.at(mut w,x+0.117,size*0.48,0.748,rz(0.25*sign_at(i%2)))
+        fish(mut w,catch,if i == 1 { 0xf6957a } else { 0x88d9dd },0.901)
+        a.face(mut w,0xb8ffff,x-0.741,size*0.719,1.034,0.107,0.65,-0.466)
+        a.face(mut w,0x99c0f2,x+0.649,size*0.286,1.026,0.075,0.526,-0.466)
+    }
+}
+
+fn palm(mut w: bxr.World, a: Mount, mut h: Hall, x: f32, z: f32, height: f32, phase: f32) {
+    a.tube(mut w,0x835735,x,height*0.5,z,0.246,height)
+    for j in 1..5u64 {
+        a.tube(mut w,0xa37336,x,height*j.to_f32()*0.18,z,0.29,0.061)
+    }
+    let top = a.at(mut w,x,height,z)
+    for j in 0..9u64 {
+        let q = ry(j.to_f32()*TAU/9.0).mul(rz(0.204*(j%3).to_f32()-0.21))
+        let c = if j%3 == 0 { 0x6fc853 } else if j%3 == 1 { 0x338c52 } else { 0x287b31 }
+        let _ = top.part(mut w,a.k.leaf,a.k.leaves,c,math.Vec3.ZERO,v(0.902,1.0,1.24),q)
+    }
+    h.track(w,top.root,.Pendulum,v(0.0,0.0,0.055),0.921,phase)
+    for i in 0..2u64 {
+        a.orb(mut w,0xc57922,x+sign_at(i)*0.198,height-0.247,z+0.158,0.327,0.439,0.343)
+    }
+}
+
+fn greenhouse(mut w: bxr.World, a: Mount, p: Paint, mut h: Hall, side: u64) {
+    a.face(mut w,0x649c89,0.0,2.302,-2.141,7.288,4.491)
+    for j in 0..5u64 {
+        let x = (j.to_f32()-2.0)*1.583
+        a.block(mut w,p.belt,x,2.292,-2.088,0.073,4.584,0.077)
+    }
+    a.block(mut w,p.belt,0.0,2.307,-2.09,7.359,0.073,0.074)
+    palm(mut w,a,mut h,-1.939,-0.248,3.08+side.to_f32()*0.52,1.428)
+    palm(mut w,a,mut h,1.941,-0.31,3.471-side.to_f32()*0.487,3.416)
+    for j in 0..6u64 {
+        let x = j.to_f32()*1.063-2.638
+        let y = 1.063+0.304*((j*7+side)%4).to_f32()
+        a.tube(mut w,0xb6522c,x,0.327,0.621,0.803,0.621)
+        a.tube(mut w,0xe1784d,x,0.605,0.621,0.884,0.143)
+        a.tube(mut w,0x258039,x,(y+0.61)*0.5,0.621,0.058,y-0.61)
+        for i in 0..3u64 {
+            let _ = a.part(mut w,a.k.leaf,a.k.leaves,if i == 1 { 0x52a82d } else { 0x388e48 },v(x,0.614,0.625),
+                v(0.489,0.47,0.52),ry(i.to_f32()*TAU/3.0-0.35).mul(rz(0.72)))
+            a.orb(mut w,if i == 1 { 0xf4436b } else { 0xff9541 },x+(i.to_f32()-1.0)*0.133,y,0.621,0.184,0.496,0.216,rz((1.0-i.to_f32())*0.608))
+        }
+    }
+}

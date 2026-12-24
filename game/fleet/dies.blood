@@ -1,0 +1,197 @@
+/// Dies kept in their natural axes. Castings are made once and repeated with instance transforms.
+namespace fleet
+
+fn transform(at: math.Vec3, q: math.Quat, scale: math.Vec3 = math.Vec3.ONE) -> math.Transform {
+    math.Transform.from_scale_rotation_translation(scale, q, at)
+}
+
+// A 44-triangle die for the numerous small hardware pieces. Each corner has one vertex per
+// face, so the normals turn across the bevels without softening the broad, flat panels.
+fn bevelled_box() -> bxr.geo.Mesh {
+    let mesh = bxr.geo.Mesh.new()
+    for i in 0..8u64 {
+        let x = side(i & 1)
+        let y = side((i >> 1) & 1)
+        let z = side((i >> 2) & 1)
+        let centre = v(x, y, z).scale(0.442)
+        for n in [v(x, 0.0, 0.0), v(0.0, y, 0.0), v(0.0, 0.0, z)] {
+            let _ = mesh.vertex(centre.add(n.scale(0.058)), n, 0.0, 0.0)
+        }
+    }
+    for i in 0..8u64 {
+        let start = i.to_u32() * 3
+        outside(mut mesh, start, start + 1, start + 2)
+        for axis in 0..3u64 {
+            let d = axis.to_u32()
+            let u = (d + 1) % 3
+            let b = (d + 2) % 3
+            let other = (i.to_u32() ^ (1u32 << d)) * 3
+            if start < other {
+                outside(mut mesh, start + u, start + b, other + b)
+                outside(mut mesh, start + u, other + b, other + u)
+            }
+            if (i.to_u32() & (7 ^ (1u32 << d))) != 0 { continue }
+            let a = start + d
+            let right = a + (1u32 << u) * 3
+            let up = a + (1u32 << b) * 3
+            let end = right + (1u32 << b) * 3
+            outside(mut mesh, a, right, end)
+            outside(mut mesh, a, end, up)
+        }
+    }
+    mesh
+}
+
+priv fn outside(mut mesh: bxr.geo.Mesh, a: u32, b: u32, c: u32) {
+    let x = mesh.position(a.to_u64())
+    let y = mesh.position(b.to_u64())
+    let z = mesh.position(c.to_u64())
+    if y.sub(x).cross(z.sub(x)).dot(x) > 0.0 { mesh.triangle(a, b, c) } else { mesh.triangle(a, c, b) }
+}
+
+fn bevelled_rod() -> bxr.geo.Mesh {
+    bxr.geo.lathe([
+        xy(0.0, -0.5), xy(0.433, -0.5), xy(0.5, -0.462),
+        xy(0.5, 0.462), xy(0.433, 0.5), xy(0.0, 0.5)
+    ], 12, 0.56)
+}
+
+// Keep the casting full at shoulder level and cut back below to clear a turned wheel.
+fn counterweight() -> bxr.geo.Mesh {
+    let mesh = bxr.geo.rounded_box(v(1.28, 0.45, 0.8), 0.131, 3)
+    for i in 0..mesh.vertex_count() {
+        let p = mesh.position(i)
+        let taper = 0.61 + (p.y + 0.225) * 0.78
+        mesh.set_position(i, v(p.x * taper, p.y, p.z))
+        let n = mesh.normal(i)
+        mesh.set_normal(i, v(n.x / taper, n.y - n.x * p.x * 0.78 / taper, n.z).normalize_or_zero())
+    }
+    mesh
+}
+
+// Forward slope and a step below the tank straps. +X in the stamping points to the front.
+fn cheek() -> bxr.geo.Mesh {
+    bxr.geo.extrude([
+        xy(-0.48, -0.50), xy(0.41, -0.50), xy(0.50, -0.40), xy(0.50, -0.02),
+        xy(0.29, 0.41), xy(0.19, 0.50), xy(-0.39, 0.50), xy(-0.50, 0.36), xy(-0.50, -0.39)
+    ], 1.0, 0.45)
+}
+
+fn mudguard() -> bxr.geo.Mesh {
+    let outline: Vec<math.Vec2> = []
+    for i in 0..=14u64 {
+        let angle = 0.15 + 2.84 * i.to_f32() / 14.0
+        let (s, c) = std.f32.sin_cos(angle)
+        outline.push(xy(c * 0.50, s * 0.50))
+    }
+    for i in 0..=14u64 {
+        let angle = 2.99 - 2.84 * i.to_f32() / 14.0
+        let (s, c) = std.f32.sin_cos(angle)
+        outline.push(xy(c * 0.433, s * 0.433))
+    }
+    bxr.geo.extrude(outline, 1.0)
+}
+
+fn louvres() -> bxr.geo.Mesh {
+    let fin = bxr.geo.cuboid(v(1.0, 0.075, 0.96))
+    let mesh = bxr.geo.Mesh.new()
+    for i in 0..7u64 {
+        mesh.append(fin, transform(v(0.0, (i.to_f32() - 3.0) * 0.145, 0.0), rx(0.064)))
+    }
+    mesh
+}
+
+// A 130 mm tine with a planar top, eased edges, a ground bevel and a narrow entry lip.
+// Stations are measured from the heel, so the support plane does not move as the lift telescopes.
+fn tine() -> bxr.geo.Mesh {
+    // Add a station on each top edge to keep the shank parallel up to the angled nose.
+    let stock = bxr.geo.Mesh.new()
+    // A 3 mm recess lets the conspicuity stripe sit flush with the actual support plane.
+    let lengths = [0.0f32, 1.14, 1.185, 1.188, 1.267, 1.270, 1.33, 1.36]
+    for i in 0..8u64 {
+        let x: f32 = if i == 7 { 0.047 } else { 0.065 }
+        let h: f32 = if i == 7 { 0.012 } else { 0.055 - std.f32.max(0.0, lengths[i] - 1.14) * (0.037 / 0.19) }
+        let z = -lengths[i]
+        let r: f32 = 0.003
+        let y: f32 = if i == 3 || i == 4 { -0.003 } else { 0.0 }
+        for p in [
+            v(x - r, y, z), v(-x + r, y, z), v(-x, y - r, z), v(-x, r - h, z),
+            v(-x + r, -h, z), v(x - r, -h, z), v(x, r - h, z), v(x, y - r, z)
+        ] { let _ = stock.vertex(p, math.Vec3.Y, 0.0, 0.0) }
+        if i == 0 { continue }
+        let start = (i - 1).to_u32() * 8
+        for j in 0..8u64 {
+            let a = start + j.to_u32()
+            let b = start + ((j + 1) % 8).to_u32()
+            stock.triangle(a, a + 8, b)
+            stock.triangle(b, a + 8, b + 8)
+        }
+    }
+    for i in 1..7u64 {
+        let a = i.to_u32()
+        stock.triangle(0, a, a + 1)
+        stock.triangle(56, 57 + a, 56 + a)
+    }
+    stock.flat_shaded()
+}
+
+// A proper rolled C-section. The open side is +X.
+fn track() -> bxr.geo.Mesh {
+    let channel = bxr.geo.extrude([
+        xy(-0.5, -0.5), xy(0.5, -0.5), xy(0.5, -0.36), xy(-0.17, -0.36),
+        xy(-0.29, -0.26), xy(-0.29, 0.26), xy(-0.17, 0.36), xy(0.5, 0.36),
+        xy(0.5, 0.5), xy(-0.5, 0.5)
+    ], 1.0)
+    channel.transformed(transform(math.Vec3.ZERO, rx(-RIGHT)))
+}
+
+// The return loop and the straight runs are separate so the hose keeps its bend radius at full stroke.
+fn hydraulic_loop() -> bxr.geo.Mesh {
+    let path: Vec<math.Vec3> = []
+    for i in 0..=12u64 {
+        let (s, c) = std.f32.sin_cos(std.f32.PI * i.to_f32() / 12.0)
+        path.push(v(0.0, LOOP_RADIUS * s, LOOP_RADIUS * c))
+    }
+    bxr.geo.tube(path, 0.010, 8)
+}
+
+fn chain_wheel() -> bxr.geo.Mesh {
+    bxr.geo.lathe([
+        xy(0.0, -0.024), xy(0.055, -0.024), xy(0.065, -0.020), xy(0.065, -0.012),
+        xy(0.055, -0.009), xy(0.055, 0.009), xy(0.065, 0.012), xy(0.065, 0.020),
+        xy(0.055, 0.024), xy(0.0, 0.024)
+    ], 18)
+}
+
+fn rollers() -> bxr.geo.Mesh {
+    let mesh = bxr.geo.Mesh.new()
+    let link = bxr.geo.cuboid(v(0.024, 0.017, 0.018))
+    for i in 0..30u64 {
+        mesh.append(link, transform(v(0.0, (i.to_f32() + 0.5) / 30.0 - 0.5, 0.0), math.Quat.IDENTITY))
+    }
+    mesh
+}
+
+fn nozzle() -> bxr.geo.Mesh {
+    bxr.geo.lathe([
+        xy(0.058, -0.12), xy(0.093, -0.12), xy(0.107, -0.10), xy(0.085, -0.053),
+        xy(0.099, 0.006), xy(0.144, 0.089), xy(0.158, 0.099), xy(0.158, 0.116),
+        xy(0.139, 0.116), xy(0.135, 0.10), xy(0.067, -0.036), xy(0.058, -0.12)
+    ], 24)
+}
+
+// Unit length along +Y, with a narrow throat that seats inside the nozzle.
+fn exhaust() -> bxr.geo.Mesh {
+    bxr.geo.lathe([
+        xy(0.0, 0.0), xy(0.057, 0.0), xy(0.092, 0.098), xy(0.119, 0.221),
+        xy(0.103, 0.316), xy(0.066, 0.424), xy(0.076, 0.529), xy(0.055, 0.643),
+        xy(0.023, 0.851), xy(0.0, 1.0)
+    ], 16, 0.68)
+}
+
+fn wing() -> bxr.geo.Mesh {
+    bxr.geo.extrude([
+        xy(-0.50, -0.50), xy(0.50, -0.50), xy(0.41, -0.34), xy(-0.19, 0.42),
+        xy(-0.33, 0.50), xy(-0.50, 0.50)
+    ], 1.0)
+}

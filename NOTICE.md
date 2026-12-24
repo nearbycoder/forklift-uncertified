@@ -1,0 +1,39 @@
+# Notices
+
+Forklift Uncertified is MIT licensed. See `LICENSE`. These parts have their own terms or history.
+
+## Blood XR
+
+The `engine/` packages and the browser host in `web/host/` come from [Blood XR](https://github.com/nearbycoder/blood-xr), with changes made for this game. MIT License, Copyright (c) 2026 Josh Hamilton. The full text is in `engine/LICENSE` and `web/host/LICENSE`.
+
+## Blood
+
+The game is compiled with [Blood 0.0.19](https://github.com/anomalyco/blood). The compiler is downloaded by `tools/install-blood.sh` and is not included here.
+
+## Fonts
+
+All fonts use the SIL Open Font License 1.1. The licence texts sit beside the files in `web/fonts/`.
+
+| Font | Licence text |
+| --- | --- |
+| Anton | `anton-OFL.txt` |
+| Archivo | `archivo-OFL.txt` |
+| Barlow Condensed | `barlow-OFL.txt` |
+| IBM Plex Mono | `plex-OFL.txt` |
+| B612, in the in-game glyph atlas `atlas.png` | `OFL.txt` |
+
+## Sound
+
+The effects in `art/sound/` and `web/sfx/` were generated from written prompts with OpenAI's audio generator, then edited for this game. `docs/sound.md` lists every prompt.
+
+## Art
+
+The models, warehouses, trucks, cargo and characters are built by code in `game/`. The website key art is rendered from the Blender scripts in `art/keyart/`. Thumbnails, clips and the trailer are recorded from the game by the scripts in `tools/`. Much of this project's code, art and writing was made with AI coding agents.
+
+## Fiction
+
+Liability Logistics, its staff, its customers and its certificates are invented. The certificate you can download from the website certifies nothing. This game doesn't teach you to operate a forklift.
+
+## Development tools
+
+[Playwright](https://github.com/microsoft/playwright) (Apache-2.0) and the [Immersive Web Emulation Runtime](https://github.com/meta-quest/immersive-web-emulation-runtime) (MIT) run the tests. Neither is part of the published site.

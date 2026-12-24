@@ -1,0 +1,133 @@
+/// Blood XR ABI. Optional configuration and status words extend the standard
+/// buffers. A stock native host receives a playable default shift.
+namespace shift
+
+struct State {
+    world: bxr.World
+    game: Game
+}
+
+const KEY: std.hot.BoxKey<State> = std.hot.box_key<State>()
+
+priv fn open(h: u64) -> (std.hot.BoxLease<State>, State) {
+    match std.hot.try_box_ticket<State>(h, KEY) {
+        .Claimed(ticket) => std.hot.box_open<State>(move ticket)
+        .Invalid | .Busy => {
+            assert false
+            open(h)
+        }
+    }
+}
+
+priv fn close(move lease: std.hot.BoxLease<State>, move s: State) {
+    std.hot.box_restore<State>(move lease, move s)
+}
+
+@export("bxr_boot")
+pub fn bxr_boot(mut cfg: [u32]) -> u64 {
+    cfg[bxr.abi.CFG_VERSION] = bxr.abi.VERSION
+    cfg[bxr.abi.CFG_MAX_INSTANCES] = bxr.MAX_INSTANCES.to_u32()
+    cfg[bxr.abi.CFG_MAX_DRAWS] = bxr.MAX_DRAWS.to_u32()
+    cfg[bxr.abi.CFG_MAX_EVENTS] = bxr.MAX_EVENTS.to_u32()
+    cfg[bxr.abi.CFG_WANTS] = bxr.abi.WANT_VR | bxr.abi.WANT_HANDS | bxr.abi.WANT_NO_MENU
+    cfg[bxr.abi.CFG_TARGET_HZ] = 90
+    let world = bxr.World.new()
+    let options = jobs.Options {}
+    let style = fleet.Style {}
+    let presentation: u32 = 0
+    let uniform: u32 = 0
+    if cfg.len >= 40 && cfg[16] == 2026 {
+        options.mode = cfg[17] % 13
+        options.site = cfg[18] % jobs.SITES
+        options.seed = cfg[19]
+        options.vehicle = cfg[20] % haul.MODELS
+        options.quality = cfg[21] % 3
+        options.limit = std.num.min(240u64, cfg[22].to_u64())
+        options.ruined = cfg[23]
+        options.assistants = cfg[24] % 4
+        options.surprises = cfg[25] != 0
+        options.assist = cfg[26] != 0
+        options.layout = cfg[27] % 3
+        options.tune = haul.Tuning { motor: cfg[28] % 4, oil: cfg[29] % 4, tyres: cfg[30] % 4, ballast: cfg[31] % 4 }
+        style = fleet.Style {
+            model: options.vehicle, paint: cfg[32], wheels: cfg[33] % 4, dash: cfg[34] % 4
+            seat: cfg[35] % 4, decal: cfg[36] % 4, left: cfg[37] != 0
+        }
+        presentation = cfg[38]
+        uniform = cfg[39] % 5
+    }
+    let game = setup(mut world, options, style, presentation, uniform)
+    std.hot.box_new<State>(State { world, game })
+}
+
+@export("bxr_frame")
+pub fn bxr_frame(
+    h: u64, mut input: [f32],
+    mut out: [u32], mut inst: [f32], mut draws: [u32], mut events: [u32], mut env: [f32],
+) {
+    let (lease, s) = open(h)
+    let f = bxr.input.Frame.decode(input)
+    let ctrl = read_controls(input)
+    let extra = ctrl.pass != 0
+    if !extra {
+        s.world.begin()
+        first_pose(mut s.game, mut f)
+        update(mut s.game, mut s.world, f, ctrl)
+    }
+    camera(mut s.game, mut f, ctrl)
+    bxr.input.write_views(f, mut input)
+    s.world.walks()
+    s.world.point_at(10.0)
+    s.world.finish(f, mut out, mut inst, mut draws, mut events, mut env)
+    out[bxr.abi.OUT_BODIES] = s.game.job.yard.p.count().to_u32()
+    if !extra && input.len >= 4096 {
+        report(s.game, mut input, s.world.dropped())
+    }
+    close(move lease, move s)
+}
+
+@export("bxr_mesh_info")
+pub fn bxr_mesh_info(h: u64, id: u32, mut out: [u32]) {
+    let (lease, s) = open(h)
+    s.world.mesh_info(id, mut out)
+    close(move lease, move s)
+}
+
+@export("bxr_copy_mesh")
+pub fn bxr_copy_mesh(h: u64, id: u32, mut verts: [f32], mut indices: [u32]) {
+    let (lease, s) = open(h)
+    s.world.copy_mesh(id, mut verts, mut indices)
+    close(move lease, move s)
+}
+
+@export("bxr_copy_materials")
+pub fn bxr_copy_materials(h: u64, mut out: [f32]) {
+    let (lease, s) = open(h)
+    s.world.copy_materials(mut out)
+    close(move lease, move s)
+}
+
+@export("bxr_copy_text")
+pub fn bxr_copy_text(h: u64, id: u32, mut out: [u8]) -> u32 {
+    let (lease, s) = open(h)
+    let n = s.world.copy_text(id, mut out)
+    close(move lease, move s)
+    n
+}
+
+@export("bxr_loaded")
+pub fn bxr_loaded(h: u64, kind: u32, id: u32, radius: f32, triangles: u32) {
+    let (lease, s) = open(h)
+    s.world.loaded(kind, id, radius, triangles)
+    close(move lease, move s)
+}
+
+@export("bxr_restore")
+pub fn bxr_restore(h: u64, key: [u8], value: [u8]) {
+    let (lease, s) = open(h)
+    s.world.restore(key, value)
+    close(move lease, move s)
+}
+
+@export("bxr_free")
+pub fn bxr_free(h: u64) { std.hot.box_drop<State>(h) }

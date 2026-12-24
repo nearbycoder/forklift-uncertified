@@ -1,0 +1,138 @@
+namespace fleet
+
+/// Neutral steering orientation. The wheel lies in local XZ with the horn facing +Y.
+pub fn wheel_rotation() -> math.Quat { rx(0.65) }
+
+/// The centre of a grip for hand interaction. Index 0 raises the forks and index 1 tilts the mast.
+pub fn lever_position(left: bool, index: u32, input: f32) -> math.Vec3 {
+    lever_base(left, index).add(rx(grip(input) * 0.36).mul_vec3(v(0.0, 0.236, 0.0)))
+}
+
+priv fn lever_base(left: bool, index: u32) -> math.Vec3 {
+    let x: f32 = if index == 0 { 0.395 } else { 0.51 }
+    v(if left { -x } else { x }, 0.774, -0.17)
+}
+
+@derive(Copy)
+struct Cab {
+    screen: bxr.Entity
+    wheel: bxr.Entity
+    horn: bxr.Entity
+    light: bxr.Entity
+    levers: [bxr.Entity; 2]
+    knobs: [bxr.Entity; 2]
+    needles: [bxr.Entity; 2]
+    speed: Display
+    height: Display
+    reverse: bxr.Entity
+    forward: bxr.Entity
+}
+
+fn cockpit(mut w: bxr.World, k: Kit, root: bxr.Entity, style: Style) -> Cab {
+    upholstery(mut w, k, root, style)
+    let hand: f32 = if style.left { -1.0 } else { 1.0 }
+    let screen = monitor(mut w, k, root, hand, style.model)
+    let base = pivot(mut w, k, root, v(0.0, 1.13, -0.32), wheel_rotation())
+    // A tilting column with a boot disappearing into the lower fascia.
+    rod(mut w, k, base, IRON, v(0.0, -0.24, 0.0), 0.111, 0.378)
+    metal(mut w, k, base, CHROME, v(0.0, -0.079, 0.0), 0.051, 0.154)
+    casework(mut w, k, base, CHARCOAL, v(0.0, -0.124, 0.0), v(0.153, 0.138, 0.143))
+    bar(mut w, k, base, CHARCOAL, v(-0.054, -0.110, 0.0), v(-0.246, -0.074, 0.03), 0.016)
+    rod(mut w, k, base, IRON, v(-0.248, -0.074, 0.03), 0.031, 0.077, rz(RIGHT))
+    let wheel = pivot(mut w, k, base, math.Vec3.ZERO)
+    let horn = handwheel(mut w, k, wheel, style)
+    let (light, reverse, forward, needles) = instruments(mut w, k, root, style)
+    let speed = digital(mut w, k, root, -1.0, style.dash)
+    let height = digital(mut w, k, root, 1.0, style.dash)
+    let pad = v(0.455 * hand, 0.699, -0.143)
+    casework(mut w, k, root, CHARCOAL, pad, v(0.271, 0.128, 0.35))
+    paint(mut w, k, root, style.paint, pad.add(v(0.0, -0.104, 0.005)), v(0.257, 0.108, 0.326))
+    for s in [-1.0f32, 1.0] {
+        casework(mut w, k, root, IRON, v(0.455 * hand + 0.105 * s, 0.517, -0.15), v(0.033, 0.225, 0.24))
+    }
+    let (a, cap) = lever(mut w, k, root, style.left, 0)
+    let (b, grip) = lever(mut w, k, root, style.left, 1)
+    Cab { screen, wheel, horn, light, levers: [a, b], knobs: [cap, grip], needles, speed, height, reverse, forward }
+}
+
+priv fn monitor(mut w: bxr.World, k: Kit, root: bxr.Entity, hand: f32, model: u32) -> bxr.Entity {
+    let at = v(-0.42 * hand, 1.32, -0.535)
+    let q = ry(0.51 * hand).mul(rx(-0.225))
+    let mount = pivot(mut w, k, root, at, q)
+    // The sheathed ball joint is on the back so no support crosses the display.
+    let post = if model == 6 { -0.629f32 } else { upright(roof_level(model), 1.258) }
+    let x = if model == 6 { 0.529f32 } else { POST_X }
+    bar(mut w, k, root, IRON, v(-x * hand, 1.258, post), at.add(q.mul_vec3(v(0.0, 0.0, -0.043))), 0.033)
+    let _ = part(mut w, mount, k.ball, k.enamel, CHARCOAL, v(0.0, 0.0, -0.048), size(0.065))
+    casework(mut w, k, mount, CHARCOAL, v(0.0, 0.0, -0.024), v(0.290, 0.186, 0.041))
+    casework(mut w, k, mount, BLACK, v(0.0, 0.0, -0.005), v(0.268, 0.155, 0.008))
+    casework(mut w, k, mount, IRON, v(0.0, 0.086, 0.003), v(0.277, 0.010, 0.034))
+    let _ = lamp(mut w, k, mount, 0x53df9a, v(-0.115, -0.084, -0.002), v(0.018, 0.005, 0.004))
+    for i in 0..3u64 {
+        block(mut w, k, mount, STEEL, v(0.077 + i.to_f32() * 0.019, -0.084, -0.002), v(0.012, 0.005, 0.006))
+    }
+    stamp(mut w, k, mount, k.logo, WHITE, v(0.0, -0.084, -0.001), 0.015, 0.009)
+    part(mut w, mount, k.quad, k.dial, 0x152632, math.Vec3.ZERO, v(0.256, 0.144, 1.0))
+}
+
+priv fn handwheel(mut w: bxr.World, k: Kit, wheel: bxr.Entity, style: Style) -> bxr.Entity {
+    let executive = style.model == 12
+    let skin = if executive { 0x692a18u32 } else { BLACK }
+    let metalwork = if executive { GOLD } else { STEEL }
+    let hoop = part(mut w, wheel, k.handwheel, k.soft, skin, math.Vec3.ZERO, math.Vec3.ONE)
+    w.set_pickable(hoop, true)
+    for a in [-1.365f32, 1.365, std.f32.PI] {
+        let q = ry(a)
+        let at = q.mul_vec3(v(0.0, -0.009, -0.120))
+        casework(mut w, k, wheel, IRON, at, v(0.038, 0.023, 0.163), q)
+        block(mut w, k, wheel, metalwork, at.add(v(0.0, 0.0125, 0.0)), v(0.021, 0.005, 0.112), q)
+    }
+    // A centre stripe and a free-turning spinner make the wheel angle legible from the seat.
+    rod(mut w, k, wheel, AMBER, v(0.0, 0.0, -0.205), 0.034, 0.023, rz(RIGHT))
+    let knob = v(-0.168, 0.0, -0.117)
+    metal(mut w, k, wheel, CHROME, knob.add(v(0.0, 0.026, 0.0)), 0.019, 0.068)
+    let _ = part(mut w, wheel, k.ball, k.enamel, IRON, knob.add(v(0.0, 0.061, 0.0)), size(0.057))
+    rod(mut w, k, wheel, CHARCOAL, math.Vec3.ZERO, 0.147, 0.062)
+    trim_ring(mut w, k, wheel, metalwork, v(0.0, 0.031, 0.0), 0.135)
+    let horn = pivot(mut w, k, wheel, math.Vec3.ZERO)
+    let press = part(mut w, horn, k.rod, k.enamel, if executive { CHARCOAL } else { RED }, v(0.0, 0.035, 0.0), drum(0.114, 0.026))
+    w.set_pickable(press, true)
+    stamp(mut w, k, horn, k.logo, if executive { GOLD } else { WHITE }, v(0.0, 0.049, 0.0), 0.075, 0.046, rx(-RIGHT))
+    horn
+}
+
+priv fn lever(mut w: bxr.World, k: Kit, root: bxr.Entity, left: bool, index: u32) -> (bxr.Entity, bxr.Entity) {
+    let at = lever_base(left, index)
+    let color = if index == 0 { AMBER } else { RED }
+    casework(mut w, k, root, BLACK, at.add(v(0.0, -0.010, 0.0)), v(0.095, 0.011, 0.224))
+    block(mut w, k, root, color, at.add(v(0.0, -0.003, 0.112)), v(0.085, 0.005, 0.011))
+    let handle = pivot(mut w, k, root, at)
+    metal(mut w, k, handle, CHROME, v(0.0, 0.107, 0.0), 0.018, 0.215)
+    for i in 0..4u64 {
+        let t = i.to_f32()
+        rod(mut w, k, handle, if i == 0 { STEEL } else { CHARCOAL }, v(0.0, 0.004 + 0.012 * t, 0.0), 0.081 - t * 0.013, 0.016)
+    }
+    rod(mut w, k, handle, BLACK, v(0.0, 0.179, 0.0), 0.033, 0.063)
+    metal(mut w, k, handle, STEEL, v(0.0, 0.189, 0.0), 0.044, 0.014)
+    let cap = pivot(mut w, k, handle, v(0.0, 0.236, 0.0), rx(0.79))
+    let knob = part(mut w, cap, k.ball, k.enamel, color, math.Vec3.ZERO, v(0.082, 0.081, 0.082))
+    w.set_pickable(knob, true)
+    rod(mut w, k, cap, BLACK, v(0.0, 0.033, 0.0), 0.052, 0.013)
+    let symbol = if index == 0 { k.lift_sign } else { k.tilt_sign }
+    let _ = part(mut w, cap, symbol, k.dial, WHITE, v(0.0, 0.0405, 0.0), size(0.037), rx(-RIGHT))
+    (handle, knob)
+}
+
+fn Cab.apply(mut c: Cab, mut w: bxr.World, pose: Pose) {
+    w.set_rot(c.wheel, ry(-grip(pose.steer) * 2.20))
+    w.set_pos(c.horn, v(0.0, if pose.horn { -0.009 } else { 0.0 }, 0.0))
+    w.set_rot(c.levers[0], rx(0.36 * grip(pose.raise)))
+    w.set_rot(c.levers[1], rx(0.36 * grip(pose.pitch)))
+    w.set_rot(c.needles[0], rz(2.27 - 4.54 * std.f32.min(1.0, pose.speed.abs() / 9.0)))
+    w.set_rot(c.needles[1], rz(2.27 - 4.54 * std.f32.clamp(pose.lift / 7.5, 0.0, 1.0)))
+    c.speed.show(mut w, pose.speed.abs() * 10.0)
+    c.height.show(mut w, pose.lift * 100.0)
+    w.set_param(c.light, if pose.lights { 1.1 } else { -0.86 })
+    w.set_param(c.reverse, if pose.speed < -0.05 { 1.1 } else { -0.95 })
+    w.set_param(c.forward, if pose.speed > 0.05 { 1.1 } else { -0.95 })
+}
