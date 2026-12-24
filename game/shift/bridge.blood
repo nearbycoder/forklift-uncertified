@@ -205,6 +205,14 @@ fn report(g: Game, mut a: [f32], dropped: u64) {
     let stand = g.boots.place()
     vector(mut a, 4089, stand.pos)
     a[4092] = stand.yaw
+    vector(mut a, 1072, g.sense.ear.pos)
+    let q = g.sense.ear.rot
+    vector(mut a, 1075, v(q.x,q.y,q.z))
+    a[1078] = q.w
+    vector(mut a, 1079, g.sense.spot)
+    a[1082] = g.sense.knock
+    a[1083] = g.staff.did.to_f32()
+    a[1084] = if g.halls.len() > 0 {g.halls[0].banks.to_f32()} else {0.0}
     let n = std.num.min(g.job.yard.items.len(), 400u64)
     a[2080] = n.to_f32()
     for i in 0..n {

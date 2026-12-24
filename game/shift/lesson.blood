@@ -159,7 +159,7 @@ fn Game.teach(mut g: Game, mut w: bxr.World, d: Deed, dt: f32) {
         l.clear = true
         l.done = 0.0
         g.xr.cue = CUE_STEP
-        for h in 0..2u32 { w.haptic(h,0.55,90.0) }
+        g.buzz_both(mut w,0.55,90.0)
     } else if l.step == STEER && before < 0.5 && l.meter >= 0.5 {
         g.xr.cue = CUE_CLICK
     }

@@ -113,6 +113,17 @@ fn gesture(id: u32, left: bool, t: f32, a: f32, speak: f32) -> Pose {
         roll: 0.68+0.10*wave-1.13*a }
 }
 
+/// The hand that isn't busy waves, or waits in the air for another one.
+fn Pose.greet(p: Pose, side: f32, t: f32, heed: Heed) -> Pose {
+    let swing = std.f32.sin(t*8.7)
+    let hello = Pose { at: v(side*(315.0+82.0*swing),252.0,150.0), roll: -side*0.30*swing }
+    let palm = Pose { at: v(side*205.0,128.0,455.0), roll: -side*0.10, pitch: -0.18 }
+    let k = std.f32.max(heed.wave,heed.offer)
+    let j = if heed.offer > 0.0 { heed.offer/std.f32.max(k,0.001) } else { 0.0f32 }
+    let to = Pose { at: hello.at.lerp(palm.at,j), roll: hello.roll+(palm.roll-hello.roll)*j, pitch: palm.pitch*j }
+    Pose { at: p.at.lerp(to.at,k), roll: p.roll+(to.roll-p.roll)*k, pitch: p.pitch+(to.pitch-p.pitch)*k, yaw: p.yaw*(1.0-k) }
+}
+
 // Solve two fixed-length links in the plane through the hand and an outward elbow pole.
 // Limit reach just short of full extension so a straight arm never flips its bending plane.
 fn Arm.place(arm: Arm, mut w: bxr.World, pose: Pose) {

@@ -93,7 +93,7 @@ fn Game.punch(mut g: Game, mut w: bxr.World, ticket: u32) {
     g.xr.tray.punched = 1+(ticket-TICKET).to_u64()
     g.xr.tray.since = 0.0
     g.xr.cue = CUE_PUNCH
-    for h in 0..2u32 { w.haptic(h,0.75,70.0) }
+    g.buzz_both(mut w,0.75,70.0)
 }
 
 /// The card a distant ray rests on. Reaching is better, but nobody has to.

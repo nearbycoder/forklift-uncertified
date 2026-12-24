@@ -34,6 +34,9 @@ If you play sitting down, you're raised to your own standing height when you cli
 | Teleport | Right stick forward, then let go | Make an L with finger and thumb, then close your hand |
 | Pick up | Point or touch, then squeeze | Point or touch, then pinch |
 | Throw | Swing and let go | Swing and let go |
+| Carry with two hands | Take hold with the other hand too | The same |
+
+Heavy things sag in one hand and hold steady in two. Whoever is at the desk waves back, and will take a high five if you hold a hand up. Please don't ring the bell repeatedly.
 
 Anything over 90 kg stays where it is. That's what the forklift is for. Contract cargo also stays with the truck.
 

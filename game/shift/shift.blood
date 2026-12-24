@@ -63,8 +63,8 @@ fn Game.step(mut g: Game, mut w: bxr.World, input: [haul.Controls;2], auto: bool
             g.tape.mark(n)
         }
         if n.kind == haul.IMPACT || n.kind == haul.DELIVERY || n.kind == haul.BLAST {
-            let force = haul.clamp(n.speed*0.13,0.21,0.82)
-            for hand in 0..2u32 { w.haptic(hand,force,if n.kind == haul.DELIVERY {58.0} else {92.0}) }
+            let force = haul.clamp(n.speed*0.16,0.21,1.0)
+            if n.kind == haul.DELIVERY { g.buzz_both(mut w,0.45,58.0) } else { g.jolt(mut w,n.pos,force,45.0+55.0*force) }
         }
     }
     if g.tape.record(g.job.yard) && auto && g.tape.price >= 12000 && g.job.yard.time-g.last_auto>12.0 {
@@ -102,6 +102,7 @@ fn update(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, ctrl: Input) -> Inp
     g.job.yard.notes.clear()
     g.xr.fitted = false
     g.xr.arms = c.arms
+    g.wall += dt
     if immersive {
         if g.boots.leap != 0 && g.xr.shade.dark() >= 1.0 { g.hop(f,c) }
         g.controls(mut w,f,mut c)
@@ -138,8 +139,10 @@ fn update(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, ctrl: Input) -> Inp
         }
     }
     if !g.tape.playing { g.teach(mut w,Deed {ready:g.xr.ready,vr:immersive,at:if g.boots.out {g.stander(f)} else {math.Vec3.ZERO}},dt) }
-    g.render(mut w,c)
+    if !g.tape.playing { g.mingle(mut w,immersive,dt) }
+    g.render(mut w,c,immersive,dt)
     g.overlay(mut w,f,c,dt)
+    if immersive { g.rumble(mut w,dt) }
     g.just = false
     c
 }

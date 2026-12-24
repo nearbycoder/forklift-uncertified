@@ -14,6 +14,20 @@ pub struct Person {
     right: Arm
 }
 
+/// What has someone's attention. Angles are from straight ahead: `yaw` towards +X, `pitch` down.
+/// The rest run from 0 to 1.
+@derive(Copy)
+pub struct Heed {
+    pub yaw: f32 = 0.0
+    pub pitch: f32 = 0.0
+    pub weight: f32 = 0.0
+    pub wave: f32 = 0.0
+    /// A palm held up for someone to slap.
+    pub offer: f32 = 0.0
+    pub nod: f32 = 0.0
+    pub shake: f32 = 0.0
+}
+
 /// Make one employee in a resting pose. Unknown employee numbers use the supervisor.
 pub fn build(mut w: bxr.World, kit: Kit, employee: u32) -> Person {
     let c = uniform(employee)
@@ -51,7 +65,7 @@ fn Eye.look(eye: Eye, mut w: bxr.World, s: f32, gaze: f32, blink: f32, alarm: f3
     w.set_rot(eye.brow,rz(eye.tilt*(1.0-alarm)-s*(0.30*alarm+0.04*voice)))
 }
 
-fn Face.react(face: Face, mut w: bxr.World, id: u32, t: f32, a: f32, voice: f32) {
+fn Face.react(face: Face, mut w: bxr.World, id: u32, t: f32, a: f32, voice: f32, heed: Heed) {
     let glance = std.f32.sin(t*0.87)
     let skew: f32 = match id {
         0 => 0.11
@@ -63,11 +77,15 @@ fn Face.react(face: Face, mut w: bxr.World, id: u32, t: f32, a: f32, voice: f32)
         _ => 0.0
     }
     let look_down = if id == 4 { (0.12+0.12*std.f32.sin(t*2.17))*(1.0-a) } else { 0.0f32 }
-    let yaw = (skew+0.125*glance)*(1.0-a)
-    let pitch = 0.048*std.f32.sin(t*1.51)+0.052*voice-0.235*a+look_down
+    // The neck does most of a look, the chest some, and the eyes what is left.
+    let k = heed.weight
+    let turned = std.f32.clamp(heed.yaw*0.72,-1.05,1.05)
+    let yaw = (skew+0.125*glance)*(1.0-a)*(1.0-0.85*k)+turned*k+0.30*heed.shake*std.f32.sin(t*10.5)
+    let pitch = (0.048*std.f32.sin(t*1.51)+look_down)*(1.0-0.8*k)+0.052*voice-0.235*a*(1.0-0.6*k)
+        +std.f32.clamp(heed.pitch,-0.5,0.45)*k*0.85+0.13*heed.nod*(1.0-std.f32.cos(t*9.0))
     let roll = 0.048*std.f32.sin(t*1.17)+skew*0.41+a*0.077*std.f32.sin(t*7.9)
     w.set_rot(face.head,math.Quat.from_euler(.Yxz,yaw,pitch,roll))
-    let gaze = (1.0-a)*0.013*std.f32.clamp(std.f32.sin(t*1.17)*2.5,-1.0,1.0)
+    let gaze = (1.0-a)*(1.0-k)*0.013*std.f32.clamp(std.f32.sin(t*1.17)*2.5,-1.0,1.0)+k*std.f32.clamp((heed.yaw-turned)*0.030,-0.013,0.013)
     let blink = std.f32.clamp((1.0-std.f32.cos(t*1.89+1.23))*92.0+a,0.055,1.0)
     face.left.look(mut w,-1.0,gaze,blink,a,voice,face.round,face.flat)
     face.right.look(mut w,1.0,gaze,blink,a,voice,face.round,face.flat)
@@ -102,7 +120,7 @@ fn Face.react(face: Face, mut w: bxr.World, id: u32, t: f32, a: f32, voice: f32)
 
 /// Pose the skeleton at absolute time in seconds. Alarm is clamped to 0..1. Calls are
 /// deterministic, including repeated frames when a menu pauses the world.
-pub fn Person.animate(mut p: Person, mut w: bxr.World, time: f32, alarm: f32, talking: bool) {
+pub fn Person.animate(mut p: Person, mut w: bxr.World, time: f32, alarm: f32, talking: bool, heed: Heed = Heed {}) {
     if !w.alive(p.root) { return }
     let t = time+p.id.to_f32()*2.071
     let damage = std.f32.clamp(alarm,0.0,1.0)
@@ -114,8 +132,18 @@ pub fn Person.animate(mut p: Person, mut w: bxr.World, time: f32, alarm: f32, ta
     let sway = std.f32.sin(t*0.91)
     let slouch: f32 = if p.id == 4 { 0.074 } else if p.id == 7 { -0.052 } else { 0.0 }
     w.set_pos(p.spine,v(0.0,p.waist+0.006*breath+a*0.012,0.0))
-    w.set_rot(p.spine,math.Quat.from_euler(.Yxz,0.053*sway,slouch+0.014*breath-0.148*a,0.025*sway))
-    p.face.react(mut w,p.id,t,a,voice)
-    p.left.place(mut w,gesture(p.id,true,t,a,voice))
-    p.right.place(mut w,gesture(p.id,false,t,a,voice))
+    w.set_rot(p.spine,math.Quat.from_euler(.Yxz,0.053*sway,slouch+0.014*breath-0.148*a,0.025*sway).mul(math.Quat.from_rotation_y(std.f32.clamp(heed.yaw,-1.4,1.4)*0.26*heed.weight)))
+    p.face.react(mut w,p.id,t,a,voice,heed)
+    let free = p.id == 0 || p.id == 2 || p.id == 6
+    for left in [true,false] {
+        let pose = gesture(p.id,left,t,a,voice)
+        if left == free { pose = pose.greet(if left {-1.0} else {1.0},t,heed) }
+        if left { p.left.place(mut w,pose) } else { p.right.place(mut w,pose) }
+    }
+}
+
+/// The middle of the palm this person greets with, in the world.
+pub fn Person.palm(p: Person, w: bxr.World) -> math.Vec3 {
+    let free = p.id == 0 || p.id == 2 || p.id == 6
+    w.world_pos(if free {p.left.hand} else {p.right.hand})
 }

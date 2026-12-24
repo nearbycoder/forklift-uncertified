@@ -1,0 +1,179 @@
+/// What the truck feels like through two controllers, and where the driver's
+/// ears are. One-off knocks come first; the engine hums in the gaps.
+namespace shift
+
+struct Sense {
+    /// Seconds until a hand's last knock is over.
+    busy: [f32;2] = [0.0f32;2]
+    beat: f32 = 0.0
+    /// The last click each hand felt on its lever or wheel.
+    notch: [f32;2] = [0.0f32;2]
+    held: [u32;2] = [0u32;2]
+    lift: f32 = 0.0
+    rising: f32 = 0.0
+    /// How hard the mast just met the end of its travel.
+    knock: f32 = 0.0
+    /// The driver's head in the warehouse, and where the last cue came from.
+    ear: bxr.input.Pose = bxr.input.Pose.IDENTITY
+    /// Carries cab space, or the same thing around someone on foot, into the world.
+    cab: bxr.input.Pose = bxr.input.Pose.IDENTITY
+    spot: math.Vec3 = math.Vec3.ZERO
+    /// The hand that did something last.
+    who: u64 = 1
+}
+
+fn Game.buzz(mut g: Game, mut w: bxr.World, hand: u32, strength: f32, ms: f32) {
+    if strength < 0.02 { return }
+    g.sense.busy[hand.to_u64()] = ms*0.001+0.010
+    w.haptic(hand,std.f32.min(1.0,strength),ms)
+}
+
+fn Game.buzz_both(mut g: Game, mut w: bxr.World, strength: f32, ms: f32) {
+    for h in 0..2u32 { g.buzz(mut w,h,strength,ms) }
+}
+
+/// A knock somewhere in the warehouse. The nearer hand gets more of it, and a
+/// hand on the truck gets more than one in the air.
+fn Game.jolt(mut g: Game, mut w: bxr.World, at: math.Vec3, force: f32, ms: f32) {
+    let ear = g.sense.ear
+    let d = at.sub(ear.pos)
+    let far = std.f32.hypot(d.x,d.z)
+    let near = haul.clamp(1.32-far*(if g.boots.out {0.17f32} else {0.11}),0.0,1.0)
+    let side = haul.clamp(ry(-bxr.input.heading(ear)).mul_vec3(d).x/1.4,-1.0,1.0)
+    for h in 0..2u64 {
+        let own = 0.70+0.30*side*bxr.input.side(h)
+        let grip: f32 = if g.xr.grab[h] != FREE {1.0} else {0.62}
+        g.buzz(mut w,h.to_u32(),force*near*own*grip,ms)
+    }
+}
+
+/// Clicks as a lever or the wheel passes its notches.
+fn Game.ratchet(mut g: Game, mut w: bxr.World, h: u64, id: u32, value: f32, steps: f32, strength: f32, ms: f32) {
+    let n = std.f32.floor(value*steps+0.5)
+    if g.sense.held[h] == id && n != g.sense.notch[h] { g.buzz(mut w,h.to_u32(),strength,ms) }
+    g.sense.notch[h] = n
+}
+
+fn Game.rumble(mut g: Game, mut w: bxr.World, dt: f32) {
+    g.sense.knock = 0.0
+    g.sense.beat += dt
+    let s = g.state(g.job.driver)
+    let running = !g.off_duty()
+    let speed = std.f32.min(1.0,s.speed.abs()*0.2)
+    let load = haul.clamp(s.load/std.f32.max(300.0,g.job.yard.trucks[g.job.driver].spec.capacity),0.0,1.0)
+    let level = [0.0f32;2]
+    if running && dt > 0.0 {
+        let climb = (s.lift-g.sense.lift)/dt
+        // The chain runs out of mast.
+        if g.sense.rising.abs() > 0.30 && climb.abs() < 0.03 && s.lever.abs() > 0.3 {
+            g.sense.knock = haul.clamp(g.sense.rising.abs()*0.55,0.2,0.8)
+            for h in 0..2u64 { g.buzz(mut w,h.to_u32(),g.sense.knock*(if g.xr.grab[h] == LIFT {1.0f32} else {0.5}),46.0) }
+        }
+        g.sense.rising = climb
+    }
+    g.sense.lift = s.lift
+    for h in 0..2u64 {
+        g.sense.busy[h] = std.f32.max(0.0,g.sense.busy[h]-dt)
+        let id = g.xr.grab[h]
+        if g.boots.out {
+            if id == FREIGHT { level[h] = haul.clamp(g.boots.strain[h]*1.25,0.0,0.45)+g.boots.kg[h]*0.0011 }
+        } else if running {
+            match id {
+                HELM => { level[h] = 0.050+0.055*speed; g.ratchet(mut w,h,id,g.xr.helm,15.0,0.12,8.0) }
+                LIFT => {
+                    level[h] = 0.050+s.lever.abs()*(0.075+0.23*load)
+                    g.ratchet(mut w,h,id,s.lever,3.0,0.30,11.0)
+                }
+                TILT => { level[h] = 0.050+s.pitch.abs()*(0.065+0.16*load); g.ratchet(mut w,h,id,s.pitch,3.0,0.30,11.0) }
+                DRIVE => { level[h] = 0.050+0.10*speed; g.ratchet(mut w,h,id,g.xr.gas,3.0,0.26,10.0) }
+                EXTEND => { level[h] = 0.050+0.11*g.xr.slide.abs(); g.ratchet(mut w,h,id,g.xr.slide,3.0,0.26,10.0) }
+                _ => {}
+            }
+        }
+        g.sense.held[h] = id
+    }
+    if g.sense.beat < 0.040 { return }
+    g.sense.beat = 0.0
+    // Slightly longer than the gap, so it feels like one hum.
+    for h in 0..2u64 { if g.sense.busy[h] <= 0.0 && level[h] > 0.02 { w.haptic(h.to_u32(),std.f32.min(0.6,level[h]),56.0) } }
+}
+
+/// Where a cue is heard.
+fn Game.source(g: Game) -> math.Vec3 {
+    let left = g.xr.left
+    if g.xr.cue == CUE_BOOT { let p = g.sense.ear.pos; return v(p.x,0.05,p.z) }
+    let at = match g.xr.cue {
+        CUE_IGNITION | CUE_STALL => key_grip(left)
+        CUE_PUNCH => slot_at(left)
+        CUE_STEP => door_grip(left)
+        _ => g.xr.hold[g.sense.who]
+    }
+    g.sense.cab.point(at)
+}
+
+/// Something that hangs, in a truck that starts and stops. Angles in radians
+/// about X and Z, driven by what the cab does under it.
+@derive(Copy)
+struct Dangle {
+    e: bxr.Entity
+    at: math.Vec2 = math.Vec2.ZERO
+    speed: math.Vec2 = math.Vec2.ZERO
+    long: f32
+    drag: f32
+}
+
+fn Dangle.swing(mut d: Dangle, mut w: bxr.World, push: math.Vec2, dt: f32) {
+    let k = 9.81/d.long
+    // Two short steps keep a short string steady at 72 Hz.
+    for _ in 0..2u64 {
+        let h = dt*0.5
+        let pull = math.Vec2.new(-k*std.f32.sin(d.at.x)+push.x/d.long,-k*std.f32.sin(d.at.y)+push.y/d.long)
+        d.speed = d.speed.add(pull.scale(h)).scale(std.f32.exp(-d.drag*h))
+        d.at = d.at.add(d.speed.scale(h))
+    }
+    d.at = math.Vec2.new(haul.clamp(d.at.x,-1.15,1.15),haul.clamp(d.at.y,-1.15,1.15))
+    w.set_rot(d.e,rx(d.at.x).mul(rz(d.at.y)))
+}
+
+/// A pine tree that has smelled of nothing since the last inspection.
+fn freshener() -> bxr.geo.Mesh {
+    let half = [v(0.007,-0.060,0.0),v(0.007,-0.048,0.0),v(0.034,-0.048,0.0),v(0.017,-0.020,0.0),v(0.027,-0.020,0.0)
+        v(0.012,0.006,0.0),v(0.020,0.006,0.0),v(0.004,0.036,0.0)]
+    let line: Vec<math.Vec2> = []
+    for p in half { line.push(math.Vec2.new(p.x,p.y)) }
+    for i in 0..half.len() { let p = half[half.len()-1-i]; line.push(math.Vec2.new(-p.x,p.y)) }
+    bxr.geo.extrude(line,0.0035)
+}
+
+/// Everything in the cab that swings: the tree on its string and the tag on the key.
+fn Game.sway(mut g: Game, mut w: bxr.World, dt: f32) {
+    if dt <= 0.0 { return }
+    let s = g.state(g.job.driver)
+    let speed = s.speed
+    let turn = bxr.input.wrap_angle(s.yaw-g.xr.cabin.was.y)/dt
+    // Forward is -Z: pulling away leaves the bob behind, towards the driver.
+    let ahead = haul.clamp((speed-g.xr.cabin.was.x)/dt,-14.0,14.0)
+    let aside = haul.clamp(turn*speed,-9.0,9.0)
+    g.xr.cabin.was = math.Vec2.new(speed,s.yaw)
+    let idle = if g.off_duty() {0.0f32} else {0.35*std.f32.sin(g.wall*31.0)}
+    let push = math.Vec2.new(-ahead,-aside+idle)
+    let tree = g.xr.cabin.tree
+    // Anything a finger brushes past goes with it.
+    for h in 0..2u64 {
+        if !g.xr.hands.hands[h].live || g.boots.out { continue }
+        let bob = tree_hook(g.xr.left).add(rx(tree.at.x).mul(rz(tree.at.y)).mul_vec3(v(0.0,-tree.long,0.0)))
+        let d = bob.sub(g.xr.joints[h][INDEX_TIP])
+        if d.length() < 0.060 {
+            tree.speed.x += -d.z*dt*900.0
+            tree.speed.y += d.x*dt*900.0
+            if g.xr.near[h] == FREE && tree.speed.length() > 1.4 && g.sense.busy[h] <= 0.0 { g.buzz(mut w,h.to_u32(),0.12,9.0) }
+        }
+    }
+    tree.swing(mut w,push,dt)
+    g.xr.cabin.tree = tree
+    let tag = g.xr.cabin.tag
+    tag.swing(mut w,push.scale(0.55),dt)
+    g.xr.cabin.tag = tag
+}
+
+fn tree_hook(left: bool) -> math.Vec3 { v(-0.330*flip(left),1.900,-0.430) }

@@ -27,6 +27,11 @@ struct Boots {
     /// The load as the palm holds it.
     rel: [bxr.input.Pose;2] = [bxr.input.Pose.IDENTITY;2]
     firm: [f32;2] = [1.0f32;2]
+    /// How far the load trails the hand, and how the fingers lie around it.
+    strain: [f32;2] = [0.0f32;2]
+    wrap: [[f32;5];2] = [CUPPED;2]
+    core: [math.Vec3;2] = [math.Vec3.ZERO;2]
+    span: [math.Vec3;2] = [math.Vec3.ONE;2]
     kg: [f32;2] = [0.0f32;2]
     spot: [math.Vec3;2] = [math.Vec3.ZERO;2]
     bulk: [f32;2] = [0.0f32;2]
@@ -164,7 +169,8 @@ fn Game.hop(mut g: Game, f: bxr.input.Frame, c: Input) {
 
 fn Game.drop(mut g: Game, h: u64, linear: math.Vec3, angular: math.Vec3) {
     if g.boots.load[h] is .Some(body) {
-        if g.job.yard.p.alive(body) { g.job.yard.p.release(body,linear,angular) }
+        // The other hand still has it: nothing falls.
+        if g.job.yard.p.alive(body) && g.boots.load[1-h] != .Some(body) { g.job.yard.p.release(body,linear,angular) }
     }
     g.boots.load[h] = .None
     g.boots.kg[h] = 0.0
@@ -272,19 +278,34 @@ fn Game.afoot(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, mut c: Input, d
             let held = if g.xr.squeezed[i] {h.grab.held} else {h.select.held}
             if !g.job.yard.p.alive(body) { g.drop(i,math.Vec3.ZERO,math.Vec3.ZERO); continue }
             if !held {
-                let speed = turn.mul_vec3(h.velocity).scale(1.25)
+                let shared = g.boots.load[1-i] == .Some(body)
+                // Nobody throws a pallet the way they throw a cup.
+                let heft = haul.clamp(1.32-(if shared {g.boots.kg[0]+g.boots.kg[1]} else {g.boots.kg[i]})/62.0,0.30,1.25)
+                let speed = turn.mul_vec3(h.velocity).scale(heft)
                 let fast = speed.length()
+                let kg = g.boots.kg[0]+g.boots.kg[1]
                 if fast > 13.0 { speed = speed.scale(13.0/fast) }
-                if fast > 1.0 { g.boots.thrown += 1 }
+                if fast > 1.0 && !shared { g.boots.thrown += 1 }
                 g.drop(i,speed,turn.mul_vec3(h.spin))
-                w.haptic(i.to_u32(),0.25,20.0)
+                if shared {
+                    // The hand that is left takes it from wherever it is now.
+                    let (now,q) = g.job.yard.p.pose(body)
+                    g.boots.rel[1-i] = place.to_world(g.xr.hands.hands[1-i].grip).relative(bxr.input.Pose {pos:now,rot:q})
+                    g.boots.kg[1-i] = kg
+                    g.boots.firm[1-i] = firmness(kg,false)
+                }
+                g.buzz(mut w,i.to_u32(),0.25,20.0)
                 continue
             }
-            let goal = palm.compose(g.boots.rel[i])
+            let pair = g.boots.load[0] == g.boots.load[1]
+            if pair && i == 0 { continue }
+            let goal = if pair {g.between(place)} else {palm.compose(g.boots.rel[i])}
             // It comes to the hand instead of appearing in it.
             let (now,q) = g.job.yard.p.pose(body)
             let k = std.f32.smoothstep(0.0,0.30,g.xr.since[i])
             g.job.yard.p.hold(body,now.lerp(goal.pos,0.12+0.88*k),q.slerp(goal.rot,0.12+0.88*k),g.boots.firm[i])
+            let lag = now.distance(goal.pos)*k
+            for n in 0..2u64 { if n == i || pair { g.boots.strain[n] = lag } }
             continue
         }
         let before = g.xr.near[i]
@@ -315,30 +336,62 @@ fn Game.afoot(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, mut c: Input, d
         }
         if g.boots.moves.busy[i] { id = FREE; g.boots.bulk[i] = 0.0 }
         g.xr.near[i] = id
-        if id != FREE && id != before { w.haptic(i.to_u32(),0.13,12.0) }
+        if id != FREE && id != before { g.buzz(mut w,i.to_u32(),0.13,12.0) }
         if !(h.grab.down || h.select.down) || id == FREE { continue }
-        w.haptic(i.to_u32(),0.42,34.0)
+        g.buzz(mut w,i.to_u32(),0.42,34.0)
         if id == CLIMB { g.climb(cab); continue }
         if b.kg > BACK { g.boots.heavy = 2.6; g.xr.cue = CUE_LATER; continue }
-        // Two hands on one thing: the second takes over.
-        for n in 0..2u64 { if g.boots.load[n] == b.body && b.body.is_some() { g.drop(n,math.Vec3.ZERO,math.Vec3.ZERO) } }
+        // Two hands on one thing carry it between them.
+        let pair = b.body.is_some() && g.boots.load[1-i] == b.body
+        g.sense.who = i
         let reach = bxr.input.Pose {pos:b.pos,rot:b.rot}
         if b.far {
             let thick = b.rot.conjugate().mul_vec3(aim.forward())
-            let ahead = (thick.x.abs()*b.size.x+thick.y.abs()*b.size.y+thick.z.abs()*b.size.z)*0.5
+            // From the middle to the side that faces the hand, so the glove ends up against it.
+            let ahead = std.f32.min(b.size.x/std.f32.max(0.01,thick.x.abs()),std.f32.min(b.size.y/std.f32.max(0.01,thick.y.abs()),b.size.z/std.f32.max(0.01,thick.z.abs())))*0.5
             reach.pos = hand.add(aim.forward().scale(ahead+0.02)).add(b.pos.sub(b.centre))
             // Big things ride low, or nobody could see where they were going.
             reach.pos.y -= std.f32.max(0.0,b.size.y-0.40)*0.42
         }
         g.boots.rel[i] = palm.relative(reach)
         g.boots.load[i] = b.body
-        g.boots.kg[i] = b.kg
-        g.boots.firm[i] = haul.clamp(1.12-b.kg/105.0,0.24,1.0)
+        g.boots.kg[i] = if pair {0.0} else {b.kg}
+        let weight = if pair {g.boots.kg[1-i]} else {b.kg}
+        for n in 0..2u64 { if n == i || pair { g.boots.firm[n] = firmness(weight,pair) } }
+        g.boots.strain[i] = 0.0
+        let q = g.boots.rel[i].rot
+        g.boots.core[i] = b.rot.conjugate().mul_vec3(b.centre.sub(b.pos))
+        g.boots.span[i] = b.size
+        g.boots.wrap[i] = grasp(bxr.input.side(i),g.boots.rel[i].pos.add(q.mul_vec3(g.boots.core[i])),q,b.size)
         g.xr.squeezed[i] = h.grab.down
         g.xr.since[i] = 0.0
         g.xr.grab[i] = FREIGHT
         g.xr.cue = CUE_TAKE
     }
+}
+
+/// One hand lets a heavy thing sag. Two hands mostly don't.
+fn firmness(kg: f32, pair: bool) -> f32 {
+    if pair {haul.clamp(1.16-kg/190.0,0.45,1.0)} else {haul.clamp(1.10-kg/82.0,0.16,1.0)}
+}
+
+/// Where a load belongs that both hands hold: halfway, and turned the way the hands are.
+fn Game.between(g: Game, place: bxr.input.Rig) -> bxr.input.Pose {
+    let palms = [bxr.input.Pose.IDENTITY;2]
+    let at = [math.Vec3.ZERO;2]
+    let turn = [math.Quat.IDENTITY;2]
+    for n in 0..2u64 {
+        palms[n] = place.to_world(g.xr.hands.hands[n].grip)
+        let r = g.boots.rel[n]
+        at[n] = r.rot.conjugate().mul_vec3(r.pos.neg())
+        turn[n] = palms[n].rot.mul(r.rot)
+    }
+    let q = turn[0].slerp(turn[1],0.5)
+    let was = q.mul_vec3(at[1].sub(at[0])).normalize_or_zero()
+    let now = palms[1].pos.sub(palms[0].pos).normalize_or_zero()
+    if was.length() > 0.5 && now.length() > 0.5 { q = math.Quat.from_rotation_arc(was,now).mul(q) }
+    let middle = palms[0].pos.lerp(palms[1].pos,0.5)
+    bxr.input.Pose {pos:middle.sub(q.mul_vec3(at[0].lerp(at[1],0.5))),rot:q}
 }
 
 /// Head of someone on the floor, in the world.
@@ -358,7 +411,7 @@ fn Game.outfit(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, base: math.Vec
         if ahead.length() > 0.5 && across.length() > 0.5 {
             let q = orient(ahead,across)
             let rear = across.cross(ahead).scale(-side)
-            w.set_pos(g.boots.pager,base.add(yaw.mul_vec3(j[0].sub(ahead.scale(0.050)).add(rear.scale(0.046)))))
+            w.set_pos(g.boots.pager,base.add(yaw.mul_vec3(j[0].sub(ahead.scale(0.050)).add(rear.scale(0.039)))))
             w.set_rot(g.boots.pager,yaw.mul(q).mul(ry(-side*std.f32.HALF_PI)).mul(rx(side*std.f32.HALF_PI)))
         }
     }
@@ -439,5 +492,5 @@ fn Game.measure(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, mut c: Input,
     g.xr.fitting = false
     g.xr.cue = CUE_CLICK
     g.xr.shade.close()
-    for h in 0..2u32 { w.haptic(h,0.7,60.0) }
+    g.buzz_both(mut w,0.7,60.0)
 }

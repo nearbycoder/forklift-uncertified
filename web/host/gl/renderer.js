@@ -876,4 +876,9 @@ export function writeEnv(out, at, env, foggy, time) {
   out[at + 31] = reach > 0 ? 1 / (reach * reach) : 1e10;
   out[at + 35] = time;
   for (let i = 0; i < abi.MAX_ROOMS * abi.ROOM_STRIDE; i++) out[at + 36 + i] = env[abi.ENV_ROOMS + i];
+  const glass = abi.ENV_GLASS, pitch = env[glass + 3], long = env[glass + 4], roof = env[glass] > 0;
+  for (let i = 0; i < 5; i++) out[at + 100 + i] = env[glass + i];
+  out[at + 105] = roof ? 1 / pitch : 0;
+  out[at + 106] = long * 0.505;
+  out[at + 107] = pitch * 2.5;
 }

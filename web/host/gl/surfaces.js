@@ -136,9 +136,12 @@ vec3 worn(vec3 paint, vec3 irradiance, vec2 wear, highp vec3 local, highp vec3 a
   // The concrete's vertex lighting includes the warm skylights. Leave cool, reflected light
   // in their shadows, and add the moving lamp separately so the headlights still reach them.
   float sun = sunlight();
-  irradiance *= mix(vec3(0.24, 0.29, 0.36), vec3(1.0), sun);
+  irradiance *= mix(vec3(0.60, 0.64, 0.70), vec3(1.0), sun);
   mirror *= mix(0.74, 1.0, sun);
+#else
+  const float sun = 1.0;
 #endif
+  irradiance += e_sun_color.rgb * max(dot(n, e_sun.xyz), 0.0) * sun * (e_glass.x > 0.0 ? daylight() : 0.0);
   vec3 diffuse = base * (irradiance + e_lamp_color.rgb * spot.y) * (1.0 - wet * 0.53);
   vec3 spec = (mirror + e_lamp_color.rgb * spot.x) * shine;
   return (diffuse + spec) * (0.25 + 0.75 * wear.x * wear.x) * (1.0 - 0.91 * joint);

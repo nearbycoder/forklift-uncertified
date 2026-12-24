@@ -491,6 +491,10 @@ pub const ENV_SKY_GROUND: u64 = 16
 pub const ENV_LAMP: u64 = 20
 pub const ENV_LAMP_REACH: u64 = 23
 pub const ENV_LAMP_COLOR: u64 = 24
+/// Rows of glass in a flat roof, which is where the sun gets into a hall: how high the roof is (0 means
+/// the sun is everywhere), how far each row lies from x = 0, half the width of a pane, how far apart the
+/// panes are along z, and half their length. A pane is centred on z = 0.
+pub const ENV_GLASS: u64 = 27
 /// Boxes that polished surfaces mirror. A record is the middle, a pad, half the size, a pad. Materials
 /// count them from 1.
 pub const ENV_ROOMS: u64 = 32

@@ -12,6 +12,12 @@ The script crossfades the end of each loop into its start, so the engine, pump a
 
 The trailer uses only these effects.
 
+## How they are played
+
+Every sound has a place in the warehouse and is heard from where the head is, so the engine is behind you, the pump is at the mast and a dropped crate is wherever it landed. Distance takes away level and treble. In a headset the room carries on when the engine is off.
+
+The echo is a filter that `echo()` in [web/game/sound.mjs](../web/game/sound.mjs) works out from the size of the hall: one reflection for each wall, the floor and the roof, then a tail that loses its treble first. It's silent by itself and only colours the effects above.
+
 ## Prompts
 
 Every prompt except the engine's began with: "Dry, convincing, original video game sound effect, isolated on an otherwise silent background with no music, no speech, no crowd."

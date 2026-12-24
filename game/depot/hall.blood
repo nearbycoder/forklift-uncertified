@@ -28,6 +28,9 @@ pub struct Hall {
     priv last: f32 = 0.0
     priv cut: f32 = 0.0
     priv stopped: f32 = 0.0
+    /// Rows of lights that are on, while the place wakes up.
+    pub banks: u32 = 0
+    priv woken: f32 = 0.0
     priv motion: Vec<Motion> = []
     priv wiring: Vec<Circuit> = []
 }
@@ -50,10 +53,11 @@ priv fn environment(site: u32, night: bool, blackout: bool) -> bxr.Env {
     let hue = v((c>>16).to_f32(), ((c>>8)&255).to_f32(), (c&255).to_f32()).scale(1.0/255.0)
     let env = bxr.Env {
         sun_dir: v(-0.46,-0.84,-0.31)
-        sun_color: v(1.65,1.48,1.19).add(hue.scale(0.24))
-        sky_top: v(0.48,0.55,0.65).add(hue.scale(0.33))
-        sky_horizon: v(0.80,0.82,0.88).add(hue.scale(0.25))
-        sky_ground: v(0.37,0.35,0.34).add(hue.scale(0.18))
+        // Warm through the glass, cool everywhere it doesn't reach.
+        sun_color: v(2.55,2.08,1.40).add(hue.scale(0.24))
+        sky_top: v(0.36,0.43,0.54).add(hue.scale(0.25))
+        sky_horizon: v(0.58,0.62,0.72).add(hue.scale(0.20))
+        sky_ground: v(0.25,0.24,0.25).add(hue.scale(0.13))
         fog_start: 19.0, fog_end: 112.0
     }
     if night || dark_site(site) {
@@ -72,6 +76,7 @@ priv fn environment(site: u32, night: bool, blackout: bool) -> bxr.Env {
         env.fog_start = 8.0
         env.fog_end = 64.0
     }
+    env.glass = bxr.Glass {roof:9.51, row:3.92, half_width:1.565, pitch:7.88, half_length:3.02}
     env.rooms[0] = bxr.Room { center: v(0.0,5.0,0.0), half: v(14.0,5.0,20.0) }
     env
 }
@@ -95,6 +100,42 @@ pub fn build(mut w: bxr.World, kit: Kit, site: u32, night: bool) -> Hall {
     dust(mut w,a,mut h)
     h.animate(mut w,0.0,false)
     h
+}
+
+fn mix_color(a: u32, b: u32, k: f32) -> u32 {
+    let out = 0u32
+    for n in 0..4u32 {
+        let x = ((a >> (n*8)) & 255).to_f32()
+        let y = ((b >> (n*8)) & 255).to_f32()
+        out |= (x+(y-x)*k+0.5).to_u32() << (n*8)
+    }
+    out
+}
+
+/// The start of a shift: one bank of lights after another, from the driver to the docks. `k` runs
+/// from 0 to 1, and anything later costs nothing.
+pub fn Hall.wake(mut h: Hall, mut w: bxr.World, k: f32) {
+    if h.woken >= 1.0 { return }
+    h.woken = k
+    if h.blackout { h.woken = 1.0; return }
+    let dark = environment(h.site,h.night,true)
+    let day = environment(h.site,h.night,false)
+    let s = std.f32.smoothstep(0.10,1.0,k)
+    let env = day
+    env.sun_color = dark.sun_color.lerp(day.sun_color,s)
+    env.sky_top = dark.sky_top.lerp(day.sky_top,s)
+    env.sky_horizon = dark.sky_horizon.lerp(day.sky_horizon,s)
+    env.sky_ground = dark.sky_ground.lerp(day.sky_ground,s)
+    env.lamp = w.env.lamp
+    w.env = env
+    h.banks = std.f32.clamp((k-0.10)/0.15+1.0,0.0,6.0).to_u32()
+    for lamp in h.wiring {
+        let turn = 0.10+0.60*std.f32.clamp((17.0-w.pos(lamp.e).z)/34.0,0.0,1.0)
+        // Tubes catch, drop out, and catch again.
+        let on = std.f32.smoothstep(turn-0.02,turn+0.05,k)
+        let catching = if k > turn+0.03 && k < turn+0.09 {0.35f32} else {1.0}
+        w.set_color(lamp.e,mix_color(lamp.off,lamp.on,if k >= 1.0 {1.0} else {on*catching}))
+    }
 }
 
 fn dust(mut w: bxr.World, a: Mount, mut h: Hall) {

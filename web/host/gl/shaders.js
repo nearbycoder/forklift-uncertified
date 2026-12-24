@@ -44,7 +44,7 @@ export const BLOCK_SHADOW = 3;
 
 /** Floats per view: viewproj, eye, then the sky ray's origin, x and y steps in clip space. */
 export const VIEW_FLOATS = 32;
-export const ENV_FLOATS = 100;
+export const ENV_FLOATS = 108;
 
 // Both stages declare these, and block members must agree on precision to link.
 const BLOCKS = `
@@ -59,6 +59,8 @@ layout(std140) uniform Env {
   highp vec4 e_lamp;       // where, 1 / reach squared
   highp vec4 e_lamp_color; // rgb, seconds
   highp vec4 e_rooms[16];  // the middle of a room, then half its size
+  highp vec4 e_glass;      // roof lights: height, distance of a row from x = 0, half width, pitch along z
+  highp vec4 e_pane;       // half their length, 1 / pitch, where the glazing bars are, where the last pane ends
 };
 layout(std140) uniform Material {
   highp vec4 m_info;       // shade, flags, texture, roughness
@@ -149,6 +151,9 @@ out highp vec3 v_shadow;
 #ifdef NEEDS_VIEW
 out highp vec3 v_view;
 #endif
+#ifdef DAY
+out highp vec3 v_day; // where the sun's ray to here crosses the roof, and how high up here is
+#endif
 #if SHADE == LIQUID
 out highp vec3 v_from;
 flat out highp vec4 v_rot;
@@ -217,6 +222,9 @@ void main() {
   gl_Position = VIEW.viewproj * vec4(world, 1.0);
 #ifdef SHADOWS
   v_shadow = sunProjection(world);
+#endif
+#ifdef DAY
+  v_day = vec3(world.xz + e_sun.xz * ((e_glass.x - world.y) / max(e_sun.y, 0.1)), world.y);
 #endif
   v_color = m_color * i_tint;
 #if SHADE == WET
@@ -289,7 +297,31 @@ vec3 encode(vec3 c) {
   // The cap keeps a very bright 16-bit colour from becoming infinity over infinity.
   c = min(c * e_sun.w, 30000.0);
   c /= 1.0 + c;
-  return mix(1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, c * 12.92, vec3(lessThan(c, vec3(0.0031308))));
+  // The sRGB curve to within about two steps of 255, with a square root in place of three powers.
+  c = 1.24 * sqrt(c + 0.0005) - 0.2126 * c - 0.0277;
+  // That curve alone looks washed out. Give the middle back its contrast and its colour.
+  c = max(c * 1.13 - 0.13 * dot(c, vec3(0.21, 0.72, 0.07)), 0.0);
+  return c * (0.66 + c * (1.02 - 0.68 * c));
+}`;
+
+// Sun through the roof lights of a hall. The panes repeat, so where the light falls is arithmetic
+// instead of a shadow map: a headset can afford it on every surface, gloves and dashboard included.
+const DAYLIGHT = `
+in highp vec3 v_day;
+float daylight() {
+  if (e_glass.x <= 0.0) return 1.0;
+  highp float along = abs(fract(v_day.y * e_pane.y + 0.5) - 0.5) * e_glass.w;
+  vec2 d = vec2(abs(abs(v_day.x) - e_glass.y), along);
+  // The sun is a disc, so the edges soften on the way down.
+  float sharp = 1.0 / (0.05 + 0.02 * max(e_glass.x - v_day.z, 0.0));
+  vec2 pane = clamp((vec2(e_glass.z, e_pane.x) - d) * sharp + 0.5, 0.0, 1.0);
+  float bar = clamp(min(d.x, min(d.y, abs(d.y - e_pane.z))) * sharp * 1.4, 0.0, 1.0);
+  return 0.24 + 1.31 * pane.x * pane.y * (0.52 + 0.48 * bar) * step(abs(v_day.y), e_pane.w);
+}
+// Less of the room's light finds its way to what stands close to the floor and does not face up.
+float grounded(float up) {
+  float low = clamp(1.0 - 0.8 * v_day.z, 0.0, e_pane.y > 0.0 ? 1.0 : 0.0);
+  return 1.0 - 0.46 * low * low * (1.0 - max(up, 0.0));
 }`;
 
 const FRAGMENT = `
@@ -331,6 +363,9 @@ out vec4 color;
 ${SKY}
 #ifdef SHADOWS
 ${FILTER}
+#endif
+#ifdef DAY
+${DAYLIGHT}
 #endif
 #if SHADE == TEXT || SHADE == INLAY
 // How far a pixel reaches in the distances of the letters' picture, from how its place there changes. The
@@ -385,23 +420,35 @@ vec3 lit(vec3 base, vec3 n, vec3 v) {
   a = sqrt(min(a * a + min(0.5 * (dot(dx, dx) + dot(dy, dy)), 0.18), 1.0));
 
   vec3 l = e_sun.xyz;
-  vec3 h = normalize(l + v);
   float nl = max(dot(n, l), 0.0);
-  float nh = max(dot(n, h), 0.0);
-  float lh = max(dot(l, h), 0.0);
-  vec3 nxh = cross(n, h);
-  float d = a / (dot(nxh, nxh) + nh * nh * a * a);
-  float spec = min(d * d / (max(lh * lh, 0.1) * (a * 4.0 + 2.0)), 100.0);
+  vec3 c = vec3(0.0);
+  // Half of what is in view faces away from the sun, and needs none of this.
+  if (nl > 0.0) {
 #if SHADE == LIQUID && defined(TEXTURED)
-  // The picture has the lamps in it.
-  spec = 0.0;
+    // The picture has the lamps in it.
+    float spec = 0.0;
+#else
+    vec3 h = normalize(l + v);
+    float nh = max(dot(n, h), 0.0);
+    float lh = max(dot(l, h), 0.0);
+    vec3 nxh = cross(n, h);
+    float d = a / (dot(nxh, nxh) + nh * nh * a * a);
+    float spec = min(d * d / (max(lh * lh, 0.1) * (a * 4.0 + 2.0)), 100.0);
 #endif
-  vec3 c = (diffuse + f0 * spec) * e_sun_color.rgb * nl;
+    c = (diffuse + f0 * spec) * e_sun_color.rgb * nl;
 #ifdef SHADOWS
-  c *= sunlight();
+    c *= sunlight();
+#endif
+#ifdef DAY
+    c *= daylight();
+#endif
+  }
+  float hollow = 1.0;
+#ifdef DAY
+  hollow = grounded(n.y);
 #endif
 
-  c += diffuse * mix(e_below.rgb, e_above.rgb, n.y * 0.5 + 0.5);
+  c += diffuse * mix(e_below.rgb, e_above.rgb, n.y * 0.5 + 0.5) * hollow;
 
   // Karis's fit of the environment BRDF.
   float ry = 2.0 * dot(n, v) * n.y - v.y;
@@ -412,7 +459,7 @@ vec3 lit(vec3 base, vec3 n, vec3 v) {
 #else
   vec3 mirror = mix(sky(ry, rough), mix(e_below.rgb, e_above.rgb, ry * 0.5 + 0.5), rough * rough);
 #endif
-  return c + mirror * (f0 * (r.z - 1.04 * k) + (r.w + 1.04 * k));
+  return c + mirror * hollow * (f0 * (r.z - 1.04 * k) + (r.w + 1.04 * k));
 }
 #endif
 
@@ -561,6 +608,10 @@ vec3 made_lit(vec3 base, vec3 n, vec3 flat_n, vec3 v, float rough, float metal, 
   float sun = smoothstep(0.08, 0.5, open);
 #ifdef SHADOWS
   sun *= sunlight();
+#endif
+#ifdef DAY
+  sun *= daylight();
+  open *= grounded(n.y);
 #endif
   vec3 c = (diffuse + f0 * glint(n, h, lh, a)) * e_sun_color.rgb * max(dot(n, l), 0.0) * sun;
   // Light goes round between bright surfaces, so they darken less.
@@ -852,6 +903,7 @@ export function programSource(key) {
   if (on(KEY_CUT)) defines.push('#define CUT');
   if (on(KEY_ROUND)) defines.push('#define ROUND');
   if (on(KEY_SHADOW)) defines.push('#define SHADOWS');
+  if (shade === abi.SHADE_LIT || shade === abi.SHADE_WORN) defines.push('#define DAY');
   if (made) defines.push('#define MADE', `#define PATTERN ${(key >> PATTERN_SHIFT) & PATTERNS}`);
   const top = [...head, ...defines].join('\n');
   const blocks = on(KEY_SHADOW) ? BLOCKS + '\n' + SHADOW : BLOCKS;

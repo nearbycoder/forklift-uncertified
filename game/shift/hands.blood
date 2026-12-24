@@ -21,7 +21,20 @@ struct Glove {
     back: bxr.Entity
     band: bxr.Entity
     cuff: bxr.Entity
+    tab: bxr.Entity
+    lining: bxr.Entity
+    knuckles: [bxr.Entity;4]
     side: f32
+}
+
+/// The cuff from the wrist up the arm, along +Y: a gathered neck, a flare and a rolled hem.
+fn cuff_shape() -> bxr.geo.Mesh {
+    let line: Vec<math.Vec2> = []
+    for p in [[0.0f32,-0.012],[0.026,-0.012],[0.0325,-0.004],[0.0305,0.004],[0.0325,0.011],[0.0310,0.018],[0.0335,0.026]
+        [0.0355,0.046],[0.0370,0.058],[0.0402,0.060],[0.0412,0.065],[0.0402,0.070],[0.0368,0.071],[0.0345,0.066],[0.0335,0.048],[0.0,0.044]] {
+        line.push(math.Vec2.new(p[0],p[1]))
+    }
+    bxr.geo.lathe(line,20)
 }
 
 /// Bone `b` joins two of the 25 WebXR joints.
@@ -34,7 +47,8 @@ fn bone(b: u64) -> (u64, u64) {
 
 fn thickness(b: u64) -> f32 {
     let taper = 1.0-(b%3).to_f32()*0.10
-    taper*[0.0136f32,0.0116,0.0120,0.0114,0.0100][b/3]
+    if b == 0 { return 0.0172 }
+    taper*[0.0128f32,0.0110,0.0114,0.0108,0.0095][b/3]
 }
 
 fn glove(mut w: bxr.World, k: Workshop, material: bxr.MaterialId, side: f32, skin: u32, color: u32) -> Glove {
@@ -46,16 +60,25 @@ fn glove(mut w: bxr.World, k: Workshop, material: bxr.MaterialId, side: f32, ski
         bones[b] = put(mut w,root,k.rod,material,math.Vec3.ZERO,math.Vec3.ONE,if tip {skin} else {color})
         w.set_param(bones[b],thickness(b))
     }
-    let slab = put(mut w,root,k.soft,material,math.Vec3.ZERO,v(0.084,0.030,0.094),skin)
+    let slab = put(mut w,root,k.soft,material,math.Vec3.ZERO,v(0.080,0.029,0.090),skin)
     w.set_param(slab,0.014)
-    let back = put(mut w,root,k.soft,material,math.Vec3.ZERO,v(0.070,0.014,0.066),color)
-    w.set_param(back,0.007)
-    let band = put(mut w,root,k.soft,material,math.Vec3.ZERO,v(0.071,0.052,0.020),INK)
-    w.set_param(band,0.009)
-    let cuff = put(mut w,root,k.soft,material,math.Vec3.ZERO,v(0.084,0.068,0.075),color)
-    w.set_param(cuff,0.020)
+    let back = put(mut w,root,k.soft,material,math.Vec3.ZERO,v(0.066,0.013,0.062),color)
+    w.set_param(back,0.0064)
+    let cuff = put(mut w,root,k.cuff,material,math.Vec3.ZERO,v(1.0,1.0,0.80),color)
+    // A strap round the wrist, and its tab.
+    let band = put(mut w,root,k.soft,material,math.Vec3.ZERO,v(0.069,0.056,0.017),INK)
+    w.set_param(band,0.0082)
+    let tab = put(mut w,root,k.soft,material,math.Vec3.ZERO,v(0.034,0.007,0.021),skin)
+    w.set_param(tab,0.003)
+    // Nobody is in there. Dark enough not to wonder.
+    let lining = put(mut w,root,k.disc,if material == k.ghost {k.ghost} else {k.paint},math.Vec3.ZERO,v(0.072,1.0,0.0576),if material == k.ghost {0xffffff} else {0x0b0e13})
+    let knuckles = [blank;4]
+    for n in 0..4u64 {
+        knuckles[n] = put(mut w,root,k.soft,material,math.Vec3.ZERO,v(0.0165,0.011,0.024),INK)
+        w.set_param(knuckles[n],0.0052)
+    }
     w.set_shown(root,false)
-    Glove {root,bones,palm:slab,back,band,cuff,side}
+    Glove {root,bones,palm:slab,back,band,cuff,tab,lining,knuckles,side}
 }
 
 /// Turn -Z along `ahead` and keep X as close to `across` as that allows.
@@ -86,12 +109,38 @@ fn Glove.place(g: Glove, mut w: bxr.World, joints: [math.Vec3;25]) {
     let rear = across.cross(ahead).scale(-g.side)
     w.set_pos(g.palm,wrist.lerp(knuckle,0.52))
     w.set_rot(g.palm,q)
-    w.set_pos(g.back,wrist.lerp(knuckle,0.57).add(rear.scale(0.0125)))
+    w.set_pos(g.back,wrist.lerp(knuckle,0.55).add(rear.scale(0.0125)))
     w.set_rot(g.back,q)
-    w.set_pos(g.band,wrist.sub(ahead.scale(0.008)))
+    w.set_pos(g.band,wrist.sub(ahead.scale(0.016)))
     w.set_rot(g.band,q)
-    w.set_pos(g.cuff,wrist.sub(ahead.scale(0.050)))
-    w.set_rot(g.cuff,q)
+    w.set_pos(g.tab,wrist.sub(ahead.scale(0.016)).add(rear.scale(0.0275)).add(across.scale(0.012*g.side)))
+    w.set_rot(g.tab,q)
+    w.set_pos(g.cuff,wrist.sub(ahead.scale(0.016)))
+    w.set_rot(g.cuff,q.mul(rx(std.f32.HALF_PI)))
+    w.set_pos(g.lining,wrist.sub(ahead.scale(0.016+0.0655)))
+    w.set_rot(g.lining,q.mul(rx(std.f32.HALF_PI)))
+    for n in 0..4u64 {
+        let at = joints[6+5*n]
+        w.set_pos(g.knuckles[n],at.sub(ahead.scale(0.004)).add(rear.scale(0.0135)))
+        w.set_rot(g.knuckles[n],q)
+    }
+}
+
+/// How far each finger closes before it touches a box. The box is in grip space.
+fn grasp(side: f32, at: math.Vec3, rot: math.Quat, size: math.Vec3) -> [f32;5] {
+    let curl = CUPPED
+    let done = [false;5]
+    for n in 0..=11u64 {
+        let c = n.to_f32()/11.0
+        let j = skeleton(bxr.input.Pose.IDENTITY,side,[c;5])
+        for f in 0..5u64 {
+            if done[f] { continue }
+            let tip = if f == 0 {THUMB_TIP} else {4+5*f}
+            let gap = std.f32.min(outside(j[tip],at,rot,size),std.f32.min(outside(j[tip-1],at,rot,size),outside(j[tip].lerp(j[tip-1],0.5),at,rot,size)))
+            if gap < 0.011 { curl[f] = std.f32.max(0.0,c-0.03); done[f] = true }
+        }
+    }
+    curl
 }
 
 fn blend(a: [f32;5], b: [f32;5], k: f32) -> [f32;5] {

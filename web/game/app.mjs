@@ -319,6 +319,7 @@ class Game {
     this.driver.poll(sim,this.twin,xr);
     const s=d.run(sim,dt,now,xrFrame);
     addBills(this.session.bills,s);
+    this.sound.immersive=xr;
     if(!desk.visible||s.replaying)this.sound.step(s,this.catalog);
     this.evidence.frame(s);
     if(this.started&&!xr&&!desk.visible)

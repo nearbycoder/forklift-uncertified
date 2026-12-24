@@ -40,6 +40,10 @@ struct Cabin {
     /// The toy's own body once it has been thrown.
     toy: Option<bxr.phys.BodyId> = .None
     flown: f32 = 0.0
+    tree: Dangle
+    tag: Dangle
+    /// Speed and heading a frame ago.
+    was: math.Vec2 = math.Vec2.ZERO
 }
 
 fn flip(left: bool) -> f32 { if left {-1.0} else {1.0} }
@@ -137,8 +141,19 @@ fn furnish(mut w: bxr.World, k: Workshop, left: bool, reaches: bool) -> Cabin {
     w.set_rot(key,q)
     let _ = put(mut w,key,k.cube,k.steel,v(0.0,0.0,0.010),v(0.007,0.004,0.024),0xd8e2e6)
     soft(mut w,k,key,v(0.0,0.0,0.036),v(0.012,0.040,0.032),RED,0.006)
-    let _ = put(mut w,key,k.ring,k.steel,v(0.0,-0.022,0.038),one(0.020),0xd8e2e6,ry(1.571))
-    soft(mut w,k,key,v(0.0,-0.054,0.038),v(0.005,0.046,0.026),LEMON,0.002)
+    let tag = group(mut w,k)
+    w.set_parent(tag,.Some(key))
+    w.set_pos(tag,v(0.0,-0.014,0.038))
+    let _ = put(mut w,tag,k.ring,k.steel,v(0.0,-0.008,0.0),one(0.020),0xd8e2e6,rx(1.571))
+    soft(mut w,k,tag,v(0.0,-0.042,0.0),v(0.026,0.048,0.005),LEMON,0.002)
+    soft(mut w,k,tag,v(0.0,-0.042,0.0032),v(0.018,0.030,0.002),INK,0.0009)
+    let tree = group(mut w,k)
+    w.set_parent(tree,.Some(root))
+    w.set_pos(tree,tree_hook(left))
+    let _ = put(mut w,tree,k.cylinder,k.paint,v(0.0,-0.070,0.0),v(0.0024,0.140,0.0024),CREAM)
+    let pine = w.mesh(freshener())
+    let _ = put(mut w,tree,pine,k.paint,v(0.0,-0.172,0.0),math.Vec3.ONE,0x177a43,ry(0.35*f))
+    soft(mut w,k,tree,v(0.0,-0.192,0.0),v(0.030,0.012,0.006),CREAM,0.002,ry(0.35*f))
     // Three push buttons on the outer edge of the traction console.
     let slope = cap_rotation(left)
     soft(mut w,k,root,v(-0.530*f,0.806,-0.165),v(0.080,0.040,0.246),INK,0.014,slope)
@@ -185,7 +200,8 @@ fn furnish(mut w: bxr.World, k: Workshop, left: bool, reaches: bool) -> Cabin {
     let duck = rubber_duck(mut w,k)
     w.set_shown(duck,false)
     w.set_shown(root,false)
-    Cabin {root,drive,extend,key,caps,screen,duck,bar,perch,halo,spark,reaches}
+    Cabin {root,drive,extend,key,caps,screen,duck,bar,perch,halo,spark,reaches
+        tree:Dangle {e:tree,long:0.175,drag:0.55}, tag:Dangle {e:tag,long:0.045,drag:1.6}}
 }
 
 /// A thin ring around a control, turned to the driver so it never hides what it marks.

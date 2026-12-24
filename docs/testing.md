@@ -13,7 +13,7 @@ On a machine without a graphics chip, set `SOFTWARE_GL=1`. Chrome then draws on 
 
 ## VR
 
-[`tests/browser/headset.mjs`](../tests/browser/headset.mjs) is a person in Meta's [IWER](https://github.com/meta-quest/immersive-web-emulation-runtime) emulator. It moves a head and hands through the cab. The tests cover all of Orientation with controllers and the first steps with bare hands, then seat fitting, walking, teleporting, throwing and tickets. The yard tests run in both hand layouts.
+[`tests/browser/headset.mjs`](../tests/browser/headset.mjs) is a person in Meta's [IWER](https://github.com/meta-quest/immersive-web-emulation-runtime) emulator. It moves a head and hands through the cab. The tests cover all of Orientation with controllers and the first steps with bare hands, then seat fitting, walking, teleporting, throwing, tickets, two-handed carrying, controller vibration and the colleague at the desk. The yard tests run in both hand layouts.
 
 **Nobody has played this on a physical headset yet.** An emulator can't tell you about frame rate, comfort, tracking loss or how a lever feels. If you have a headset, this is the most useful thing you can do:
 

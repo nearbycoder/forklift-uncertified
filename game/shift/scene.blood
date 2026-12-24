@@ -36,6 +36,10 @@ struct Game {
     lesson: Lesson = Lesson {}
     xr: Operator
     boots: Boots
+    sense: Sense = Sense {}
+    staff: Staff = Staff {}
+    /// Seconds since this shift was loaded, with the key on or off.
+    wall: f32 = 0.0
     camera: u32 = 0
     presentation: u32
     lights: bool = false
@@ -184,6 +188,8 @@ fn Game.create_items(mut g: Game, mut w: bxr.World) {
             w.set_parent(person.root,.Some(desk))
             w.set_pos(person.root,v(0.0,-1.115,-0.20))
             g.workers.push(person)
+            g.staff.desk = i
+            g.staff.bell = .Some(bell(mut w,k,desk))
             desk
         } else if o.kind == haul.STOCK {
             let detail = o.task != haul.NONE || o.origin.y < 1.9 && i < 90 && g.job.options.quality > 0
@@ -298,18 +304,21 @@ fn locate(mut w: bxr.World, m: Beacon, on: bool, pos: math.Vec3, height: f32, ti
     }
 }
 
-fn Game.render(mut g: Game, mut w: bxr.World, c: Input) {
+fn Game.render(mut g: Game, mut w: bxr.World, c: Input, vr: bool, dt: f32) {
     let studio = g.presentation == 1
     let time = if g.tape.playing { g.tape.frames[g.tape.index()].clock } else if studio { c.clock } else { g.job.yard.time }
     if !studio {
-        g.halls[0].animate(mut w,time,!g.job.yard.power)
+        // With the key off the truck stops. The warehouse doesn't.
+        let live = vr && !g.tape.playing
+        g.halls[0].animate(mut w,if live {g.wall} else {time},!g.job.yard.power)
+        if vr { g.halls[0].wake(mut w,g.wall/2.7) }
         g.objects(mut w,time)
         g.debris(mut w)
         if g.workers.len()>0 {
             let since = time-g.job.yard.ledger.last
-            let alarm = if since>=0.0 { haul.clamp(2.7-since,0.0,1.0) } else { 0.0f32 }
-            let talking = time<4.91 || alarm>0.0 || g.job.result==jobs.SUCCESS || g.job.event>0
-            g.workers[0].animate(mut w,time,alarm,talking)
+            let alarm = if live { g.staff.fright } else if since>=0.0 { haul.clamp(2.7-since,0.0,1.0) } else { 0.0f32 }
+            let talking = (if live {g.wall} else {time})<4.91 || alarm>0.0 || g.job.result==jobs.SUCCESS || g.job.event>0
+            g.workers[0].animate(mut w,if live {g.wall} else {time},alarm,talking,if g.tape.playing {crew.Heed {}} else {g.staff.mood()})
         }
     }
     let active = !studio && !g.tape.playing && c.flags&4 != 0 && g.job.result == jobs.ACTIVE

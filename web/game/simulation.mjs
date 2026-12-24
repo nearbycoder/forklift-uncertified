@@ -31,6 +31,8 @@ lesson meter near cue deck anchorX anchorY anchorZ facing held
 `.trim().split(/\s+/);
 // The first block is full, so the rest follow the stock list.
 const extras = 'foot seatUp seatBack arms fitted fitting carried heavy standX standY standZ standYaw'.split(' ');
+// What the ears need: the head, the last thing a hand did, and what the room did.
+const senses = 'earX earY earZ earI earJ earK earW cueX cueY cueZ knock social banks'.split(' ');
 const fields = Object.fromEntries(names.map((name,i)=>[name,1088+i]));
 
 export const shiftModule = (progress) => compile(fetch(new URL('../shift.wasm',import.meta.url)),progress);
@@ -66,6 +68,7 @@ function read(s, x) {
   const b=x.input;
   for (let i=0;i<names.length;i++) s[names[i]]=b[1088+i];
   for (let i=0;i<extras.length;i++) s[extras[i]]=b[4081+i];
+  for (let i=0;i<senses.length;i++) s[senses[i]]=b[1072+i];
   s.gross=s.lower+s.upper*1e6;
   s.draws=x.out[a.OUT_DRAWS]; s.instances=x.out[a.OUT_INSTANCES]; s.bodies=x.out[a.OUT_BODIES];
   s.triangles=x.out[a.OUT_TRIANGLES]; s.entities=x.out[a.OUT_ENTITIES];

@@ -31,27 +31,23 @@ fn repeat_distance(x: f32, step: f32) -> f32 {
 
 fn poured_floor(day: bool) -> bxr.geo.Mesh {
     let m = bxr.geo.Mesh.new()
-    // Project a warm, raking clerestory pattern across cool pools of fluorescent light.
-    // Break up the skylights with a central glazing bar. Darken the return at every wall.
-    let nx = if day { 70u64 } else { 42u64 }
-    let nz = if day { 100u64 } else { 60u64 }
+    // Cool pools of fluorescent light, darker at the return of every wall. The sun is not in
+    // here: it comes through the roof lights in bxr.Glass and crosses everything it meets.
+    let nx = 42u64
+    let nz = 60u64
     for i in 0..=nz {
         let z = 20.0 - i.to_f32()*40.0/nz.to_f32()
         for j in 0..=nx {
             let x = j.to_f32()*28.0/nx.to_f32() - 14.0
             let edge = std.f32.min(14.0-x.abs(), 20.0-z.abs())
-            let dx = repeat_distance(x - 1.2, 8.0)
-            let dz = repeat_distance(z + 0.18*x + 1.25, 8.0)
-            let light_x = std.f32.clamp((2.10-dx)*2.4, 0.0, 1.0)
-            let light_z = std.f32.clamp((3.20-dz)*2.8, 0.0, 1.0)
-            let sun = if day { light_x * light_z * (0.56 + 0.44*std.f32.min(1.0,dz*3.6)) } else { 0.0 }
             let lx = repeat_distance(x, 8.0)
             let lz = repeat_distance(z, 8.0)
-            let pool = (if day { 0.65f32 } else { 2.19 }) / (1.0 + 0.29*(lx*lx + lz*lz))
+            let pool = (if day { 0.34f32 } else { 2.19 }) / (1.0 + 0.29*(lx*lx + lz*lz))
             let reach = (if day { 1.0f32 } else { 0.71 })*(0.57 + 0.43*std.f32.min(1.0, edge*0.47))
-            let r = radiance((1.18 + 1.82*sun + pool)*reach)
-            let g = radiance((1.30 + 1.54*sun + pool)*reach)
-            let b = radiance((1.48 + 0.94*sun + pool)*reach)
+            let base: f32 = if day { 0.40 } else { 1.0 }
+            let r = radiance((1.18*base + pool)*reach)
+            let g = radiance((1.30*base + pool)*reach)
+            let b = radiance((1.48*base + pool)*reach)
             let light = (r | (g << 8) | (b << 16)).to_f32()
             let open = 112.0 + 143.0*std.f32.min(1.0, std.f32.sqrt(edge*0.74))
             let _ = m.vertex(v(x,0.0,z), math.Vec3.Y, light, std.f32.floor(open)*256.0+17.0)

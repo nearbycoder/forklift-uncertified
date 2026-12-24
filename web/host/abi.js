@@ -250,6 +250,7 @@ export const ENV_SKY_GROUND = 16;
 export const ENV_LAMP = 20;
 export const ENV_LAMP_REACH = 23;
 export const ENV_LAMP_COLOR = 24;
+export const ENV_GLASS = 27;
 export const ENV_ROOMS = 32;
 export const ROOM_STRIDE = 8;
 export const MAX_ROOMS = 8;

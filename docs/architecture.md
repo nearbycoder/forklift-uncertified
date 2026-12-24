@@ -27,6 +27,8 @@ Inside `game/shift`:
 | `tray.blood` | Job tickets, the notice board and the time clock |
 | `lesson.blood` | Orientation's steps, in order, and what completes each one |
 | `boots.blood` | Climbing out, walking, carrying, throwing and fitting the seat |
+| `sense.blood` | What the controllers make you feel, where your ears are, and the things that swing in the cab |
+| `staff.blood` | The colleague at the desk: where they look, waves, high fives and the bell |
 | `bridge.blood` | Telemetry for the page |
 
 ## The page
@@ -43,6 +45,8 @@ Inside `game/shift`:
 ## Things to know before a change
 
 - **There is no headset menu.** A new choice in VR is a ticket, a control or a place to walk to.
+- **Sunlight through the roof is arithmetic,** not a shadow map. `daylight()` in `web/host/gl/shaders.js` finds where the sun's ray to a point crossed the roof and whether there was a pane there. The panes come from `env.glass` in `hall.blood` and have to match the ones that are modeled.
+- **Haptics go through `Game.buzz`,** never straight to the controller, so a knock isn't cut short by the engine's hum.
 - **Units** are meters, kilograms and seconds. Forward is −Z. The cab's origin is on the floor.
 - **The replay is a recording of poses,** so it shows what happened, not a second simulation of it.
 - **The same seed and the same input play out the same way.** The route tests depend on it.

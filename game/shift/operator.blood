@@ -96,7 +96,7 @@ fn Game.ignite(mut g: Game, mut w: bxr.World, on: bool) {
     g.paused = !on
     if on { g.xr.ran = true }
     g.xr.cue = if on {CUE_IGNITION} else {CUE_STALL}
-    for h in 0..2u32 { w.haptic(h,if on {0.8} else {0.4},if on {260.0} else {90.0}) }
+    g.buzz_both(mut w,if on {0.8} else {0.4},if on {260.0} else {90.0})
 }
 
 /// The rack is out whenever the truck isn't running.
@@ -115,15 +115,17 @@ fn Game.flex(mut g: Game, i: u64, f: bxr.input.Frame, c: Input, dt: f32) {
     let goal = blend(RELAXED,GRIPPING,h.grab.value)
     goal[1] = RELAXED[1]+(0.85-RELAXED[1])*h.select.value
     if held == HELM { goal = GRIPPING }
+    else if held == FREIGHT { goal = g.boots.wrap[i] }
     else if held == KEY_ID || held >= TICKET { goal = PINCHING }
-    else if held != FREE { goal = CUPPED }
+    else if held != FREE && held != FREIGHT { goal = CUPPED }
     else if (g.xr.press[i] != FREE || g.xr.near[i] >= LIGHTS && g.xr.near[i] <= RESEAT && g.xr.near[i] != DRIVE && g.xr.near[i] != EXTEND && g.xr.near[i] != KEY_ID) && h.select.value < 0.4 { goal = POINTING }
-    else if h.grab.value > 0.6 && h.select.value < 0.2 { goal = POINTING }
+    else if held == FREE && h.grab.value > 0.6 && h.select.value < 0.2 { goal = POINTING }
     g.xr.curl[i] = blend(g.xr.curl[i],goal,1.0-std.f32.exp(-dt*22.0))
     g.xr.joints[i] = skeleton(g.xr.palm[i],side,g.xr.curl[i])
 }
 
 fn Game.take(mut g: Game, mut w: bxr.World, i: u64, id: u32) {
+    g.sense.who = i
     let h = g.xr.hands.hands[i]
     let p = g.xr.palm[i].pos
     let s = g.state(g.job.driver)
@@ -140,7 +142,7 @@ fn Game.take(mut g: Game, mut w: bxr.World, i: u64, id: u32) {
         EXTEND => p.z
         _ => 0.0
     }
-    w.haptic(i.to_u32(),0.42,34.0)
+    g.buzz(mut w,i.to_u32(),0.42,34.0)
     match id {
         HELM => { if !g.xr.steering { g.xr.helm = s.steer; g.xr.steering = true } }
         LIGHTS | SWEEP | RESEAT => { g.push(mut w,i,id) }
@@ -151,7 +153,8 @@ fn Game.take(mut g: Game, mut w: bxr.World, i: u64, id: u32) {
 
 /// One press of a push button, by fingertip or by closing a hand on it.
 fn Game.push(mut g: Game, mut w: bxr.World, i: u64, id: u32) {
-    w.haptic(i.to_u32(),0.55,28.0)
+    g.sense.who = i
+    g.buzz(mut w,i.to_u32(),0.55,28.0)
     if id != HORN { g.xr.cue = CUE_CLICK }
     match id {
         LIGHTS => { g.lights = !g.lights }
@@ -198,7 +201,7 @@ fn Game.release(mut g: Game, mut w: bxr.World, i: u64) {
     let h = g.xr.hands.hands[i]
     g.xr.grab[i] = FREE
     if id == DUCK && !h.grab.cancelled && !h.select.cancelled { g.toss(ry(-g.xr.heading).mul_vec3(h.velocity),i) }
-    if id != FREE { w.haptic(i.to_u32(),0.16,18.0) }
+    if id != FREE { g.buzz(mut w,i.to_u32(),0.16,18.0) }
 }
 
 /// Carry on with whatever this hand has hold of.
@@ -390,7 +393,7 @@ fn Game.controls(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, mut c: Input
             g.xr.spot[i] = at
         }
         g.xr.near[i] = id
-        if id != FREE && id != before { w.haptic(i.to_u32(),0.13,12.0) }
+        if id != FREE && id != before { g.buzz(mut w,i.to_u32(),0.13,12.0) }
         if (h.grab.down || h.select.down) && id != FREE && g.xr.tray.punched == 0 {
             g.take(mut w,i,id)
             holding[i] = true
@@ -523,6 +526,9 @@ fn Game.overlay(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, c: Input, dt:
     let base = target.pos.sub(yaw.mul_vec3(seat(c)))
     let room = g.rig(c)
     let left = g.xr.left
+    g.sense.cab = bxr.input.Pose {pos:base,rot:yaw}
+    g.sense.ear = if vr {room.to_world(f.head)} else {g.lens(c,false)}
+    g.sense.spot = if g.xr.cue != 0 {g.source()} else {math.Vec3.ZERO}
     let moving = if vr && c.flags&2 != 0 && !idle {if g.boots.out {g.boots.moves.vignette} else {haul.clamp(g.state(g.job.driver).speed.abs()*0.24,0.0,1.0)}} else {0.0}
     g.xr.dim = haul.toward(g.xr.dim,moving,dt*4.3)
     g.xr.shade.step(mut w,room.to_world(f.head),if vr {g.xr.dim*0.85} else {0.0},vr && (g.xr.dark || g.boots.leap != 0),dt)
@@ -551,7 +557,12 @@ fn Game.overlay(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, c: Input, dt:
     w.set_rot(kit.extend,rx(-0.36*g.xr.slide))
     // The key rests at eleven o'clock when off and turns to one when running.
     let turned = if g.paused {haul.clamp(g.xr.twist,-0.1,1.1)} else {1.1+haul.clamp(g.xr.twist,-1.1,0.1)}
-    w.set_rot(kit.key,key_rotation().mul(rz(-turned)))
+    let angle = key_rotation().mul(rz(-turned))
+    w.set_rot(kit.key,angle)
+    g.sway(mut w,dt)
+    // The tag hangs down whichever way the key is.
+    let tag = g.xr.cabin.tag
+    w.set_rot(tag.e,angle.conjugate().mul(rx(tag.at.x)).mul(rz(tag.at.y)))
     let slope = cap_rotation(left)
     for i in 0..3u64 {
         g.xr.sunk[i] = std.f32.max(0.0,g.xr.sunk[i]-dt*0.10)

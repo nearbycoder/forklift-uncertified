@@ -96,6 +96,78 @@ describe('bare hands',()=>{
   });
 });
 
+describe('a warehouse that answers back',()=>{
+  let me,desk;
+  after(()=>me?.leave());
+  // A point beside the desk: across, up from the floor, and towards the customer.
+  const by=(x,y,z)=>[desk[0]+x*Math.cos(desk[2])+z*Math.sin(desk[2]),y,desk[1]-x*Math.sin(desk[2])+z*Math.cos(desk[2])];
+  const count=name=>me.page.evaluate(n=>globalThis.seen[n]??0,name);
+
+  test('the lights come on bank by bank and every sound loads',async()=>{
+    me=await wear();
+    await me.page.evaluate(()=>{
+      Object.assign(shiftDesk.profile,{trained:true});shiftDesk.selection={mode:2,site:0,vehicle:0};shiftDesk.stale=true;
+      // Counts what happens, and what each hand is made to feel.
+      globalThis.seen={};globalThis.felt=[];
+      const room=shiftDesk.sound.room;
+      shiftDesk.sound.room=function(s){for(const [n,k] of [[1,'five'],[2,'bell'],[3,'wave']])if(s.social===n)seen[k]=(seen[k]??0)+1;(seen.banks??=[]).push(s.banks);return room.call(this,s)};
+    });
+    await me.enter();await me.until(()=>shiftDesk.sim.state.banks>=5);
+    const banks=await me.page.evaluate(()=>seen.banks);
+    assert.ok(banks[0]<5&&new Set(banks).size>=3,`Banks went ${[...new Set(banks)]}`);
+    await me.page.evaluate(()=>shiftDesk.sound.loaded);
+    assert.deepEqual(await me.page.evaluate(()=>shiftDesk.sound.failed),[]);
+  });
+
+  test('a hand on the wheel feels the engine, and an empty one does not',async()=>{
+    await me.page.evaluate(()=>{const input=shiftDesk.display.input,pulse=input.pulse;input.pulse=function(h,s,ms){felt.push([h,s,ms]);return pulse.call(this,h,s,ms)}});
+    await me.press('right','b-button');assert.equal((await me.state()).paused,0);
+    await me.to('right',spot.rim(0));await me.to('left',[-.3,1.35,-.05]);await me.close('right');await me.wait(500);
+    await me.page.evaluate(()=>{felt.length=0});await me.wait(900);
+    const felt=await me.page.evaluate(()=>globalThis.felt);
+    assert.ok(felt.filter(f=>f[0]===1).length>=6,`${felt.length} pulses`);
+    assert.equal(felt.filter(f=>f[0]===0).length,0);
+    assert.ok(felt.every(f=>f[1]>0&&f[1]<=1&&f[2]<=80));
+    await me.close('right',false);await me.press('right','b-button');
+  });
+
+  test('the colleague waves back, takes a high five and hears the bell',async()=>{
+    await me.press('left','y-button');await me.until(()=>shiftDesk.sim.state.foot);await me.wait(500);
+    desk=await me.page.evaluate(()=>{let at;shiftDesk.sim.map((k,x,z,yaw)=>{if(k===17)at=[x,z,yaw]});return at});
+    const face=async()=>{const s=await me.state();await me.look(Math.atan2(s.earX-desk[0],s.earZ-desk[1])-s.standYaw)};
+    const reach=async at=>{const s=await me.state(),c=Math.cos(s.standYaw),n=Math.sin(s.standYaw),d=[at[0]-s.standX,at[1]-s.standY,at[2]-s.standZ],p=[d[0]*c-d[2]*n,d[1],d[0]*n+d[2]*c];await me.to('right',[p[0]-s.anchorX,p[1]-s.anchorY+1.53+s.seatUp,p[2]-s.anchorZ+.2+s.seatBack])};
+    let at=by(0,0,2.6);await me.walk(at[0],at[2],.5);at=by(0,0,1.95);await me.walk(at[0],at[2],.2);await face();await me.wait(300);
+    await reach(by(.2,1.85,1.6));await me.wait(3000);
+    await me.page.evaluate(async yaw=>{
+      const p=device.controllers.right.position,x=p.x,z=p.z,c=Math.cos(yaw),n=Math.sin(yaw),end=performance.now()+2600;
+      for(const from=performance.now();performance.now()<end;){const a=.16*Math.sin((performance.now()-from)*.011);p.set(x+a*c,p.y,z-a*n);await new Promise(requestAnimationFrame)}
+    },desk[2]-(await me.state()).standYaw);
+    assert.ok(await count('wave')>0,'Waved back');
+    // Walking goes where the head faces.
+    await me.look(0);at=by(0,0,1.42);assert.ok(await me.walk(at[0],at[2],.2));await face();await reach(by(-.1,1.62,.75));await me.wait(900);
+    for(let x=-.05;x>-.4&&!await count('five');x-=.07)for(const y of [1.5,1.62])if(!await count('five'))await reach(by(x,y,.42));
+    assert.ok(await count('five')>0,'High five');
+    await reach(by(.17,1.45,.72));await reach(by(.17,1.16,.69));await me.wait(150);
+    assert.ok(await count('bell')>0,'Rang');
+  });
+
+  test('a loose box is passed from hand to hand by way of both',async()=>{
+    await me.look(0);await me.page.evaluate(()=>{for(const h of ['left','right'])device.controllers[h].quaternion.set(0,0,0,1)});
+    const box=await me.page.evaluate(()=>{const s=shiftDesk.sim.state;let best;shiftDesk.sim.map((k,x,z)=>{const d=Math.hypot(x-s.standX,z-s.standZ);if(k===13&&(!best||d<best[2]))best=[x,z,d]});return best});
+    assert.ok(box,'Something loose to pick up');
+    const s=await me.state(),d=Math.hypot(s.standX-box[0],s.standZ-box[1]),k=1.5/d;
+    // Round the end of the rack.
+    await me.walk(0,s.standZ,.4);assert.ok(await me.walk(box[0]+(s.standX-box[0])*k,box[1]+(s.standZ-box[1])*k,.25));
+    await me.to('left',[-.3,1.1,-.1]);await me.to('right',[.25,1.15,-.25]);
+    await me.aim('right',[box[0],.6,box[1]]);await me.close('right');await me.wait(700);
+    const kg=(await me.state()).carried;assert.ok(kg>1,'Picked up');
+    await me.page.evaluate(()=>{const {left:l,right:r}=device.controllers;l.quaternion.copy(r.quaternion);l.position.copy(r.position)});await me.wait(300);
+    await me.close('left');await me.wait(300);assert.equal((await me.state()).carried,kg,'Both hands on it weigh it once');
+    await me.close('right',false);await me.wait(300);assert.equal((await me.state()).carried,kg,'The left hand still has it');
+    await me.close('left',false);await me.wait(200);assert.equal((await me.state()).carried,0);assert.deepEqual(me.app.errors,[]);
+  });
+});
+
 for(const left of [false,true])describe(left?'a left-handed yard':'the yard on foot',()=>{
   let me,hand=left?'left':'right';
   after(()=>me?.leave());

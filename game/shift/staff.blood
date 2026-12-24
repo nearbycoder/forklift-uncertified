@@ -1,0 +1,152 @@
+/// The colleague behind the desk. They watch the driver, look at what just
+/// broke and then back at the driver, and wave to anyone who waves first.
+namespace shift
+
+struct Staff {
+    /// Item number of the desk, and the bell on it.
+    desk: u64 = haul.NONE
+    bell: Option<bxr.Entity> = .None
+    look: math.Vec2 = math.Vec2.ZERO
+    heed: f32 = 0.0
+    /// Somewhere more interesting than the driver, and for how much longer.
+    at: math.Vec3 = math.Vec3.ZERO
+    stare: f32 = 0.0
+    fright: f32 = 0.0
+    wave: f32 = 0.0
+    nod: f32 = 0.0
+    shake: f32 = 0.0
+    offer: f32 = 0.0
+    greeted: bool = false
+    /// A hand going side to side: which way last, how often, and since when.
+    way: [f32;2] = [0.0f32;2]
+    swings: [u32;2] = [0u32;2]
+    since: [f32;2] = [0.0f32;2]
+    touched: [bool;2] = [false;2]
+    dings: u32 = 0
+    rung: f32 = 9.0
+    rest: f32 = 0.0
+    /// 1 a high five, 2 the bell, 3 a wave returned. One frame.
+    did: u32 = 0
+}
+
+fn Game.booth(g: Game) -> bxr.input.Pose {
+    let o = g.job.yard.items[g.staff.desk]
+    bxr.input.Pose {pos:o.pos,rot:o.rot}
+}
+
+const BELL: math.Vec3 = math.Vec3 {x:0.17,y:-0.110,z:0.690}
+
+fn bell(mut w: bxr.World, k: Workshop, desk: bxr.Entity) -> bxr.Entity {
+    let e = group(mut w,k)
+    w.set_parent(e,.Some(desk))
+    w.set_pos(e,BELL.sub(v(0.0,0.054,0.0)))
+    let _ = put(mut w,e,k.cylinder,k.paint,v(0.0,0.007,0.0),v(0.112,0.014,0.112),INK)
+    let _ = put(mut w,e,k.round,k.steel,v(0.0,0.016,0.0),v(0.096,0.066,0.096),0xffd36b)
+    let _ = put(mut w,e,k.cylinder,k.steel,v(0.0,0.052,0.0),v(0.016,0.012,0.016),0xe8eef0)
+    e
+}
+
+/// What the colleague makes of this frame.
+fn Game.mingle(mut g: Game, mut w: bxr.World, vr: bool, dt: f32) {
+    g.staff.did = 0
+    if g.staff.desk == haul.NONE || g.workers.len() == 0 { return }
+    let t = g.staff
+    let place = g.booth()
+    let face = place.pos.add(place.rot.mul_vec3(v(0.0,0.40,-0.20)))
+    let ear = g.sense.ear
+    t.stare = std.f32.max(0.0,t.stare-dt)
+    t.fright = std.f32.max(0.0,t.fright-dt*0.62)
+    t.wave = std.f32.max(0.0,t.wave-dt)
+    t.nod = std.f32.max(0.0,t.nod-dt)
+    t.shake = std.f32.max(0.0,t.shake-dt)
+    t.rest = std.f32.max(0.0,t.rest-dt)
+    t.rung += dt
+    if t.rung > 6.0 { t.dings = 0 }
+    if vr && !t.greeted && g.wall > 1.5 { t.greeted = true; t.wave = 2.6 }
+    for n in g.job.yard.notes {
+        if n.kind == haul.DELIVERY { t.nod = 1.7; t.stare = 0.0; continue }
+        let loud = n.kind == haul.COLLAPSE || n.kind == haul.FRACTURE || n.kind == haul.SPILL || n.kind == haul.BLAST
+        if !loud && !(n.kind == haul.IMPACT && n.speed > 1.6) { continue }
+        let far = n.pos.distance(face)
+        if far > 18.0 { continue }
+        // Look at the damage. Then, slowly, at whoever did it.
+        t.at = n.pos
+        t.stare = 1.5
+        let worth: f32 = if n.kind == haul.COLLAPSE || n.kind == haul.BLAST {1.35} else if loud {1.05} else {0.62}
+        t.fright = std.f32.max(t.fright,haul.clamp(worth-far*0.045,0.0,1.0))
+    }
+    let near = ear.pos.distance(face)
+    if g.state(g.job.driver).horn && near < 8.0 { t.fright = std.f32.max(t.fright,0.55) }
+    // Their side of the counter.
+    let ahead = place.rot.conjugate().mul_vec3(ear.pos.sub(face))
+    let seen = ahead.z > 0.15 && near < 17.0
+    let offering = false
+    if vr {
+        let out = g.boots.out
+        let ride = g.sense.cab
+        let across = ear.rot.mul_vec3(math.Vec3.X)
+        for h in 0..2u64 {
+            let hand = g.xr.hands.hands[h]
+            if !hand.live { t.swings[h] = 0; continue }
+            let palm = ride.point(g.xr.palm[h].pos)
+            let tip = ride.point(g.xr.joints[h][INDEX_TIP])
+            // A wave: a raised hand that changes its mind twice.
+            t.since[h] += dt
+            if t.since[h] > 1.3 { t.swings[h] = 0; t.since[h] = 0.0 }
+            let along = ride.rot.mul(ry(-g.xr.heading)).mul_vec3(hand.velocity).dot(across)
+            if palm.y > ear.pos.y-0.12 && g.xr.grab[h] == FREE && along.abs() > 0.30 {
+                let way = std.f32.copysign(1.0,along)
+                if way != t.way[h] { t.way[h] = way; t.swings[h] += 1; t.since[h] = 0.0 }
+            }
+            if t.swings[h] >= 3 && seen && t.wave <= 0.4 && near > 1.6 {
+                t.swings[h] = 0
+                t.wave = 2.4
+                t.stare = 0.0
+                t.did = 3
+            }
+            if !out { continue }
+            let mine = g.workers[0].palm(w)
+            if near < 2.5 && seen && palm.y > face.y-0.24 && t.rest <= 0.0 && t.fright < 0.3 {
+                offering = true
+                if t.offer > 0.75 && palm.distance(mine) < 0.23 {
+                    t.rest = 1.6
+                    t.nod = 1.2
+                    t.did = 1
+                    g.buzz(mut w,h.to_u32(),0.95,70.0)
+                }
+            }
+            let button = place.pos.add(place.rot.mul_vec3(BELL))
+            let on = std.f32.min(tip.distance(button),palm.distance(button)) < 0.070
+            if on && !t.touched[h] {
+                t.did = 2
+                t.dings += 1
+                t.rung = 0.0
+                t.stare = 0.0
+                g.buzz(mut w,h.to_u32(),0.5,24.0)
+                if t.dings >= 4 { t.shake = 1.5 }
+            }
+            t.touched[h] = on
+        }
+    }
+    t.offer = haul.toward(t.offer,if offering {1.0} else {0.0},dt*3.4)
+    if t.bell is .Some(e) { w.set_scale(e,v(1.0,1.0-0.16*std.f32.exp(-t.rung*16.0),1.0)) }
+    let target = if t.stare > 0.0 {t.at} else {ear.pos}
+    let d = place.rot.conjugate().mul_vec3(target.sub(face))
+    let yaw = std.f32.atan2(d.x,d.z)
+    let pitch = -std.f32.atan2(d.y,std.f32.hypot(d.x,d.z))
+    // Nobody stares for a whole shift. From a distance they get on with things.
+    let bored = near > 3.6 && t.stare <= 0.0 && t.wave <= 0.0 && std.f32.fract(g.wall*0.083) > 0.62
+    let want: f32 = if yaw.abs() > 1.75 || t.stare <= 0.0 && !seen || bored {0.0} else {1.0}
+    t.heed += (want-t.heed)*(1.0-std.f32.exp(-dt*4.2))
+    let ease = 1.0-std.f32.exp(-dt*(if t.stare > 0.0 {9.0f32} else {4.8}))
+    t.look = t.look.add(math.Vec2.new(yaw,pitch).sub(t.look).scale(ease))
+    g.staff = t
+}
+
+fn Staff.mood(t: Staff) -> crew.Heed {
+    crew.Heed {
+        yaw:t.look.x, pitch:t.look.y, weight:t.heed, offer:std.f32.smoothstep(0.0,1.0,t.offer)
+        wave:std.f32.smoothstep(0.0,0.35,t.wave)
+        nod:std.f32.smoothstep(0.0,0.3,t.nod), shake:std.f32.smoothstep(0.0,0.3,t.shake)
+    }
+}
