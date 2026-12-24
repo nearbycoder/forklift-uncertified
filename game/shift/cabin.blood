@@ -178,14 +178,24 @@ fn furnish(mut w: bxr.World, k: Workshop, left: bool, reaches: bool) -> Cabin {
     soft(mut w,k,desk,v(0.0,0.0,-0.026),v(0.336,0.222,0.045),INK,0.016)
     soft(mut w,k,desk,v(0.0,-0.150,-0.046),v(0.045,0.170,0.030),DARK,0.010)
     let screen = put(mut w,desk,k.screen,k.cabin,v(0.0,0.0,-0.0025),v(0.312,0.195,1.0),0xffffff)
-    let halo = w.spawn(k.round,k.glow,math.Vec3.ZERO)
-    let spark = w.spawn(k.round,k.glow,math.Vec3.ZERO)
+    let halo = w.spawn(k.ring,k.mark,math.Vec3.ZERO)
+    let spark = w.spawn(k.ring,k.mark,math.Vec3.ZERO)
     w.set_shown(halo,false)
     w.set_shown(spark,false)
     let duck = rubber_duck(mut w,k)
     w.set_shown(duck,false)
     w.set_shown(root,false)
     Cabin {root,drive,extend,key,caps,screen,duck,bar,perch,halo,spark,reaches}
+}
+
+/// A thin ring around a control, turned to the driver so it never hides what it marks.
+fn mark(mut w: bxr.World, e: bxr.Entity, at: math.Vec3, eye: math.Vec3, size: f32, color: u32) {
+    let d = eye.sub(at).normalize_or_zero()
+    w.set_shown(e,true)
+    w.set_pos(e,at.add(d.scale(size*0.30)))
+    w.set_rot(e,math.Quat.from_rotation_arc(math.Vec3.Y,d))
+    w.set_scale(e,one(size))
+    w.set_color(e,tint(color))
 }
 
 fn rim(p: math.Vec3) -> math.Vec3 {

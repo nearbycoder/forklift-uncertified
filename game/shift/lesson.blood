@@ -220,6 +220,10 @@ fn Game.demonstrate(mut g: Game, mut w: bxr.World) {
     if step == FIT {
         q = hug(wristed(side,0.35),0.0)
         at = on_rim(if left {std.f32.PI} else {0.0})
+        // Both hands, because that is the point.
+        let other = on_rim(if left {0.0} else {std.f32.PI}).add(v(-0.02*side,0.11,0.16).scale(1.0-come))
+        w.set_shown(g.xr.second.root,true)
+        g.xr.second.place(mut w,skeleton(bxr.input.Pose {pos:other,rot:hug(wristed(-side,0.35),std.f32.PI)},-side,curl))
     } else if step == DISMOUNT {
         q = wristed(side,1.35,0.0)
         at = door_grip(left).add(v(0.0,0.20*act,0.05*act))

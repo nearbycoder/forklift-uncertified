@@ -199,7 +199,7 @@ fn Find.consider(mut b: Find, hand: math.Vec3, aim: bxr.input.Pose, body: bxr.ph
         let t = centre.sub(aim.pos).dot(aim.forward())
         if t < 0.15 || t > ARM { return }
         let miss = outside(aim.pos.add(aim.forward().scale(t)),centre,rot,size)
-        if miss > 0.03+t*0.05 { return }
+        if miss > 0.05+t*0.075 { return }
         score = 1.0+miss*4.0+t*0.1
     }
     if score < b.score { b = Find {body:.Some(body),pos,rot,centre,size,kg,score,far} }

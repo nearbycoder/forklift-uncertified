@@ -21,6 +21,8 @@ struct Operator {
     left: bool
     glove: [Glove;2]
     ghost: Glove
+    /// Only for the lesson that needs both.
+    second: Glove
     cabin: Cabin
     tray: Tray
     centered: bool = false
@@ -74,7 +76,7 @@ fn operator(mut w: bxr.World, k: Workshop, left: bool, uniform: u32, reaches: bo
     Operator {
         hands:bxr.input.Tracker.new(), shade:bxr.interact.Shade.new(mut w),left
         glove:[glove(mut w,k,k.vinyl,-1.0,0xf0dcb8,color),glove(mut w,k,k.vinyl,1.0,0xf0dcb8,color)]
-        ghost:glove(mut w,k,k.ghost,1.0,0xffffff,0xffffff)
+        ghost:glove(mut w,k,k.ghost,1.0,0xffffff,0xffffff), second:glove(mut w,k,k.ghost,1.0,0xffffff,0xffffff)
         cabin:furnish(mut w,k,left,reaches)
         tray:stationery(mut w,k,left)
     }
@@ -533,6 +535,7 @@ fn Game.overlay(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, c: Input, dt:
     if !vr {
         for i in 0..2u64 { w.set_shown(g.xr.glove[i].root,false) }
         w.set_shown(g.xr.ghost.root,false)
+        w.set_shown(g.xr.second.root,false)
         w.set_shown(kit.halo,false)
         w.set_shown(kit.spark,false)
         w.set_shown(kit.duck,false)
@@ -568,7 +571,8 @@ fn Game.overlay(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, c: Input, dt:
             glove.place(mut w,g.settled(i))
         }
     }
-    // One soft halo for the nearest thing, or a dot where a far hand points.
+    // One ring for the nearest thing, or a small one where a far hand points.
+    let eye = target.pos
     w.set_shown(kit.halo,false)
     for i in 0..2u64 {
         if g.xr.grab[i] != FREE || !g.xr.hands.hands[i].live { continue }
@@ -576,31 +580,25 @@ fn Game.overlay(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, c: Input, dt:
         let (at,size) = g.beside(i)
         let far = g.xr.spot[i] != math.Vec3.ZERO
         if size == 0.0 && !far { continue }
-        w.set_shown(kit.halo,true)
-        w.set_pos(kit.halo,base.add(yaw.mul_vec3(if far {g.xr.spot[i].add(v(0.0,0.0,0.014))} else {at})))
-        w.set_scale(kit.halo,one(if far {0.017} else {size}))
-        w.set_color(kit.halo,tint(COOL))
+        mark(mut w,kit.halo,base.add(yaw.mul_vec3(if far {g.xr.spot[i].add(v(0.0,0.0,0.014))} else {at})),eye,if far {0.017} else {size*0.92},COOL)
     }
     w.set_shown(kit.spark,false)
     if g.subject() is .Some(s) {
         let (at,size) = s
         if cab && !g.lesson.clear && g.xr.grab[0] == FREE && g.xr.grab[1] == FREE {
             let pulse = 1.0+0.22*std.f32.sin(g.lesson.since*5.2)
-            w.set_shown(kit.spark,true)
-            w.set_pos(kit.spark,base.add(yaw.mul_vec3(at)))
-            w.set_scale(kit.spark,one(size*pulse))
-            w.set_color(kit.spark,tint(LEMON))
+            mark(mut w,kit.spark,base.add(yaw.mul_vec3(at)),eye,size*pulse,LEMON)
         }
     }
     if out && g.lesson.step == MOUNT && !g.lesson.clear {
-        w.set_shown(kit.spark,true)
-        w.set_pos(kit.spark,g.state(g.job.driver).point(door_grip(left)))
-        w.set_scale(kit.spark,one(0.17*(1.0+0.22*std.f32.sin(g.lesson.since*5.2))))
-        w.set_color(kit.spark,tint(LEMON))
+        mark(mut w,kit.spark,g.state(g.job.driver).point(door_grip(left)),g.stander(f),0.17*(1.0+0.22*std.f32.sin(g.lesson.since*5.2)),LEMON)
     }
     g.outfit(mut w,f,base,yaw,dt)
     w.set_pos(g.xr.ghost.root,base)
     w.set_rot(g.xr.ghost.root,yaw)
+    w.set_pos(g.xr.second.root,base)
+    w.set_rot(g.xr.second.root,yaw)
+    w.set_shown(g.xr.second.root,false)
     if cab { g.demonstrate(mut w) } else { w.set_shown(g.xr.ghost.root,false) }
     g.toy(mut w,base,yaw,cab,dt)
 }
