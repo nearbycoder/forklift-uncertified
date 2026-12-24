@@ -168,6 +168,29 @@ describe('a warehouse that answers back',()=>{
   });
 });
 
+for(const hand of ['right','left','bare'])describe('a lost load, '+(hand==='bare'?'bare-handed':hand+'-handed'),()=>{
+  let me;const left=hand==='left',lifts=left?'left':'right',drives=left?'right':'left';
+  after(()=>me?.leave());
+
+  test('the red cord brings another without leaving the seat',async()=>{
+    me=await wear();
+    await me.page.evaluate(left=>{Object.assign(shiftDesk.profile,{trained:true,left});shiftDesk.selection={mode:0,site:0,vehicle:0};shiftDesk.stale=true},left);
+    await me.enter();await me.press(lifts,left?'y-button':'b-button');
+    await me.stick(drives,0,-1);await me.until(()=>shiftDesk.sim.state.phase===1);await me.stick(drives,0,0);
+    await me.stick(lifts,0,-1);await me.until(()=>shiftDesk.sim.state.lift>1.5);
+    assert.equal((await me.state()).recall,0,'No cord while the load is fine');
+    // Flat out in reverse, into the wall behind.
+    await me.stick(lifts,0,0);await me.stick(drives,0,1);await me.until(()=>shiftDesk.sim.state.phase===5,null,25000);await me.stick(drives,0,0);
+    await me.until(()=>shiftDesk.sim.state.recall);
+    if(hand==='bare')await me.bare();
+    const x=left?-.205:.205,penalty=(await me.state()).penalty;
+    await me.to(lifts,[x,1.655,-.285]);await me.until(()=>shiftDesk.sim.state.near===17);
+    await me.close(lifts);await me.to(lifts,[x,1.56,-.285]);await me.until(()=>shiftDesk.sim.state.phase===0);await me.close(lifts,false);
+    const s=await me.state();assert.equal(s.rescue,1);assert.ok(s.penalty>penalty,'It is not free');assert.equal(s.result,0);assert.equal(s.recall,0);
+    assert.ok(Math.hypot(s.px,s.pz-8)<.1,'The new one is where the first one was');assert.deepEqual(me.app.errors,[]);
+  });
+});
+
 for(const left of [false,true])describe(left?'a left-handed yard':'the yard on foot',()=>{
   let me,hand=left?'left':'right';
   after(()=>me?.leave());

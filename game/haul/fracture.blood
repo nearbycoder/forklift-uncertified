@@ -45,7 +45,7 @@ pub fn Yard.shatter(mut a: Yard, k: u64, at: math.Vec3, velocity: math.Vec3, spe
     let count: u64 = if a.quality == 0 { 7 } else if a.quality == 2 { 23 } else { 14 }
     let r = std.f32.min(item.size.x, std.f32.min(item.size.z, item.size.y)) * 0.40
     let kind = if item.kind == SKID { 8u32 } else { item.spec.material }
-    let color: u32 = if item.kind == SKID { 0xbc8046 } else if kind == 1 || liquid { 0x8bebfc } else if kind == 2 { 0xfff5e5 } else { 0xf6ae36 }
+    let color: u32 = if item.kind == SKID { 0xbc8046 } else if kind == 1 || liquid { 0x8bebfc } else { item.spec.color }
     a.remove(k)
     if liquid { a.pour(at, velocity) }
     for i in 0..count {
@@ -55,10 +55,13 @@ pub fn Yard.shatter(mut a: Yard, k: u64, at: math.Vec3, velocity: math.Vec3, spe
         point.y = std.f32.max(point.y, 0.16)
         let size = if loose { math.Vec3.splat(0.11 + a.random() * 0.12) }
             else if kind == 8 { v(0.09, 0.06, 0.15 + a.random() * 0.47) }
-            else { v(0.03 + a.random() * 0.13, 0.025 + a.random() * 0.04, 0.04 + a.random() * 0.19) }
+            // Always thinnest top to bottom, so a shard settles on its face.
+            else { v(0.085 + a.random() * 0.085, 0.022 + a.random() * 0.030, 0.095 + a.random() * 0.135) }
         let vel = velocity.scale(0.32).add(dir.scale(0.7 + a.random() * clamp(speed * 0.65, 1.2, 5.2)))
         let rot = math.Quat.from_rotation_y(i.to_f32())
-        a.fragment(point, rot, size, vel, v(cs, sn, cs * sn).scale(17.0), kind, color)
+        // Some of the inside shows.
+        let shade = if i % 3 == 1 { (color >> 1) & 0x7f7f7f } else if i % 3 == 2 && kind != 8 { ((color >> 1) & 0x7f7f7f) + 0x7f7f7f } else { color }
+        a.fragment(point, rot, size, vel, v(cs, sn, cs * sn).scale(17.0), kind, shade)
     }
     if explosive {
         a.p.explode(at, 4.1, 290.0)

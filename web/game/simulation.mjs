@@ -32,7 +32,7 @@ lesson meter near cue deck anchorX anchorY anchorZ facing held
 // The first block is full, so the rest follow the stock list.
 const extras = 'foot seatUp seatBack arms fitted fitting carried heavy standX standY standZ standYaw'.split(' ');
 // What the ears need: the head, the last thing a hand did, and what the room did.
-const senses = 'earX earY earZ earI earJ earK earW cueX cueY cueZ knock social banks'.split(' ');
+const senses = 'earX earY earZ earI earJ earK earW cueX cueY cueZ knock social banks nerve recall saves'.split(' ');
 const fields = Object.fromEntries(names.map((name,i)=>[name,1088+i]));
 
 export const shiftModule = (progress) => compile(fetch(new URL('../shift.wasm',import.meta.url)),progress);

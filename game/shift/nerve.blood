@@ -1,0 +1,89 @@
+/// How close the load is to leaving. It is worked out from the same things
+/// that decide it: how hard the truck pushes against how wide and how slippery
+/// the load is, how far it leans, and how far it has already slid.
+namespace shift
+
+const SAVES: u32 = 3
+const SAVE_PAY: u32 = 40
+
+struct Nerve {
+    /// 0 is sitting still, 1 is about to be somebody's fault.
+    level: f32 = 0.0
+    peak: f32 = 0.0
+    calm: f32 = 0.0
+    speed: f32 = 0.0
+    yaw: f32 = 0.0
+    ahead: f32 = 0.0
+    aside: f32 = 0.0
+    saves: u32 = 0
+    /// The load was nearly lost, and wasn't. One frame.
+    saved: bool = false
+    tick: f32 = 0.0
+}
+
+/// One physics step's worth of worrying.
+fn Game.worry(mut g: Game) {
+    let n = g.nerve
+    let s = g.job.yard.trucks[g.job.driver].s
+    let ahead = haul.clamp((s.speed-n.speed)/haul.DT,-20.0,20.0)
+    let aside = haul.clamp(bxr.input.wrap_angle(s.yaw-n.yaw)/haul.DT*s.speed,-12.0,12.0)
+    n.speed = s.speed
+    n.yaw = s.yaw
+    // The solver chatters. A load answers over about a tenth of a second.
+    n.ahead += (ahead-n.ahead)*0.10
+    n.aside += (aside-n.aside)*0.10
+    let want: f32 = 0.0
+    let on = g.job.index < g.job.tasks.len() && g.job.guide.engaged && g.job.tasks[g.job.index].lifted && g.job.guide.phase != jobs.REISSUE
+    if on {
+        let t = g.job.tasks[g.job.index]
+        let a = g.job.yard.items[t.skid]
+        let b = g.job.yard.items[t.stock]
+        let up = b.rot.mul_vec3(math.Vec3.Y)
+        let lean = (std.f32.hypot(up.x,up.z)-0.12)/0.24
+        let r = a.rot.conjugate().mul_vec3(b.pos.sub(a.pos))
+        let slid = (std.f32.max(r.x.abs()/0.60,r.z.abs()/0.52)-0.16)/0.62
+        // It tips at half its width over half its height, or slides first.
+        let hold = g.job.yard.p.gravity.y.abs()*std.f32.min(b.spec.friction,std.f32.min(b.size.x,b.size.z)/b.size.y)
+        let push = (std.f32.hypot(n.ahead,n.aside)/std.f32.max(0.8,hold)-0.34)/0.56
+        want = haul.clamp(std.f32.max(push,std.f32.max(lean,slid)),0.0,1.0)
+    }
+    n.level = if on {haul.toward(n.level,want,haul.DT*(if want > n.level {7.5f32} else {1.35}))} else {0.0}
+    if !on { n.peak = 0.0; n.calm = 0.0 }
+    n.peak = std.f32.max(n.peak,n.level)
+    n.calm = if n.level < 0.20 {n.calm+haul.DT} else {0.0}
+    if n.peak > 0.72 && n.calm > 0.55 {
+        n.saved = true
+        n.peak = 0.0
+    } else if n.calm > 0.55 { n.peak = 0.0 }
+    g.nerve = n
+}
+
+/// What the driver, the load and the colleague do about it.
+fn Game.fret(mut g: Game, mut w: bxr.World, vr: bool, dt: f32) {
+    let x = g.nerve.level
+    if g.nerve.saved {
+        g.nerve.saved = false
+        if g.nerve.saves < SAVES && g.job.result == jobs.ACTIVE && !g.lesson.on() {
+            g.nerve.saves += 1
+            g.job.bonus += SAVE_PAY
+            g.fx.cheer(mut w,g.job.guide.pos.add(v(0.0,1.5,0.0)),["NICE SAVE  +$40","STILL ON  +$40","NOBODY SAW THAT  +$40"][(g.nerve.saves-1).to_u64()],0x0f7f8c,0.032)
+            g.staff.nod = 1.4
+        }
+    }
+    if g.paused || g.tape.playing { return }
+    // The colleague has seen how this ends.
+    if x > 0.60 && g.staff.stare < 0.3 {
+        g.staff.at = g.job.guide.pos.add(v(0.0,0.7,0.0))
+        g.staff.stare = 0.7
+        g.staff.fright = std.f32.max(g.staff.fright,(x-0.35)*0.9)
+    }
+    if !vr || g.boots.out || x < 0.18 { return }
+    g.nerve.tick -= dt
+    if g.nerve.tick > 0.0 { return }
+    // Rattles come faster and harder, never quite evenly.
+    g.nerve.tick = 0.21-0.15*x+0.05*g.fx.random()
+    for h in 0..2u64 {
+        let held = g.xr.grab[h] != FREE && g.xr.grab[h] != DUCK
+        g.buzz(mut w,h.to_u32(),(0.10+0.50*x)*(if held {1.0f32} else {0.45}),12.0+10.0*x)
+    }
+}

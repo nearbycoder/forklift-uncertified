@@ -35,8 +35,12 @@ fn canopy(mut w: bxr.World, a: Mount, p: Paint, mut h: Hall) {
                 a.block(mut w,STEEL,x,9.471,z+1.524*(n.to_f32()-1.0),3.18,0.093,0.078)
             }
             if j%2 == side && !h.night && (!dark_site(h.site) || h.site == 8) {
-                let beam = a.part(mut w,a.k.rays,a.k.shaft,if h.site == 8 { 0x49ebff } else { 0xffebc9 },v(x-2.3,0.47,z+1.2),v(4.24,9.22,2.61),
-                    math.Quat.from_rotation_arc(math.Vec3.Y,v(2.3,9.0,-1.2)),j.to_f32()+3.2*d)
+                // Down the same line as the patch it makes on the floor.
+                let down = w.env.sun_dir.scale(9.02/-w.env.sun_dir.y)
+                let beam = a.part(mut w,a.k.rays,a.k.shaft,WHITE,v(x,9.49,z).add(down),v(4.24,down.length(),2.61),
+                    math.Quat.from_rotation_arc(math.Vec3.Y,down.neg().normalize_or_zero()),j.to_f32()+3.2*d)
+                let tone = if h.site == 8 { v(0.08,0.85,1.0) } else { w.env.sun_color.scale(1.0/3.4) }
+                w.set_color(beam,bxr.rgba(tone.x,tone.y,tone.z,1.0))
                 h.wire(w,beam,0)
                 w.set_pickable(beam,false)
             }

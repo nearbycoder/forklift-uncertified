@@ -13,7 +13,7 @@ On a machine without a graphics chip, set `SOFTWARE_GL=1`. Chrome then draws on 
 
 ## VR
 
-[`tests/browser/headset.mjs`](../tests/browser/headset.mjs) is a person in Meta's [IWER](https://github.com/meta-quest/immersive-web-emulation-runtime) emulator. It moves a head and hands through the cab. The tests cover all of Orientation with controllers and the first steps with bare hands, then seat fitting, walking, teleporting, throwing, tickets, two-handed carrying, controller vibration and the colleague at the desk. The yard tests run in both hand layouts.
+[`tests/browser/headset.mjs`](../tests/browser/headset.mjs) is a person in Meta's [IWER](https://github.com/meta-quest/immersive-web-emulation-runtime) emulator. It moves a head and hands through the cab. The tests cover all of Orientation with controllers and the first steps with bare hands, then seat fitting, walking, teleporting, throwing, tickets, two-handed carrying, controller vibration and the colleague at the desk. Losing a load and pulling the cord for another is done right-handed, left-handed and with bare hands. The yard tests run in both hand layouts.
 
 **Nobody has played this on a physical headset yet.** An emulator can't tell you about frame rate, comfort, tracking loss or how a lever feels. If you have a headset, this is the most useful thing you can do:
 
@@ -25,8 +25,8 @@ On a machine without a graphics chip, set `SOFTWARE_GL=1`. Chrome then draws on 
 
 ## Performance
 
-The game asks for 90 Hz. In the emulator, a Destruction shift takes about 100–220 draw calls and 125,000–215,000 triangles per frame. Those counts carry over to a headset. Desktop frame rates don't.
+The game asks for 90 Hz. In the emulator, a Destruction shift takes about 70–260 draw calls and 27,000–305,000 triangles per frame, most of them from the seat, and briefly 290 calls while racks come down. Those counts carry over to a headset. Desktop frame rates don't.
 
-With Chrome's processor slowed five times, the game's own work averages 2–3 ms per frame, even while racks come down. A 90 Hz frame has 11 ms. That is a rough stand-in for a headset processor, and it says nothing about a headset's graphics chip.
+With Chrome's processor slowed five times, the game's own work averages about 3 ms per frame, even while racks come down. Unslowed, the worst single frame of a ten-second rampage takes 1.4 ms. A 90 Hz frame has 11 ms. That is a rough stand-in for a headset processor, and it says nothing about a headset's graphics chip.
 
 If it runs slowly, lower the quality setting.

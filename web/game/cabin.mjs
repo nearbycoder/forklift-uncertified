@@ -189,7 +189,7 @@ export class Paper {
       b.fillStyle=['#35c8dc','#ff8b1b','#d8dde0'][i];b.fillRect(i*256,192,256,96);
       put(b,name,i*256+128,258,54,'#11171c',236,900,'center');
     });
-    [['LIFT TO EXIT','#ffbd15'],['SEAT','#ffffff']].forEach(([name,color],i)=>{put(b,name,i*256+128,350,i?54:38,color,240,900,'center')});
+    [['LIFT TO EXIT','#ffbd15'],['SEAT','#ffffff'],['NEW CARGO','#ffbd15']].forEach(([name,color],i)=>{put(b,name,i*256+128,350,i===1?54:40,color,240,900,'center')});
     r.setTexture(7,b.canvas);
   }
 }

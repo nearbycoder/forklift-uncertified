@@ -1,6 +1,6 @@
 # Sound
 
-There are 17 effects and no music. Each one was generated from a written prompt with OpenAI's audio generator, then trimmed, looped and levelled by [tools/sound.mjs](../tools/sound.mjs). None came from a sample library or a field recording.
+There are 19 effects and no music. Seventeen were generated from a written prompt with OpenAI's audio generator, then trimmed, looped and levelled by [tools/sound.mjs](../tools/sound.mjs). None came from a sample library or a field recording.
 
 The full-length takes are in [art/sound](../art/sound/) as lossless FLAC. Rebuild the game files with ffmpeg on your PATH:
 
@@ -11,6 +11,8 @@ node tools/sound.mjs
 The script crossfades the end of each loop into its start, so the engine, pump and room tones repeat without a click. The same ffmpeg version gives identical MP3 files.
 
 The trailer uses only these effects.
+
+The other two are the sound of a load about to leave. [tools/rattle.mjs](../tools/rattle.mjs) cuts them from effects that were already here: `clink` from the tail of the breaking glass, `creak` from the pallet knock.
 
 ## How they are played
 

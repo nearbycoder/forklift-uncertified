@@ -12,7 +12,8 @@ export function advice(s,o,style='keyboard'){
   const controls=p2?['↑','↓','I','K','← →']:style==='touch'?['↑','↓','LIFT ↑','LIFT ↓','← →']:style==='vr'?['','','','','']:['W','S','E','Q','A D'];
   const [gas,back,up,down,turn]=controls;
   if(s.cam===3)return hint('V','Inspect the floor','Walk around the load · Switch view to drive');
-  if(s.phase===5)return hint('RESET','Request a replacement','Dispatch can reissue this load for 150 credits');
+  if(s.phase===5)return style==='vr'?hint('','Pull the red cord','Dispatch sends another. $150, off your pay.'):hint('RESET','Request a replacement','Dispatch can reissue this load for 150 credits');
+  if(s.nerve>.62)return hint('','Easy. Easy.','The load is about to leave. Slow down and let it settle.');
   if(s.paperwork)return hint('H','Sign the paperwork','One horn blast counts as a signature');
   if(o.mode===2)return hint(gas,'Aim for the rack posts',s.best?'Best chain ×'+s.best:'Chain impacts within 2.3 seconds');
   if(o.mode===9)return hint('K','Build your warehouse',s.edits+' additions · Open the builder to place objects');

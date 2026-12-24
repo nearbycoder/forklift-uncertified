@@ -50,10 +50,10 @@ if(profile.shifts)$('#yours').innerHTML=`Your share: ${usd(profile.gross)} over 
 
 // --- Incident files. Figures are the final totals from the filmed shifts.
 const incidents=[
-  ['dominoes','The Aisle Two Dominoes',10970866,'Operator was asked to “go straight.” Operator went straight.',[['Racks lost','11 of 12'],['Speed','19 km/h'],['Horn used','No']],0],
-  ['ground','Suspension Test, Suspended',9348133,'The monster truck cleared the shelving. The shelving did not clear the monster truck.',[['Vehicle','Grievance Crusher'],['Fish harmed','None. They’re glass.'],['Camera','Replaced']],9],
-  ['rocket','Three Seconds’ Notice',7116756,'The rocket was approved for “light use.” It is unclear who approved the rocket.',[['Vehicle','Exit Interview'],['Fuel left','Also no'],['Remorse','Pending']],10],
-  ['cab','View From the Driver’s Seat',9156327,'Operator reports seeing the rack “at the last minute” for the entire four seconds.',[['Visibility','Excellent'],['Eggs','Everywhere'],['Tea break','Still taken']],0]
+  ['dominoes','The Aisle Two Dominoes',10935961,'Operator was asked to “go straight.” Operator went straight.',[['Racks lost','10 of 12'],['Speed','19 km/h'],['Horn used','No']],0],
+  ['ground','Suspension Test, Suspended',2432343,'The monster truck cleared the shelving. The shelving did not clear the monster truck.',[['Vehicle','Grievance Crusher'],['Fish harmed','None. They’re glass.'],['Camera','Replaced']],9],
+  ['rocket','Three Seconds’ Notice',7105683,'The rocket was approved for “light use.” It is unclear who approved the rocket.',[['Vehicle','Exit Interview'],['Fuel left','Also no'],['Remorse','Pending']],10],
+  ['cab','View From the Driver’s Seat',8674317,'Operator reports seeing the rack “at the last minute” for the entire four seconds.',[['Visibility','Excellent'],['Eggs','Everywhere'],['Tea break','Still taken']],0]
 ];
 const replay=$('#replay'),hold=$('#hold');
 function incident(i,play=true) {

@@ -1,0 +1,120 @@
+/// Slow motion for the expensive ones. Physics steps never change size: each
+/// one simply takes longer to come round, by an amount that depends only on how
+/// many have passed, so every frame rate sees the same accident. Between the
+/// spread-out steps the scene coasts along its last motion, which keeps the
+/// cab as smooth as it is at full speed.
+namespace shift
+
+/// Seconds from the breakage until the clock is back to normal.
+const SPELL: f32 = 1.0
+const SLOWEST: f32 = 0.30
+
+@derive(Copy)
+struct Still {
+    pos: math.Vec3
+    rot: math.Quat
+    id: u32 = 0
+}
+
+struct Tempo {
+    /// Seconds into slow motion.
+    age: f32 = 9.0
+    /// When it last started, on the warehouse clock.
+    last: f32 = -20.0
+    /// How far from the last physics step this frame is drawn, in steps.
+    lead: f32 = 0.0
+    /// Where in a step the frames fell when it started. Measuring from there
+    /// means nothing jumps as the clock slows down, and `ease` lets go of the
+    /// difference afterwards.
+    phase: f32 = 0.0
+    ease: f32 = 0.0
+    trucks: Vec<haul.State> = []
+    items: Vec<Still> = []
+    chips: Vec<Still> = []
+}
+
+/// The share of real time that passes in the warehouse.
+fn pace(age: f32) -> f32 {
+    if age >= SPELL { return 1.0 }
+    1.0-(1.0-SLOWEST)*std.f32.smoothstep(0.0,0.10,age)*(1.0-std.f32.smoothstep(0.62,SPELL,age))
+}
+
+fn Game.advance(mut g: Game, mut w: bxr.World, input: [haul.Controls;2], auto: bool, passed: f32) {
+    let began = false
+    let cost = haul.DT/pace(g.tempo.age)
+    g.carry = std.f32.min(g.carry+passed,6.0*haul.DT+cost)
+    while g.carry >= cost && !g.tape.playing {
+        g.carry -= cost
+        g.remember()
+        let start = g.job.yard.notes.len()
+        g.step(mut w,input,auto)
+        if g.tempo.age < SPELL { g.tempo.age += cost } else { g.tempo.ease = haul.toward(g.tempo.ease,0.0,haul.DT/0.4) }
+        for i in start..g.job.yard.notes.len() {
+            let n = g.job.yard.notes[i]
+            // The world holds its breath for the expensive ones.
+            if n.combo > 0 && (n.kind == haul.COLLAPSE || n.amount >= 40000) && g.job.yard.time-g.tempo.last > 6.0 {
+                g.tempo.age = 0.0
+                g.tempo.last = g.job.yard.time
+                began = true
+            }
+        }
+        cost = haul.DT/pace(g.tempo.age)
+    }
+    let at = haul.clamp(g.carry/cost,0.0,1.0)
+    if began { g.tempo.phase = at; g.tempo.ease = 1.0 }
+    g.tempo.lead = (at-g.tempo.phase)*g.tempo.ease
+}
+
+fn Game.remember(mut g: Game) {
+    g.tempo.trucks.clear()
+    g.tempo.items.clear()
+    g.tempo.chips.clear()
+    for i in 0..g.job.yard.trucks.len() { g.tempo.trucks.push(g.job.yard.trucks[i].s) }
+    for i in 0..g.job.yard.items.len() {
+        let o = g.job.yard.items[i]
+        g.tempo.items.push(Still {pos:o.pos,rot:o.rot})
+    }
+    for i in 0..g.job.yard.fragments.len() {
+        let o = g.job.yard.fragments[i]
+        g.tempo.chips.push(Still {pos:o.pos,rot:o.rot,id:o.id})
+    }
+}
+
+/// The way from `a` to `b`, `k` steps before or after `b`. Anything that jumped, jumped.
+fn coast(a: Still, b: Still, k: f32) -> Still {
+    let d = b.pos.sub(a.pos)
+    if d.length() > 0.40 { return b }
+    let q = if a.rot.dot(b.rot) < 0.0 {-1.0f32} else {1.0}
+    let turn = math.Quat {
+        x:b.rot.x+(b.rot.x-a.rot.x*q)*k, y:b.rot.y+(b.rot.y-a.rot.y*q)*k
+        z:b.rot.z+(b.rot.z-a.rot.z*q)*k, w:b.rot.w+(b.rot.w-a.rot.w*q)*k
+    }
+    Still {pos:b.pos.add(d.scale(k)),rot:turn.normalize_or_identity(),id:b.id}
+}
+
+fn Tempo.truck(t: Tempo, i: u64, s: haul.State) -> haul.State {
+    if t.lead == 0.0 || i >= t.trucks.len() { return s }
+    let a = t.trucks[i]
+    let k = t.lead
+    let to = coast(Still {pos:a.pos,rot:a.rot},Still {pos:s.pos,rot:s.rot},k)
+    let x = s
+    x.pos = to.pos
+    x.rot = to.rot
+    x.yaw = s.yaw+std.f32.atan2(std.f32.sin(s.yaw-a.yaw),std.f32.cos(s.yaw-a.yaw))*k
+    x.lift += (s.lift-a.lift)*k
+    x.tilt += (s.tilt-a.tilt)*k
+    x.reach += (s.reach-a.reach)*k
+    x.roll += (s.roll-a.roll)*k
+    x.pitch += (s.pitch-a.pitch)*k
+    x
+}
+
+fn Tempo.item(t: Tempo, i: u64, b: Still) -> Still {
+    if t.lead == 0.0 || i >= t.items.len() { return b }
+    coast(t.items[i],b,t.lead)
+}
+
+fn Tempo.chip(t: Tempo, i: u64, b: Still) -> Still {
+    if t.lead == 0.0 || i >= t.chips.len() || t.chips[i].id != b.id { return b }
+    coast(t.chips[i],b,t.lead)
+}

@@ -55,6 +55,9 @@ struct Workshop {
     board: bxr.MaterialId
     plate: bxr.MaterialId
     ghost: bxr.MaterialId
+    shard: bxr.MeshId
+    chip: bxr.MaterialId
+    dust: bxr.MaterialId
 }
 
 fn Workshop.new(mut w: bxr.World) -> Workshop {
@@ -90,6 +93,9 @@ fn Workshop.new(mut w: bxr.World) -> Workshop {
         board: printed(mut w, 6)
         plate: printed(mut w, 7)
         ghost: w.material(bxr.Material { color: v(0.30, 1.9, 2.3), shade: bxr.abi.SHADE_UNLIT, flags: bxr.abi.MATF_ROUND | bxr.abi.MATF_BLEND | bxr.abi.MATF_NO_DEPTH_WRITE, opacity: 0.42, layer: 3 })
+        shard: w.mesh(shard_shape())
+        chip: w.material(bxr.Material { color: one(1.78), roughness: 0.30, metallic: 0.08 })
+        dust: w.material(bxr.Material { shade: bxr.abi.SHADE_UNLIT, color: one(1.0), texture: 2, flags: bxr.abi.MATF_BLEND | bxr.abi.MATF_NO_DEPTH_WRITE | bxr.abi.MATF_TWO_SIDED })
     }
 }
 

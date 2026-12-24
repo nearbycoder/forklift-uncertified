@@ -14,8 +14,11 @@ Everything is in the cab, and you work it by hand. Controllers and bare hands do
 | Violet lever | Push to extend the forks, on trucks that can. |
 | Middle of the wheel | Smack it. It's the horn. |
 | Job tickets | With the key off, take one and drop it in the red clock. |
+| Red cord | Comes down when a load is past saving. Pull it for another. $150, off your pay. |
 | Yellow bar | Lift it to climb out. Grab it from outside to climb back in. |
 | Duck | Squeeze. Throw. |
+
+The small lamp on the right-hand screen is about the load: green is fine, amber is a warning, red is nearly or already too late. The levers rattle at the same time.
 
 ### Fit
 

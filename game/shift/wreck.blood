@@ -1,0 +1,535 @@
+/// What a breakage looks like: the load's own parts tumbling away, shards in
+/// its own colours, dust, sparks, confetti, and the price in mid-air. The
+/// physics keeps its small fragments, which bounce, block and get swept up.
+/// Nothing here pushes on the simulation, so a replay simply does it again.
+namespace shift
+
+const PARTS: u64 = 44
+const PUFFS: u64 = 40
+const FLECKS: u64 = 84
+const TAGS: u64 = 6
+
+@derive(Copy)
+struct Tumble {
+    e: bxr.Entity
+    pos: math.Vec3 = math.Vec3.ZERO
+    vel: math.Vec3 = math.Vec3.ZERO
+    rot: math.Quat = math.Quat.IDENTITY
+    spin: math.Vec3 = math.Vec3.ZERO
+    half: math.Vec3 = math.Vec3.ONE
+    on: bool = false
+    /// Lying flat. Costs nothing until a truck drives through it.
+    still: bool = false
+}
+
+@derive(Copy)
+struct Puff {
+    e: bxr.Entity
+    pos: math.Vec3 = math.Vec3.ZERO
+    vel: math.Vec3 = math.Vec3.ZERO
+    size: f32 = 0.0
+    age: f32 = 9.0
+    span: f32 = 1.0
+    color: u32 = 0xffffff
+    spin: f32 = 0.0
+}
+
+/// A spark or a scrap of confetti.
+@derive(Copy)
+struct Fleck {
+    e: bxr.Entity
+    pos: math.Vec3 = math.Vec3.ZERO
+    vel: math.Vec3 = math.Vec3.ZERO
+    phase: f32 = 0.0
+    age: f32 = 9.0
+    span: f32 = 1.0
+    paper: bool = false
+}
+
+struct Tag {
+    text: bxr.ui.Text
+    plate: bxr.Entity
+    edge: bxr.Entity
+    at: math.Vec3 = math.Vec3.ZERO
+    amount: u64 = 0
+    age: f32 = 99.0
+    span: f32 = 2.4
+    size: f32 = 0.10
+    bill: bool = false
+    /// How far it has moved up to be read over the one below.
+    rise: f32 = 0.0
+    /// Where it is and how big, seen from the driver.
+    seen: math.Vec3 = math.Vec3.ZERO
+    wide: f32 = 0.0
+    tall: f32 = 0.0
+}
+
+struct Wreck {
+    parts: Vec<Tumble> = []
+    puffs: Vec<Puff> = []
+    flecks: Vec<Fleck> = []
+    tags: Vec<Tag> = []
+    part: u64 = 0
+    puff: u64 = 0
+    fleck: u64 = 0
+    /// The scene's clock, which a replay winds back.
+    clock: f32 = 0.0
+    passed: f32 = 0.0
+    jumped: bool = true
+    seed: u32 = 7
+}
+
+fn wreck(mut w: bxr.World, k: Workshop) -> Wreck {
+    let x = Wreck {}
+    for _ in 0..PARTS { x.parts.push(Tumble {e:hidden(mut w,k.shard,k.chip)}) }
+    for _ in 0..PUFFS { x.puffs.push(Puff {e:hidden(mut w,k.surface,k.dust)}) }
+    for _ in 0..FLECKS { x.flecks.push(Fleck {e:hidden(mut w,k.cube,k.line)}) }
+    let pen = bxr.ui.Pen.new(mut w)
+    for _ in 0..TAGS {
+        let text = bxr.ui.Text.written(mut w,pen,"",bxr.input.Pose.IDENTITY,bxr.ui.TextStyle {size:1.0,color:CREAM,align:.Center,anchor:.Middle})
+        text.show(mut w,false)
+        x.tags.push(Tag {text,plate:hidden(mut w,k.cube,k.line),edge:hidden(mut w,k.cube,k.line)})
+    }
+    x
+}
+
+fn hidden(mut w: bxr.World, mesh: bxr.MeshId, mat: bxr.MaterialId) -> bxr.Entity {
+    let e = w.spawn(mesh,mat,math.Vec3.ZERO)
+    w.set_shown(e,false)
+    w.set_pickable(e,false)
+    e
+}
+
+/// A broken piece of something hollow: a bent triangle, thick enough to catch the light.
+fn shard_shape() -> bxr.geo.Mesh {
+    let m = bxr.geo.extrude([math.Vec2.new(-0.5,-0.36),math.Vec2.new(0.34,-0.5),math.Vec2.new(0.5,0.12),math.Vec2.new(-0.08,0.5)],0.12)
+    for i in 0..m.vertex_count() {
+        let p = m.position(i)
+        m.set_position(i,v(p.x,p.y,p.z+0.42*(p.x*p.x+p.y*p.y)))
+    }
+    m.flat_shaded()
+}
+
+@overflow(wrap)
+fn Wreck.random(mut x: Wreck) -> f32 {
+    x.seed = x.seed*1664525+1013904223
+    (x.seed>>8).to_f32()/16777216.0
+}
+
+/// Somewhere on a ball, squashed upwards.
+fn Wreck.scatter(mut x: Wreck) -> math.Vec3 {
+    let a = x.random()*std.f32.TAU
+    let y = x.random()
+    let r = std.f32.sqrt(std.f32.max(0.0,1.0-y*y))
+    v(r*std.f32.cos(a),y,r*std.f32.sin(a))
+}
+
+fn Wreck.throw(mut x: Wreck, mut w: bxr.World, mesh: bxr.MeshId, mat: bxr.MaterialId, color: u32, param: f32, pos: math.Vec3, rot: math.Quat, size: math.Vec3, vel: math.Vec3, thick: f32 = 1.0) {
+    let t = x.parts[x.part]
+    let spin = x.scatter().sub(v(0.5,0.5,0.5)).scale(5.0+x.random()*9.0)
+    t = Tumble {e:t.e,pos,vel,rot,spin,half:v(size.x*0.5,size.y*0.5,size.z*0.5*thick),on:true}
+    w.set_look(t.e,mesh,mat)
+    w.set_color(t.e,color)
+    w.set_param(t.e,param)
+    w.set_scale(t.e,size)
+    w.set_pos(t.e,pos)
+    w.set_rot(t.e,rot)
+    w.set_shown(t.e,true)
+    x.parts[x.part] = t
+    x.part = (x.part+1)%PARTS
+}
+
+fn Wreck.dust(mut x: Wreck, mut w: bxr.World, at: math.Vec3, spread: f32, size: f32, count: u64, color: u32, wind: math.Vec3 = math.Vec3.ZERO) {
+    for i in 0..count {
+        let p = x.puffs[x.puff]
+        let a = (i.to_f32()+x.random())*2.399963
+        let out = v(std.f32.cos(a),0.10+0.55*x.random(),std.f32.sin(a))
+        p.pos = at.add(out.scale(spread*0.35*(0.5+x.random())))
+        p.pos.y = std.f32.max(size*0.35,p.pos.y)
+        p.vel = out.scale(spread*(1.4+1.9*x.random())).add(wind)
+        p.size = size*(0.55+0.65*x.random())
+        p.age = -0.05*x.random()
+        p.span = 0.75+0.70*x.random()
+        p.color = color
+        p.spin = x.random()*std.f32.TAU
+        x.puffs[x.puff] = p
+        x.puff = (x.puff+1)%PUFFS
+    }
+}
+
+fn Wreck.sparks(mut x: Wreck, mut w: bxr.World, k: Workshop, at: math.Vec3, count: u64, force: f32) {
+    for _ in 0..count {
+        let f = x.flecks[x.fleck]
+        f.pos = at
+        f.vel = x.scatter().scale(force*(1.6+3.6*x.random()))
+        f.age = 0.0
+        f.span = 0.22+0.36*x.random()
+        f.paper = false
+        w.set_look(f.e,k.cube,k.line)
+        w.set_color(f.e,tint(if x.random() > 0.4 {0xffd26a} else {0xff8a2a}))
+        x.flecks[x.fleck] = f
+        x.fleck = (x.fleck+1)%FLECKS
+    }
+}
+
+/// Two party cannons, one either side of a job well done.
+fn Wreck.confetti(mut x: Wreck, mut w: bxr.World, k: Workshop, at: math.Vec3, count: u64) {
+    for i in 0..count {
+        let side: f32 = if i%2 == 0 {-1.0} else {1.0}
+        let f = x.flecks[x.fleck]
+        f.pos = at.add(v(side*0.95,0.15,0.0))
+        f.vel = v(side*(0.4-1.5*x.random()),4.1+3.1*x.random(),1.9*(x.random()-0.5))
+        f.phase = x.random()*std.f32.TAU
+        f.age = 0.0
+        f.span = 2.3+1.3*x.random()
+        f.paper = true
+        w.set_look(f.e,k.cube,k.paint)
+        w.set_color(f.e,tint([LEMON,RED,COOL,CREAM,0x4fd18b,0xb58cff][i%6]))
+        x.flecks[x.fleck] = f
+        x.fleck = (x.fleck+1)%FLECKS
+    }
+}
+
+/// Write a number in the air. Anything billed at nearly the same place and
+/// moment goes on the same tag, which jumps again.
+fn Wreck.bill(mut x: Wreck, mut w: bxr.World, at: math.Vec3, amount: u64) {
+    if amount < 60 { return }
+    let n = TAGS
+    for i in 0..TAGS {
+        let t = x.tags[i]
+        if t.bill && t.age < 0.65 && jobs.distance(t.at,at) < 1.7 { n = i }
+    }
+    if n == TAGS {
+        n = x.oldest()
+        x.tags[n].amount = 0
+        x.tags[n].at = v(haul.clamp(at.x,-13.0,13.0),haul.clamp(at.y+0.75,1.05,2.4),haul.clamp(at.z,-19.0,19.0))
+        x.tags[n].bill = true
+        x.tags[n].rise = 0.0
+    }
+    x.tags[n].amount += amount
+    x.tags[n].age = 0.0
+    let sum = x.tags[n].amount
+    let worth = haul.clamp((std.f32.log10(std.f32.max(1.0,sum.to_f32()))-2.0)/4.4,0.0,1.0)
+    x.tags[n].span = 1.7+1.7*worth
+    x.tags[n].size = 0.030+0.030*worth
+    x.tags[n].text.set_int(mut w,"$",sum.to_i64(),true)
+    w.set_color(x.tags[n].plate,tint(0x9c0f22))
+    w.set_color(x.tags[n].edge,tint(INK))
+}
+
+fn Wreck.cheer(mut x: Wreck, mut w: bxr.World, at: math.Vec3, words: str, color: u32, size: f32 = 0.040) {
+    let n = x.oldest()
+    x.tags[n].bill = false
+    x.tags[n].rise = 0.0
+    x.tags[n].amount = 0
+    x.tags[n].at = v(at.x,haul.clamp(at.y,1.35,2.5),at.z)
+    x.tags[n].age = 0.0
+    x.tags[n].span = 2.5
+    x.tags[n].size = size
+    x.tags[n].text.set(mut w,words)
+    w.set_color(x.tags[n].plate,tint(color))
+    w.set_color(x.tags[n].edge,tint(INK))
+}
+
+fn Wreck.oldest(x: Wreck) -> u64 {
+    let n: u64 = 0
+    for i in 1..TAGS { if x.tags[i].age > x.tags[n].age { n = i } }
+    n
+}
+
+/// Take a load apart. Small fittings fly off whole. The body of anything
+/// brittle goes to pieces, and the body of anything else ends up flatter.
+fn Wreck.smash(mut x: Wreck, mut w: bxr.World, k: Workshop, root: bxr.Entity, o: haul.Object) {
+    let at = w.world_pos(root)
+    if at.y < -0.6 { return }
+    let skid = o.kind == haul.SKID
+    let m = o.spec.material
+    let brittle = !skid && (m == 1 || m == 2 || m == 3)
+    let wide = std.f32.max(o.size.x,std.f32.max(o.size.y,o.size.z))
+    // The children live in the World. This is a rare frame, so look for them.
+    let found: Vec<(bxr.Entity,f32)> = []
+    for i in 0..w.slots() {
+        if w.entity_at(i) is .Some(e) {
+            if w.parent_of(e) != .Some(root) { continue }
+            let s = w.scale(e)
+            let a = std.f32.max(s.x.abs(),0.02)
+            let b = std.f32.max(s.y.abs(),0.02)
+            let c = std.f32.max(s.z.abs(),0.02)
+            found.push((e,a*b*c))
+        }
+    }
+    let most: u64 = if skid {9} else {17}
+    let base = o.drift.scale(0.42)
+    let shards: u64 = 0
+    for _ in 0..std.num.min(most,found.len()) {
+        let best: u64 = 0
+        for i in 1..found.len() { if found[i].1 > found[best].1 { best = i } }
+        let (e,volume) = found[best]
+        found[best] = (e,-1.0)
+        if volume <= 0.0 { break }
+        let pos = w.world_pos(e)
+        let rot = w.world_rot(e)
+        let size = w.world_scale(e)
+        let big = std.f32.max(size.x.abs(),std.f32.max(size.y.abs(),size.z.abs()))
+        let color = w.color(e)
+        let out = pos.sub(at)
+        out.y = 0.0
+        let away = out.normalize_or_zero().add(x.scatter().scale(0.7))
+        let kick = base.add(away.scale(0.9+1.9*x.random())).add(v(0.0,1.1+2.1*x.random(),0.0))
+        pos.y = std.f32.max(pos.y,0.10)
+        if brittle && big > 0.42*wide {
+            let n: u64 = if shards == 0 {9} else {4}
+            if shards > 16 { continue }
+            shards += n
+            for _ in 0..n {
+                let d = x.scatter()
+                let chip = haul.clamp(big*(0.17+0.26*x.random()),0.07,0.46)
+                let from = pos.add(rot.mul_vec3(d.sub(v(0.0,0.5,0.0)).mul(size).scale(0.42)))
+                from.y = std.f32.max(from.y,0.10)
+                x.throw(mut w,k.shard,k.chip,color,0.0,from,rot.mul(ry(x.random()*6.28)),v(chip,chip,std.f32.min(chip,0.20)),
+                    base.add(d.scale(1.5+3.1*x.random())),0.16)
+            }
+            continue
+        }
+        // What isn't brittle folds.
+        if !skid && big > 0.62*wide && m != 5 && m != 7 { size.y *= 0.42 }
+        x.throw(mut w,w.mesh_of(e),w.material_of(e),color,w.param(e),pos,rot,size,if big > 0.62*wide {kick.scale(0.55)} else {kick})
+    }
+    let pale: u32 = if skid {0xcaa57a} else if m == 3 {0xb9d9e6} else if m == 6 {0xffe2d0} else {0xd8cfc0}
+    x.dust(mut w,v(at.x,std.f32.max(0.12,at.y-o.size.y*0.4),at.z),0.55+wide*0.45,0.20+0.15*wide,if skid {5} else {11},pale,o.drift.scale(0.14))
+}
+
+/// How tall something is when it lies this way.
+fn Tumble.reach(t: Tumble) -> f32 {
+    let q = t.rot
+    q.mul_vec3(math.Vec3.X).y.abs()*t.half.x+q.mul_vec3(math.Vec3.Y).y.abs()*t.half.y+q.mul_vec3(math.Vec3.Z).y.abs()*t.half.z
+}
+
+/// Things come to rest on their widest side.
+fn Tumble.flat(t: Tumble) -> math.Quat {
+    let best = math.Vec3.Y
+    let score: f32 = -1.0
+    let axes = [math.Vec3.X,math.Vec3.Y,math.Vec3.Z]
+    let halves = [t.half.x,t.half.y,t.half.z]
+    for i in 0..3u64 {
+        let a = t.rot.mul_vec3(axes[i])
+        let s = a.y.abs()/std.f32.sqrt(std.f32.max(0.01,halves[i]))
+        if s > score { score = s; best = a }
+    }
+    math.Quat.from_rotation_arc(best,if best.y < 0.0 {math.Vec3.Y.neg()} else {math.Vec3.Y}).mul(t.rot)
+}
+
+fn Tumble.step(mut t: Tumble, dt: f32, fall: f32) {
+    t.vel.y += fall*dt
+    t.pos = t.pos.add(t.vel.scale(dt))
+    let turn = t.spin.length()
+    if turn > 0.01 { t.rot = math.Quat.from_axis_angle(t.spin.scale(1.0/turn),turn*dt).mul(t.rot).normalize_or_identity() }
+    if t.pos.x.abs() > 13.7 { t.pos.x = std.f32.copysign(13.7,t.pos.x); t.vel.x *= -0.3 }
+    if t.pos.z.abs() > 19.6 { t.pos.z = std.f32.copysign(19.6,t.pos.z); t.vel.z *= -0.3 }
+    let low = t.reach()
+    if t.pos.y > low { return }
+    t.pos.y = low
+    if t.vel.y < -0.7 {
+        t.vel.y *= -0.34
+        t.vel.x *= 0.68
+        t.vel.z *= 0.68
+        t.spin = t.spin.scale(0.62)
+        return
+    }
+    t.vel.y = 0.0
+    let drag = std.f32.exp(-dt*6.5)
+    t.vel = t.vel.scale(drag)
+    t.spin = t.spin.scale(std.f32.exp(-dt*9.0))
+    let goal = t.flat()
+    t.rot = t.rot.slerp(goal,1.0-std.f32.exp(-dt*11.0))
+    if t.vel.length_sq() < 0.004 && t.rot.dot(goal).abs() > 0.9998 { t.still = true }
+}
+
+/// Everything in the air moves on by one frame of the scene's own time.
+fn Game.wreckage(mut g: Game, mut w: bxr.World, eye: math.Vec3, dt: f32) {
+    // One of the warehouses is in orbit.
+    let fall = g.job.yard.p.gravity.y
+    let step = if g.fx.jumped || g.fx.clock <= 0.0 {0.0} else {haul.clamp(g.fx.passed,0.0,0.05)}
+    for i in 0..PARTS {
+        let t = g.fx.parts[i]
+        if !t.on { continue }
+        if t.still {
+            // Tyres scatter what is lying about.
+            for n in 0..g.trucks.len() {
+                let s = g.state(n)
+                if s.speed.abs() < 0.35 { continue }
+                let l = s.local(t.pos)
+                if l.x.abs() > 0.74 || l.z > 1.15 || l.z < -1.25 { continue }
+                let side = std.f32.copysign(0.8+0.5*s.speed.abs(),l.x)
+                t.vel = s.forward().scale(s.speed*0.55).add(s.rot.mul_vec3(v(side,0.0,0.0))).add(v(0.0,0.9+0.35*s.speed.abs(),0.0))
+                t.spin = v(l.z*4.0,side*3.0,-l.x*7.0)
+                t.still = false
+            }
+            if t.still { continue }
+        }
+        if step > 0.0 { t.step(step,fall) }
+        w.set_pos(t.e,t.pos)
+        w.set_rot(t.e,t.rot)
+        g.fx.parts[i] = t
+    }
+    // Dust is as bright as the light it hangs in.
+    let sun = w.env.sun_color
+    let lit = haul.clamp((sun.x+sun.y+sun.z)/5.2,0.24,1.0)
+    for i in 0..PUFFS {
+        let p = g.fx.puffs[i]
+        if p.age >= p.span { continue }
+        p.age += step
+        let k = p.age/p.span
+        let on = k > 0.0 && k < 1.0
+        w.set_shown(p.e,on)
+        if on {
+            p.vel = p.vel.scale(std.f32.exp(-step*4.2)).add(v(0.0,0.26*step,0.0))
+            p.pos = p.pos.add(p.vel.scale(step))
+            let grow = 1.0-(1.0-std.f32.min(1.0,k*3.2))*(1.0-std.f32.min(1.0,k*3.2))
+            // It clears in front of a face.
+            let to = eye.sub(p.pos)
+            let a = 0.95*(1.0-k)*std.f32.sqrt(1.0-k)*std.f32.smoothstep(0.7,2.2,to.length())
+            let size = p.size*(1.3*grow+1.1*k)
+            w.set_pos(p.e,p.pos)
+            w.set_rot(p.e,math.Quat.from_rotation_arc(math.Vec3.Y,to.normalize_or_zero()).mul(ry(p.spin+0.5*k)))
+            w.set_scale(p.e,v(size,1.0,size*0.86))
+            let r = ((p.color>>16)&255).to_f32()*lit
+            let b = ((p.color>>8)&255).to_f32()*lit
+            let c = (p.color&255).to_f32()*lit
+            w.set_color(p.e,tint((r.to_u32()<<16)|(b.to_u32()<<8)|c.to_u32(),a))
+        }
+        g.fx.puffs[i] = p
+    }
+    for i in 0..FLECKS {
+        let f = g.fx.flecks[i]
+        if f.age >= f.span { continue }
+        f.age += step
+        let on = f.age < f.span
+        w.set_shown(f.e,on)
+        if on {
+            f.vel.y += fall*(if f.paper {0.55f32} else {1.0})*step
+            if f.paper {
+                f.vel = f.vel.scale(std.f32.exp(-step*1.9))
+                f.vel.x += std.f32.sin(f.phase+f.age*5.0)*step*2.2
+            }
+            f.pos = f.pos.add(f.vel.scale(step))
+            if f.pos.y < 0.02 { f.pos.y = 0.02; f.vel = v(f.vel.x*0.5,if f.paper {0.0} else {f.vel.y*-0.4},f.vel.z*0.5) }
+            let left = 1.0-f.age/f.span
+            w.set_pos(f.e,f.pos)
+            if f.paper {
+                let size = 0.088*std.f32.min(1.0,left*5.0)
+                w.set_scale(f.e,v(size,0.003,size*0.62))
+                w.set_rot(f.e,if f.pos.y <= 0.021 {ry(f.phase)} else {ry(f.phase+f.age*3.0).mul(rx(f.age*9.0+f.phase))})
+            } else {
+                let speed = f.vel.length()
+                w.set_scale(f.e,v(0.009*left+0.002,0.02+speed*0.020,0.009*left+0.002))
+                if speed > 0.01 { w.set_rot(f.e,math.Quat.from_rotation_arc(math.Vec3.Y,f.vel.scale(1.0/speed))) }
+            }
+        }
+        g.fx.flecks[i] = f
+    }
+    // Prices keep real time, so slow motion doesn't hold them up.
+    for i in 0..TAGS {
+        if g.fx.tags[i].age >= g.fx.tags[i].span { continue }
+        g.fx.tags[i].age += dt
+        let age = g.fx.tags[i].age
+        let span = g.fx.tags[i].span
+        let on = age < span
+        g.fx.tags[i].text.show(mut w,on)
+        w.set_shown(g.fx.tags[i].plate,on)
+        w.set_shown(g.fx.tags[i].edge,on)
+        if !on { continue }
+        let at = g.fx.tags[i].at.add(v(0.0,0.42*(1.0-std.f32.exp(-age*1.8)),0.0))
+        // It hangs where the damage is, or as near to it as anyone can read.
+        let far = at.distance(eye)
+        if far > 5.0 { at = eye.add(at.sub(eye).scale(5.0/far)); far = 5.0 }
+        let pop = 1.0+0.42*std.f32.exp(-age*7.0)*std.f32.cos(age*19.0)
+        let shut = std.f32.smoothstep(0.0,0.16,span-age)
+        let zoom = g.fx.tags[i].size*haul.clamp(far,0.7,5.0)*std.f32.min(1.0,age*14.0)*pop*shut
+        // Nobody wants a bill in their face.
+        zoom *= std.f32.smoothstep(0.9,1.6,far)
+        let wide = (g.fx.tags[i].text.block.width+1.15)*zoom
+        let across = bxr.ui.facing(at,eye).mul_vec3(math.Vec3.X)
+        let seen = at.sub(eye).scale(1.0/far)
+        g.fx.tags[i].seen = seen
+        g.fx.tags[i].wide = wide/far
+        g.fx.tags[i].tall = 2.30*zoom/far
+        // Several bills at once make a list, not a pile.
+        let up: f32 = 0.0
+        for _ in 0..3u64 {
+            for j in 0..i {
+                if g.fx.tags[j].age >= g.fx.tags[j].span { continue }
+                let d = seen.sub(g.fx.tags[j].seen)
+                let room = (g.fx.tags[i].tall+g.fx.tags[j].tall)*0.5
+                if d.dot(across).abs() < (g.fx.tags[i].wide+g.fx.tags[j].wide)*0.5 && (d.y+up).abs() < room { up = room*1.02-d.y }
+            }
+        }
+        g.fx.tags[i].rise += (up*far-g.fx.tags[i].rise)*(if age < 0.05 {1.0f32} else {1.0-std.f32.exp(-dt*12.0)})
+        at.y += g.fx.tags[i].rise
+        g.fx.tags[i].seen.y += g.fx.tags[i].rise/far
+        let pose = bxr.input.Pose {pos:at,rot:bxr.ui.facing(at,eye)}
+        let front = pose.rot.mul_vec3(math.Vec3.Z)
+        g.fx.tags[i].text.place_at(mut w,bxr.input.Pose {pos:at.add(front.scale(0.003+0.030*zoom)),rot:pose.rot},std.f32.max(0.0001,zoom))
+        for n in 0..2u64 {
+            let e = if n == 0 {g.fx.tags[i].plate} else {g.fx.tags[i].edge}
+            let rim: f32 = if n == 0 {0.0} else {0.24}
+            w.set_pos(e,at.sub(front.scale(if n == 0 {0.0} else {0.10*zoom+0.006})))
+            w.set_rot(e,pose.rot)
+            w.set_scale(e,v(wide+rim*zoom,(1.95+rim)*zoom,0.05*zoom))
+        }
+    }
+}
+
+/// Wind the scene's clock on. A replay starts with a clean floor.
+fn Game.reel(mut g: Game, mut w: bxr.World, time: f32) {
+    let passed = time-g.fx.clock
+    g.fx.passed = passed
+    g.fx.jumped = passed < -0.0001 || passed > 0.5
+    g.fx.clock = time
+    if !g.fx.jumped { return }
+    for i in 0..PARTS { g.fx.parts[i].on = false; w.set_shown(g.fx.parts[i].e,false) }
+    for i in 0..PUFFS { g.fx.puffs[i].age = 9.0; w.set_shown(g.fx.puffs[i].e,false) }
+    for i in 0..FLECKS { g.fx.flecks[i].age = 9.0; w.set_shown(g.fx.flecks[i].e,false) }
+    for i in 0..TAGS {
+        g.fx.tags[i].age = 99.0
+        g.fx.tags[i].text.show(mut w,false)
+        w.set_shown(g.fx.tags[i].plate,false)
+        w.set_shown(g.fx.tags[i].edge,false)
+    }
+}
+
+/// What this frame's paperwork looks like from where the driver sits.
+fn Game.react(mut g: Game, mut w: bxr.World) {
+    let k = g.k
+    for i in 0..g.job.yard.notes.len() {
+        let n = g.job.yard.notes[i]
+        if n.amount > 0 && n.combo > 0 {
+            g.fx.bill(mut w,n.pos,n.amount.to_u64())
+        }
+        match n.kind {
+            haul.IMPACT => { if n.speed > 1.3 { g.fx.sparks(mut w,k,n.pos,if n.speed > 2.6 {14} else {7},haul.clamp(n.speed*0.30,0.4,1.2)) } }
+            haul.COLLAPSE => {
+                g.fx.sparks(mut w,k,n.pos,16,1.1)
+                let at = if n.index < g.job.yard.items.len() {g.job.yard.items[n.index].pos} else {n.pos}
+                g.fx.dust(mut w,v(at.x,0.25,at.z),1.7,0.62,14,0xcfc7ba)
+            }
+            haul.BLAST => { g.fx.dust(mut w,n.pos,2.3,0.75,18,0xb7e6a0) }
+            haul.SWEEP => {
+                for j in 0..PARTS {
+                    let t = g.fx.parts[j]
+                    // Swept is swept.
+                    if t.on && jobs.distance(t.pos,n.pos) < 2.6 { g.fx.parts[j].on = false; w.set_shown(t.e,false) }
+                }
+                g.fx.dust(mut w,v(n.pos.x,0.10,n.pos.z),0.9,0.22,4,0xcfc7ba)
+            }
+            haul.DELIVERY => {
+                if n.code != 1 { continue }
+                let score = n.amount
+                g.fx.confetti(mut w,k,v(n.pos.x,std.f32.max(0.0,n.pos.y-0.5),n.pos.z),if score > 900 {84} else {60})
+                let words = if score >= 930 {"PERFECT"} else if score >= 720 {"SIGNED FOR"} else if score >= 420 {"CLOSE ENOUGH"} else {"IT IS HERE"}
+                g.fx.cheer(mut w,n.pos.add(v(0.0,1.0,0.0)),words,if score >= 720 {0x147a45} else {0xb87408})
+            }
+            _ => {}
+        }
+    }
+}

@@ -51,6 +51,10 @@ struct Operator {
     gas: f32 = 0.0
     slide: f32 = 0.0
     twist: f32 = 0.0
+    /// The cord for new cargo: how far down, how far pulled, and that it was.
+    cord: f32 = 0.0
+    tug: f32 = 0.0
+    recall: bool = false
     sunk: [f32;3] = [0.0f32;3]
     /// Counts down to a new seat position, so the driver can look ahead first.
     reseat: f32 = 0.0
@@ -260,6 +264,15 @@ fn Game.work(mut g: Game, mut w: bxr.World, i: u64, mut c: haul.Controls, dt: f3
                 g.release(mut w,i)
             }
         }
+        RECALL => {
+            g.xr.tug = haul.clamp(g.xr.from_at[i].y-p.y,0.0,0.13)
+            if g.xr.tug > 0.062 || g.xr.since[i] > 1.0 {
+                g.xr.recall = true
+                g.xr.cue = CUE_STEP
+                g.buzz_both(mut w,0.6,60.0)
+                g.release(mut w,i)
+            }
+        }
         DUCK => { if g.xr.squeezed[i] && h.select.down && !g.xr.bare[i] { g.xr.cue = CUE_SQUEAK } }
         _ => {
             if id < TICKET { return }
@@ -271,6 +284,46 @@ fn Game.work(mut g: Game, mut w: bxr.World, i: u64, mut c: haul.Controls, dt: f3
             }
         }
     }
+}
+
+/// Only a load that is past saving can be replaced from the seat.
+fn Game.lost(g: Game) -> bool {
+    g.job.result == jobs.ACTIVE && g.job.guide.phase == jobs.REISSUE && !g.lesson.on() && !g.tape.playing && g.job.options.mode != jobs.MILLION
+}
+
+/// The view is dark. Dispatch puts the next one where the last one was.
+fn Game.resupply(mut g: Game, mut w: bxr.World) {
+    g.xr.recall = false
+    if !g.lost() { return }
+    g.job.recover(true)
+    g.nerve = Nerve {saves:g.nerve.saves}
+    for h in 0..2u64 { g.xr.grab[h] = FREE }
+    let at = g.job.guide.pos
+    g.fx.dust(mut w,v(at.x,at.y+0.15,at.z),1.0,0.30,9,0xd8cfc0)
+}
+
+/// The cord and the lamp, which only ever have bad news.
+fn Game.telltales(mut g: Game, mut w: bxr.World, eye: math.Vec3, base: math.Vec3, yaw: math.Quat, dt: f32) {
+    let left = g.xr.left
+    let kit = g.xr.cabin
+    let want = g.lost() && !g.paused && !g.xr.recall && g.job.yard.time-g.job.yard.ledger.last > 0.9
+    g.xr.cord = haul.toward(g.xr.cord,if want {1.0} else {0.0},dt*(if want {2.6f32} else {5.0}))
+    let held = g.xr.grab[0] == RECALL || g.xr.grab[1] == RECALL
+    if !held { g.xr.tug = haul.toward(g.xr.tug,0.0,dt*0.8) }
+    w.set_shown(kit.cord,g.xr.cord > 0.01)
+    if g.xr.cord > 0.01 {
+        let drop = std.f32.smoothstep(0.0,1.0,g.xr.cord)
+        w.set_pos(kit.cord,cord_grip(left,drop,g.xr.tug))
+        w.set_rot(kit.cord,rz(0.10*std.f32.sin(g.wall*2.3)*(1.0-g.xr.tug*7.0)))
+        if g.xr.cord > 0.95 && !held {
+            mark(mut w,kit.spark,base.add(yaw.mul_vec3(cord_grip(left,1.0,0.0))),eye,0.128*(1.0+0.14*std.f32.sin(g.wall*5.2)),LEMON)
+        }
+    }
+    let x = g.nerve.level
+    let blink = std.f32.fract(g.wall*(2.0+5.0*x)) < 0.55
+    let on = !g.off_duty()
+    let c: u32 = if !on {0x14201a} else if g.lost() || x > 0.62 {if blink {0xff2a2a} else {0x3a0d0d}} else if x > 0.24 {if blink {0xffa012} else {0x40280a}} else {0x2fd06c}
+    w.set_color(kit.beacon,tint(c))
 }
 
 /// Dorsal view of a thrown toy. It has a body of its own and no invoice.
@@ -449,6 +502,7 @@ fn Game.settled(g: Game, i: u64) -> [math.Vec3;25] {
         DRIVE => { goal = drive_knob(left,g.xr.gas) }
         EXTEND => { goal = extend_knob(left,g.xr.slide) }
         KEY_ID => { hold = g.xr.hold[i]; goal = key_grip(left) }
+        RECALL => { goal = cord_grip(left,g.xr.cord,g.xr.tug) }
         DOOR => { goal = door_grip(left).add(v(0.0,0.21*g.boots.bar,0.0)) }
         CHAIR => { goal = perch_knob(left,g.xr.fit).add(v(0.0,0.010,0.0)) }
         _ => {
@@ -479,6 +533,7 @@ fn Game.beside(g: Game, i: u64) -> (math.Vec3, f32) {
         EXTEND => (extend_knob(left,g.xr.slide),0.108)
         KEY_ID => (key_grip(left),0.078)
         DUCK => (shelf_spot(left),0.125)
+        RECALL => (cord_grip(left,g.xr.cord,0.0),0.150)
         DOOR => (door_grip(left),0.150)
         CHAIR => (perch_knob(left,g.xr.fit),0.105)
         _ => {
@@ -531,7 +586,7 @@ fn Game.overlay(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, c: Input, dt:
     g.sense.spot = if g.xr.cue != 0 {g.source()} else {math.Vec3.ZERO}
     let moving = if vr && c.flags&2 != 0 && !idle {if g.boots.out {g.boots.moves.vignette} else {haul.clamp(g.state(g.job.driver).speed.abs()*0.24,0.0,1.0)}} else {0.0}
     g.xr.dim = haul.toward(g.xr.dim,moving,dt*4.3)
-    g.xr.shade.step(mut w,room.to_world(f.head),if vr {g.xr.dim*0.85} else {0.0},vr && (g.xr.dark || g.boots.leap != 0),dt)
+    g.xr.shade.step(mut w,room.to_world(f.head),if vr {g.xr.dim*0.85} else {0.0},vr && (g.xr.dark || g.xr.recall || g.boots.leap != 0),dt)
     let cab = vr && c.cam == 0
     let kit = g.xr.cabin
     let out = vr && g.boots.out
@@ -601,6 +656,7 @@ fn Game.overlay(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, c: Input, dt:
             mark(mut w,kit.spark,base.add(yaw.mul_vec3(at)),eye,size*pulse,LEMON)
         }
     }
+    if cab { g.telltales(mut w,eye,base,yaw,dt) }
     if out && g.lesson.step == MOUNT && !g.lesson.clear {
         mark(mut w,kit.spark,g.state(g.job.driver).point(door_grip(left)),g.stander(f),0.17*(1.0+0.22*std.f32.sin(g.lesson.since*5.2)),LEMON)
     }

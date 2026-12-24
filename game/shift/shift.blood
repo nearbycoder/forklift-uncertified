@@ -57,6 +57,7 @@ fn Game.step(mut g: Game, mut w: bxr.World, input: [haul.Controls;2], auto: bool
     } else if g.tape.due > 0.0 {
         g.job.yard.tick([haul.Controls { brake:true };2])
     } else { return }
+    g.worry()
     for i in start..g.job.yard.notes.len() {
         let n = g.job.yard.notes[i]
         if n.combo > 0 || n.kind == haul.COLLAPSE || n.kind == haul.SPILL || n.kind == haul.FRACTURE {
@@ -106,7 +107,8 @@ fn update(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, ctrl: Input) -> Inp
     if immersive {
         if g.boots.leap != 0 && g.xr.shade.dark() >= 1.0 { g.hop(f,c) }
         g.controls(mut w,f,mut c)
-    }
+        if g.xr.recall && g.xr.shade.dark() >= 1.0 { g.resupply(mut w) }
+    } else { g.xr.recall = false }
     g.xr.fit = c.seat
     g.command(c)
     let cam = if g.presentation == 1 {4u32} else {c.cam}
@@ -131,12 +133,8 @@ fn update(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, ctrl: Input) -> Inp
         if !g.xr.steering || !immersive { c.keys[i].turn *= c.gain }
         g.lesson.limit(mut c.keys[i])
         g.special = c.keys[i].special
-        g.carry = std.f32.min(g.carry+dt*c.speed,7.0*haul.DT)
         let auto = !immersive && c.flags&1 != 0 && g.presentation == 0 && g.trucks.len() == 1
-        while g.carry >= haul.DT && !g.tape.playing {
-            g.carry -= haul.DT
-            g.step(mut w,c.keys,auto)
-        }
+        g.advance(mut w,c.keys,auto,dt*c.speed)
     }
     if !g.tape.playing { g.teach(mut w,Deed {ready:g.xr.ready,vr:immersive,at:if g.boots.out {g.stander(f)} else {math.Vec3.ZERO}},dt) }
     if !g.tape.playing { g.mingle(mut w,immersive,dt) }
@@ -162,6 +160,36 @@ fn seat(c: Input) -> math.Vec3 { v(0.0,1.53+c.seat.x,0.20+c.seat.y) }
 
 fn inside(p: math.Vec3) -> math.Vec3 {
     v(haul.clamp(p.x,-13.5,13.5),haul.clamp(p.y,0.26,8.75),haul.clamp(p.z,-19.5,19.5))
+}
+
+/// How much shelving stands between two places on the floor, in steps of the way.
+fn Game.shelving(g: Game, eye: math.Vec3, aim: math.Vec3) -> u32 {
+    let n: u32 = 0
+    for o in g.job.yard.items {
+        if !o.active || o.kind != haul.RACK && o.kind != haul.TRAILER { continue }
+        for i in 0..16u64 {
+            let l = ry(-o.yaw).mul_vec3(eye.lerp(aim,i.to_f32()/18.0).sub(o.pos))
+            // Whoever is watching wants some room of their own.
+            let room = std.f32.max(0.10,0.65-0.10*i.to_f32())
+            if l.x.abs() < o.size.x*0.5+room && l.z.abs() < o.size.z*0.5+room { n += if i < 2 {20u32} else {1} }
+        }
+    }
+    n
+}
+
+/// A seat in the stands with something to see, as near to the one asked for as there is.
+fn Game.stand(g: Game, aim: math.Vec3, side: f32, back: f32, high: f32) -> math.Vec3 {
+    let best = math.Vec3.ZERO
+    let least: f32 = 1.0e9
+    for i in 0..12u64 {
+        let turn = ((i+1)/2).to_f32()*(if i%2 == 0 {0.5236f32} else {-0.5236})
+        let eye = inside(aim.add(ry(side+turn).mul_vec3(v(0.0,0.0,back))))
+        eye.y = high
+        let near = std.f32.max(0.0,3.0-jobs.distance(eye,aim))
+        let cost = g.shelving(eye,aim).to_f32()+near*6.0+turn.abs()*0.4
+        if cost < least { least = cost; best = eye }
+    }
+    best
 }
 
 fn Game.lens(g: Game, c: Input, immersive: bool) -> bxr.input.Pose {
@@ -192,8 +220,7 @@ fn Game.lens(g: Game, c: Input, immersive: bool) -> bxr.input.Pose {
             let aim = g.tape.focus
             let side = [0.9f32,2.6,-1.7][view.to_u64()]
             let back: f32 = if view == 2 {4.2} else {5.0}
-            let eye = inside(aim.add(ry(side).mul_vec3(v(0.0,0.0,back))))
-            eye.y = if view == 2 {3.6} else {1.75}
+            let eye = g.stand(aim,side,back,if view == 2 {3.6} else {1.75})
             let d = aim.sub(eye)
             return bxr.input.Pose {pos:eye,rot:ry(bxr.input.heading_of(d))}
         }

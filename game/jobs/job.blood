@@ -166,7 +166,7 @@ pub fn freight(id: u32) -> haul.Freight {
     let info = goods.spec(id)
     haul.Freight {
         id, size: point(info.width, info.height, info.depth), kg: info.mass, friction: info.friction
-        offset: info.offset, weak: info.fragility, value: info.cost, material: info.material
+        offset: info.offset, weak: info.fragility, value: info.cost, material: info.material, color: info.color
         bounce: if info.material == 4 { 0.38 } else if info.material == 6 { 0.22 } else { 0.029 }
     }
 }

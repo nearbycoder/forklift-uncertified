@@ -101,6 +101,7 @@ export function explain(id,s) {
     case 14:return ['Seat handle','Hold it and push: up, down, closer, further.'];
     case 15:return ['Loose stock','Squeeze to pick it up. Swing and let go to throw.'];
     case 16:return ['Your truck','Grab the yellow bar to climb in.'];
+    case 17:return ['New cargo','Pull it down. Another load, $150, no lecture.'];
     case 12:return ['Morale duck','Squeeze. Throw. It always comes back.'];
   }
   return null;

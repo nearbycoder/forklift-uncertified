@@ -3,7 +3,7 @@
 // and is heard from wherever the head is. The echo is a filter worked out from
 // the size of the hall; it only ever colours those effects.
 export const horns=['horn','duck','airhorn','bike'];
-const files=[...horns,'wood','glass','spill','rack','bell','room','motor','motor2','electric','pump','jet','switch','reverse'];
+const files=[...horns,'wood','glass','spill','rack','bell','room','motor','motor2','electric','pump','jet','switch','reverse','clink','creak'];
 const clip=name=>new URL('../sfx/'+name+'.mp3',import.meta.url);
 const clamp=(x,lo=0,hi=1)=>Math.max(lo,Math.min(hi,x));
 const HALL=[28,10,40];
@@ -180,7 +180,7 @@ export class Soundscape {
     for(const {voice} of [...this.loops.values(),...this.shots]) voice.stop();
     this.loops.clear();this.shots.clear();this.latest.clear();
     this.wasHorn=this.reversing=this.wasJet=this.wasReplay=false;
-    this.lastTape=0;this.history.length=0;this.wasBanks=0;this.wasLever=0;
+    this.lastTape=0;this.history.length=0;this.wasBanks=0;this.wasRecall=0;this.wasSaves=0;this.wasLever=0;
     this.lastLights=undefined;
   }
   silence(room=false) {
@@ -235,6 +235,10 @@ export class Soundscape {
     this.wasBanks=s.banks;
     const hand=this.ear.map((x,i)=>x+turn([s.earI,s.earJ,s.earK,s.earW],[0,-.1,-.6])[i]);
     if(s.social===1){this.play('wood',.75,1.85,hand,{gap:0});this.play('bell',.18,1.5,hand)}
+    if(s.recall&&!this.wasRecall){const cord=onTruck(s,[0,1.66,-.285]);this.play('switch',.45,.55,cord,{gap:0});this.play('bell',.34,.66,cord,{gap:0})}
+    this.wasRecall=s.recall;
+    if(s.saves>(this.wasSaves??0))this.play('bell',.36,1.42,onTruck(s,[0,1.7,-1.5]),{gap:0});
+    this.wasSaves=s.saves;
     if(s.social===2)this.play('bell',.7,1.18,hand,{gap:0});
   }
   step(s,catalog) {
@@ -261,6 +265,11 @@ export class Soundscape {
     this.loop('electric',electric?.31*work:0,(.7+work*.57)*rate,on('battery'));
     this.loop('pump',pump*.52*quiet,(.88+Math.min(1,s.load/1800)*.23+pump*.15)*rate,on('mast'));
     this.loop('tyres',clamp(speed*.055,0,.26)*quiet,(.8+speed*.10)*rate,{...on('tyres'),file:'room',dull:640,from:2});
+    // A load that is about to leave says so first: glass chatters, everything else creaks.
+    const nerve=s.nerve>.05?s.nerve:0,brittle=[1,2,3].includes(catalog?.[s.cargo]?.material);
+    const there={at:[s.px,s.py+.7,s.pz],far:true,dull:9000+9000*nerve};
+    this.loop('clink',brittle?.10*nerve+.62*nerve*nerve:.12*nerve*nerve,(.86+.34*nerve)*rate,there);
+    this.loop('creak',brittle?.16*nerve:.12*nerve+.60*nerve*nerve,(.80+.42*nerve)*rate,there);
     this.reach=s.reach;
     if(s.speed<-.23) {
       this.loop('reverse',.26*quiet,rate,on('alarm'));

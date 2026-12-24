@@ -48,16 +48,42 @@ fn dark_site(site: u32) -> bool {
     site == 8 || site == 12 || site == 18 || site == 20 || site == 21 || site == 23
 }
 
+/// The hour at which each site opens. It costs nothing to draw: the same sun, somewhere else.
+@derive(Copy)
+struct Hour { sun: math.Vec3, light: math.Vec3, sky: math.Vec3 }
+
+fn hour(site: u32) -> Hour {
+    let morning = Hour { sun: v(-0.46,-0.84,-0.31), light: v(2.55,2.08,1.40), sky: math.Vec3.ONE }
+    let early = Hour { sun: v(0.60,-0.72,-0.35), light: v(3.05,1.96,1.02), sky: v(0.96,0.91,0.90) }
+    let noon = Hour { sun: v(-0.15,-0.97,-0.19), light: v(2.80,2.62,2.20), sky: v(1.08,1.08,1.06) }
+    let evening = Hour { sun: v(-0.65,-0.66,0.37), light: v(3.55,1.72,0.66), sky: v(1.02,0.82,0.74) }
+    let overcast = Hour { sun: v(-0.20,-0.95,0.24), light: v(1.05,1.12,1.24), sky: v(1.24,1.27,1.30) }
+    let winter = Hour { sun: v(0.65,-0.67,-0.36), light: v(2.05,2.30,2.70), sky: v(0.98,1.08,1.20) }
+    let storm = Hour { sun: v(0.30,-0.92,0.26), light: v(0.74,0.86,1.06), sky: v(0.80,0.88,0.98) }
+    match site {
+        2 | 6 | 9 => early
+        4 | 11 | 17 => noon
+        3 | 10 | 14 => evening
+        1 | 7 | 15 => overcast
+        16 => winter
+        13 | 19 => storm
+        // The top floor and the wedding both booked the sunset.
+        5 | 22 => Hour { sun: v(0.66,-0.64,0.39), light: v(3.40,1.52,1.02), sky: v(1.08,0.84,0.94) }
+        _ => morning
+    }
+}
+
 priv fn environment(site: u32, night: bool, blackout: bool) -> bxr.Env {
     let c = scheme(site).sky
     let hue = v((c>>16).to_f32(), ((c>>8)&255).to_f32(), (c&255).to_f32()).scale(1.0/255.0)
+    let now = hour(site)
     let env = bxr.Env {
-        sun_dir: v(-0.46,-0.84,-0.31)
+        sun_dir: now.sun.normalize_or_zero()
         // Warm through the glass, cool everywhere it doesn't reach.
-        sun_color: v(2.55,2.08,1.40).add(hue.scale(0.24))
-        sky_top: v(0.36,0.43,0.54).add(hue.scale(0.25))
-        sky_horizon: v(0.58,0.62,0.72).add(hue.scale(0.20))
-        sky_ground: v(0.25,0.24,0.25).add(hue.scale(0.13))
+        sun_color: now.light.add(hue.scale(0.24))
+        sky_top: v(0.36,0.43,0.54).add(hue.scale(0.25)).mul(now.sky)
+        sky_horizon: v(0.58,0.62,0.72).add(hue.scale(0.20)).mul(now.sky)
+        sky_ground: v(0.25,0.24,0.25).add(hue.scale(0.13)).mul(now.sky)
         fog_start: 19.0, fog_end: 112.0
     }
     if night || dark_site(site) {

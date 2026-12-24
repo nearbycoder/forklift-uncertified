@@ -64,7 +64,9 @@ fn Game.mingle(mut g: Game, mut w: bxr.World, vr: bool, dt: f32) {
     if t.rung > 6.0 { t.dings = 0 }
     if vr && !t.greeted && g.wall > 1.5 { t.greeted = true; t.wave = 2.6 }
     for n in g.job.yard.notes {
-        if n.kind == haul.DELIVERY { t.nod = 1.7; t.stare = 0.0; continue }
+        if n.kind == haul.DELIVERY { t.nod = 1.7; t.stare = 0.0; if n.code == 1 { t.wave = 2.2; t.fright = 0.0 }; continue }
+        // That was the one they were waiting for.
+        if n.kind == haul.FRACTURE && g.job.index < g.job.tasks.len() && n.index == g.job.tasks[g.job.index].stock { t.shake = 2.6 }
         let loud = n.kind == haul.COLLAPSE || n.kind == haul.FRACTURE || n.kind == haul.SPILL || n.kind == haul.BLAST
         if !loud && !(n.kind == haul.IMPACT && n.speed > 1.6) { continue }
         let far = n.pos.distance(face)

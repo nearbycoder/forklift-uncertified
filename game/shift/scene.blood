@@ -8,6 +8,8 @@ struct Rendered {
     shadow: bxr.Entity
     casts: bool
     ticks: u64
+    /// Whether it was in one piece a frame ago.
+    whole: bool = false
 }
 
 @derive(Copy)
@@ -38,6 +40,11 @@ struct Game {
     boots: Boots
     sense: Sense = Sense {}
     staff: Staff = Staff {}
+    fx: Wreck
+    tempo: Tempo = Tempo {}
+    nerve: Nerve = Nerve {}
+    /// How long the pallet to pick up has been lying still.
+    settled: f32 = 0.0
     /// Seconds since this shift was loaded, with the key on or off.
     wall: f32 = 0.0
     camera: u32 = 0
@@ -106,6 +113,7 @@ fn setup(mut w: bxr.World, options: jobs.Options, style: fleet.Style, presentati
         xr: operator(mut w,k,style.left,uniform,haul.model(j.options.vehicle).reach > 0.0)
         lesson: Lesson { step: if options.drill {SETTLE} else {0} }
         boots: boots(mut w,k)
+        fx: wreck(mut w,k)
     }
     if options.drill {
         // Something to throw, once everything else has been learned.
@@ -208,18 +216,36 @@ fn Game.create_items(mut g: Game, mut w: bxr.World) {
     }
 }
 
-fn Game.state(g: Game, i: u64) -> haul.State {
+/// Where the solver has the truck, which is what the page is told.
+fn Game.truth(g: Game, i: u64) -> haul.State {
     if g.tape.playing { g.tape.state(i) } else { g.job.yard.trucks[i].s }
+}
+
+/// Where the truck is drawn, and everything that rides on it.
+fn Game.state(g: Game, i: u64) -> haul.State {
+    if g.tape.playing { g.tape.state(i) } else { g.tempo.truck(i,g.job.yard.trucks[i].s) }
 }
 
 fn Game.objects(mut g: Game, mut w: bxr.World, time: f32) {
     g.create_items(mut w)
     let tape = g.tape.playing
+    // The load on the forks shows its nerves.
+    let nervous = if !tape && g.nerve.level > 0.05 && g.job.index < g.job.tasks.len() {g.job.tasks[g.job.index].stock} else {haul.NONE}
     for i in 0..g.manifest.len() {
         let view = g.manifest[i]
         let o = g.job.yard.items[i]
-        let p = if tape { g.tape.item(i) } else { haul.Sample { pos:o.pos,rot:o.rot,active:o.active,scale:o.dent } }
+        let p = if tape { g.tape.item(i) } else {
+            let at = g.tempo.item(i,Still {pos:o.pos,rot:o.rot})
+            haul.Sample { pos:at.pos,rot:at.rot,active:o.active,scale:o.dent }
+        }
         w.set_shown(view.root,p.active)
+        if view.whole != p.active {
+            g.manifest[i].whole = p.active
+            if !p.active && !g.fx.jumped && (o.kind == haul.STOCK || o.kind == haul.SKID) && (tape || o.broken || g.job.options.mode != jobs.BUILDER) {
+                g.fx.smash(mut w,g.k,view.root,o)
+                if tape { g.fx.bill(mut w,w.world_pos(view.root),o.spec.value.to_u64()) }
+            }
+        }
         if view.casts {
             let below = if o.kind == haul.SKID || o.kind == haul.RACK { 0.0 } else { o.size.y*0.5 }
             let visible = p.active && p.pos.y - below < 1.33
@@ -236,6 +262,10 @@ fn Game.objects(mut g: Game, mut w: bxr.World, time: f32) {
             let squish = p.scale + (bump+gel)*std.f32.sin(time*15.0+i.to_f32())
             w.set_scale(view.root,v(1.0+squish*0.29,1.0-squish,1.0+squish*0.31))
             p.pos.y -= o.size.y*0.5*squish
+        }
+        if i == nervous {
+            let x = g.nerve.level*g.nerve.level*0.030
+            p.rot = p.rot.mul(rz(x*std.f32.sin(time*41.0))).mul(rx(x*0.8*std.f32.sin(time*33.0+1.0)))
         }
         if o.kind == haul.BELT {
             let travel = if tape { p.scale } else { o.travel }
@@ -263,17 +293,20 @@ fn Game.debris(mut g: Game, mut w: bxr.World) {
         if i >= n { w.set_shown(e,false); continue }
         let d = if tape { g.tape.chip(i) } else {
             let b = g.job.yard.fragments[i]
-            haul.Chip { pose:haul.Sample { pos:b.pos,rot:b.rot,active:b.active },size:b.size,kind:b.kind,color:b.color,id:b.id }
+            let at = g.tempo.chip(i,Still {pos:b.pos,rot:b.rot,id:b.id})
+            haul.Chip { pose:haul.Sample { pos:at.pos,rot:at.rot,active:b.active },size:b.size,kind:b.kind,color:b.color,id:b.id }
         }
         w.set_shown(e,d.pose.active)
         if !d.pose.active { continue }
         let glass = d.kind == 1 || d.kind == 3
+        let china = d.kind == 2 || d.kind == 5
         let steel = d.kind == 9
         let ball = d.kind == 7 || d.kind == 4 || d.kind == 6
-        w.set_look(e,if ball {k.round} else {k.cube},if steel {k.steel} else if glass {k.glass} else {k.paint})
+        w.set_look(e,if ball {k.round} else if glass || china {k.shard} else {k.cube},if steel {k.steel} else if glass || china {k.chip} else {k.paint})
         w.set_pos(e,d.pose.pos)
-        w.set_rot(e,d.pose.rot)
-        w.set_scale(e,d.size)
+        // A shard is thin along its own Z, and the body that carries it along Y.
+        w.set_rot(e,if glass || china {d.pose.rot.mul(rx(1.571))} else {d.pose.rot})
+        w.set_scale(e,if glass || china {v(d.size.x*1.5,d.size.z*1.2,d.size.y*2.0)} else {d.size})
         w.set_color(e,tint(d.color))
     }
     let count = if tape { g.tape.frames[j].drops.len() } else { g.job.yard.fluid.count() }
@@ -306,14 +339,18 @@ fn locate(mut w: bxr.World, m: Beacon, on: bool, pos: math.Vec3, height: f32, ti
 
 fn Game.render(mut g: Game, mut w: bxr.World, c: Input, vr: bool, dt: f32) {
     let studio = g.presentation == 1
-    let time = if g.tape.playing { g.tape.frames[g.tape.index()].clock } else if studio { c.clock } else { g.job.yard.time }
+    let time = if g.tape.playing { g.tape.frames[g.tape.index()].clock } else if studio { c.clock } else { g.job.yard.time+g.tempo.lead*haul.DT }
     if !studio {
         // With the key off the truck stops. The warehouse doesn't.
         let live = vr && !g.tape.playing
         g.halls[0].animate(mut w,if live {g.wall} else {time},!g.job.yard.power)
         if vr { g.halls[0].wake(mut w,g.wall/2.7) }
+        g.reel(mut w,time)
         g.objects(mut w,time)
         g.debris(mut w)
+        if !g.tape.playing { g.react(mut w) }
+        g.fret(mut w,vr,dt)
+        g.wreckage(mut w,g.sense.ear.pos,dt)
         if g.workers.len()>0 {
             let since = time-g.job.yard.ledger.last
             let alarm = if live { g.staff.fright } else if since>=0.0 { haul.clamp(2.7-since,0.0,1.0) } else { 0.0f32 }
@@ -326,7 +363,15 @@ fn Game.render(mut g: Game, mut w: bxr.World, c: Input, vr: bool, dt: f32) {
     let t = g.job.guide
     // Orientation shows one place at a time, and only once it matters.
     let early = g.lesson.on() && g.lesson.step < ENTER
-    let pick = active && current && !early && (t.phase == jobs.APPROACH || t.phase == jobs.RAISE || t.phase == jobs.WAIT)
+    // It marks a pallet that is waiting, not one on its way to the floor.
+    let calm = true
+    if current {
+        let o = g.job.yard.items[g.job.tasks[g.job.index].skid]
+        calm = o.drift.length() < 0.30 && o.rot.mul_vec3(math.Vec3.Y).y > 0.94
+    }
+    g.settled = if calm {g.settled+dt} else {0.0}
+    let landed = g.settled > 0.35 || current && !g.job.tasks[g.job.index].lifted
+    let pick = active && current && landed && !early && (t.phase == jobs.APPROACH || t.phase == jobs.RAISE || t.phase == jobs.WAIT)
     let lift = if pick { g.job.yard.items[g.job.tasks[g.job.index].stock].size.y + 0.64 } else { 0.0 }
     let driver = g.state(g.job.driver).pos
     locate(mut w,g.pick,pick,t.pos,lift,time,driver)

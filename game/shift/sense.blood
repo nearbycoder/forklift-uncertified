@@ -169,7 +169,8 @@ fn Game.sway(mut g: Game, mut w: bxr.World, dt: f32) {
             if g.xr.near[h] == FREE && tree.speed.length() > 1.4 && g.sense.busy[h] <= 0.0 { g.buzz(mut w,h.to_u32(),0.12,9.0) }
         }
     }
-    tree.swing(mut w,push,dt)
+    // Air drags on cardboard. It leans into a stop rather than looping the loop.
+    tree.swing(mut w,push.scale(0.5),dt)
     g.xr.cabin.tree = tree
     let tag = g.xr.cabin.tag
     tag.swing(mut w,push.scale(0.55),dt)

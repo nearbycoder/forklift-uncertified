@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 import {sites} from '../content/dispatch.mjs';
 import {empty,shiftOptions} from '../web/game/progress.mjs';
-import {Shift,modes,outcomes} from '../web/game/simulation.mjs';
+import {Shift,controls,modes,outcomes} from '../web/game/simulation.mjs';
 
 const wasm=await WebAssembly.compile(readFileSync(new URL('../web/shift.wasm',import.meta.url)));
 const json=f=>JSON.parse(readFileSync(new URL('../content/'+f,import.meta.url)));
@@ -25,6 +25,29 @@ test('frame rate does not change the outcome',()=>{
   const at=hz=>{const g=new Shift(wasm,{...wreck});g.players[0].gas=1;for(let i=0;i<hz*3;i++)g.flat(1/hz);const s={...g.state};g.free();return s};
   const a=at(90),b=at(30);
   assert.ok(Math.abs(a.z-b.z)<.02,`${a.z} and ${b.z}`);assert.equal(a.gross,b.gross);
+});
+
+test('slow motion slows the warehouse, never the picture',()=>{
+  const g=new Shift(wasm,{...wreck}),at=[];g.players[0].gas=1;
+  for(let i=0;i<360;i++){const s=g.flat(1/90);at.push([s.time,s.earX,s.earZ])}g.free();
+  const step=at.slice(1).map((p,i)=>Math.hypot(p[1]-at[i][1],p[2]-at[i][2])),from=at.findIndex((p,i)=>i&&p[0]===at[i-1][0]);
+  assert.ok(from>0,'Something expensive broke');
+  assert.ok(at[from+60][0]-at[from][0]<.32,'Two thirds of a second takes under a third');
+  assert.ok(at.at(-1)[0]-at.at(-91)[0]>.95,'Back to full speed afterwards');
+  // Physics steps now arrive every third frame. The view still moves on every one.
+  const slow=step.slice(from+14,from+50);
+  assert.ok(Math.min(...slow)>.8*Math.max(...slow),`Frames moved ${Math.min(...slow)} to ${Math.max(...slow)} m`);
+});
+
+test('a load that nearly leaves is felt coming, and paid for if it stays',()=>{
+  const g=new Shift(wasm,{mode:modes.career,surprises:false}),p=g.players[0],s=g.flat(0);
+  const go=(input,frames,done=()=>false)=>{Object.assign(p,controls(),input);let peak=0;for(let i=0;i<frames&&!done();i++){g.flat(1/90);peak=Math.max(peak,s.nerve)}return peak};
+  assert.equal(go({gas:1},900,()=>s.phase===1),0,'Nothing to lose yet');
+  go({},45);go({rise:1},900,()=>s.lift>1.5);go({},90);
+  assert.ok(s.nerve<.2,'Sitting still is calm');assert.equal(s.lifted,1);
+  const bonus=s.bonus;assert.ok(go({gas:-1,turn:-1},190)<.7);assert.ok(go({gas:1,turn:1},60)>.72,'A hard reversal is not');
+  go({gas:.3},300);
+  assert.equal(s.saves,1);assert.ok(s.bonus>=bonus+40);assert.equal(s.gross,0);assert.ok(s.nerve<.2);g.free();
 });
 
 test('every vehicle boots, drives and lifts within its mast',()=>{

@@ -13,6 +13,8 @@ A first-person forklift game about moving a $2.7 million vase with a machine you
 ## What's in it
 
 - **Real load physics.** Forks slide into pallets, tall loads tip, racks fold, and glass breaks into pieces you then have to drive around.
+- **Loads that warn you.** Corner too hard and the glass chatters, the controllers rattle and a lamp goes red. Catch it in time and you're paid for the save.
+- **Breakage worth watching.** Cargo comes apart into its own pieces, the bill hangs in the air, and the expensive ones go by in slow motion.
 - **24 warehouses**, from a china showroom to a low-gravity freight deck. Each has its own contract and its own way to go wrong.
 - **288 shipments** with their own weight, balance, grip and breaking point. One is a tank of live fish.
 - **13 forklifts**, including a rocket truck, a magnet truck and a pallet jack. Paint them, tune them, and put a duck in the horn.
@@ -20,6 +22,7 @@ A first-person forklift game about moving a $2.7 million vase with a machine you
 - **Accident replays** with slow motion, four camera angles, an itemized claim, and screenshots and clips you can save.
 - **A career**: nine ranks, sixteen badges, claims coverage, a cleanup crew and eight colleagues with opinions.
 - **VR without menus.** Turn the key, smack the horn, pull the levers, and drop job tickets in a time clock. Controllers and bare hands both work.
+- **Another go in seconds.** A ruined load drops a red cord from the roof of the cab. Pull it and the next one is waiting.
 - **Get out and walk.** Lift the safety bar, climb down and explore the warehouse on foot. Pick things up. Throw them.
 - **A cab that fits you.** Hold your hands out and squeeze, and the seat and arm reach adjust to match. Your height, handedness, turning and walking speed are settings too.
 - **An orientation that starts from nothing.** You get one instruction at a time, and the next waits until you've done it.
@@ -34,7 +37,7 @@ The game is complete and playable on the web. What has and hasn't been checked:
 | --- | --- |
 | Desktop Chrome | Played from start to finish by automated tests, including all 24 career contracts at the physics level. |
 | Phones | Layout and touch driving tested in Chrome's phone emulation. |
-| Quest 3, Quest 3S, Android XR | The whole orientation, seat fitting, walking, throwing and job tickets are tested with controllers in a WebXR emulator. Bare hands are tested through the first steps. **Not yet tried on a physical headset**, so frame rate and comfort are unknown. The game asks for 90 Hz. [Reports are welcome.](https://github.com/nearbycoder/forklift-uncertified/issues) |
+| Quest 3, Quest 3S, Android XR | The whole orientation, seat fitting, walking, throwing and job tickets are tested with controllers in a WebXR emulator. Bare hands are tested through the first steps and replacing a load. **Not yet tried on a physical headset**, so frame rate and comfort are unknown. The game asks for 90 Hz. [Reports are welcome.](https://github.com/nearbycoder/forklift-uncertified/issues) |
 | Native headset app | Not playable. [The investigation](docs/native.md) has a tested arm64 game library and an OpenXR probe. |
 
 This is a video game. It teaches nothing about operating a real forklift.
@@ -69,7 +72,7 @@ npm test
 
 ## How it works
 
-One Blood program holds the physics, rules, cameras and 3D scene. It compiles to a 1.7 MB WebAssembly file. Plain JavaScript modules feed it input, draw what it returns with WebGL 2, and handle menus, sound and saves. There is no bundler and no other game engine.
+One Blood program holds the physics, rules, cameras and 3D scene. It compiles to a 1.9 MB WebAssembly file. Plain JavaScript modules feed it input, draw what it returns with WebGL 2, and handle menus, sound and saves. There is no bundler and no other game engine.
 
 | Path | Contents |
 | --- | --- |

@@ -29,6 +29,9 @@ Inside `game/shift`:
 | `boots.blood` | Climbing out, walking, carrying, throwing and fitting the seat |
 | `sense.blood` | What the controllers make you feel, where your ears are, and the things that swing in the cab |
 | `staff.blood` | The colleague at the desk: where they look, waves, high fives and the bell |
+| `nerve.blood` | How close the load is to leaving, and what the driver, the controllers and the colleague do about it |
+| `wreck.blood` | What breakage looks like: parts, shards, dust, sparks, confetti and price tags |
+| `tempo.blood` | Slow motion |
 | `bridge.blood` | Telemetry for the page |
 
 ## The page
@@ -47,6 +50,8 @@ Inside `game/shift`:
 - **There is no headset menu.** A new choice in VR is a ticket, a control or a place to walk to.
 - **Sunlight through the roof is arithmetic,** not a shadow map. `daylight()` in `web/host/gl/shaders.js` finds where the sun's ray to a point crossed the roof and whether there was a pane there. The panes come from `env.glass` in `hall.blood` and have to match the ones that are modeled.
 - **Haptics go through `Game.buzz`,** never straight to the controller, so a knock isn't cut short by the engine's hum.
+- **What `wreck.blood` draws never pushes on anything.** The physics has its own fragments. That's why a replay can throw the parts again.
+- **A physics step is always 1/90 of a second.** Slow motion spaces the steps out, and `Game.state` draws the truck between them. Ask `Game.truth` for where it really is.
 - **Units** are meters, kilograms and seconds. Forward is −Z. The cab's origin is on the floor.
 - **The replay is a recording of poses,** so it shows what happened, not a second simulation of it.
 - **The same seed and the same input play out the same way.** The route tests depend on it.

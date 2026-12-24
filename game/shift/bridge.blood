@@ -76,7 +76,7 @@ fn vector(mut a: [f32], i: u64, p: math.Vec3) {
 
 fn report(g: Game, mut a: [f32], dropped: u64) {
     let j = g.job.guide
-    let s = g.state(g.job.driver)
+    let s = g.truth(g.job.driver)
     let task = g.job.index
     let t = g.tape.playing
     let current = task < g.job.tasks.len()
@@ -164,7 +164,7 @@ fn report(g: Game, mut a: [f32], dropped: u64) {
     a[k+86] = g.job.yard.trucks[g.job.driver].spec.height
     a[k+87] = if current { g.job.tasks[task].settle } else { 0.0 }
     vector(mut a, k + 88, s.forks())
-    if g.job.yard.trucks.len() > 1 { vector(mut a, k + 91, g.state(1 - g.job.driver).pos) }
+    if g.job.yard.trucks.len() > 1 { vector(mut a, k + 91, g.truth(1 - g.job.driver).pos) }
     a[k+94] = g.job.yard.ledger.last
     a[k+95] = g.xr.action.to_f32()
     a[k+96] = if t { g.tape.frames[g.tape.index()].clock } else { g.job.yard.time }
@@ -213,6 +213,9 @@ fn report(g: Game, mut a: [f32], dropped: u64) {
     a[1082] = g.sense.knock
     a[1083] = g.staff.did.to_f32()
     a[1084] = if g.halls.len() > 0 {g.halls[0].banks.to_f32()} else {0.0}
+    a[1085] = if t || g.paused {0.0} else {g.nerve.level}
+    a[1086] = flag(g.xr.cord > 0.5)
+    a[1087] = g.nerve.saves.to_f32()
     let n = std.num.min(g.job.yard.items.len(), 400u64)
     a[2080] = n.to_f32()
     for i in 0..n {

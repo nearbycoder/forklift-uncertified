@@ -311,8 +311,11 @@ fn Game.afoot(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, mut c: Input, d
         let before = g.xr.near[i]
         let hand = if g.xr.bare[i] {place.point_to_world(h.pinch_point)} else {palm.pos}
         let b = g.rummage(hand,aim)
-        // The other hand has it. Taking it over means touching it.
-        if b.far && b.body.is_some() && b.body == g.boots.load[1-i] { b = Find {} }
+        // The other hand has it. Taking it over means touching it, or nearly:
+        // what hangs from a hand is never quite still.
+        if b.far && b.body.is_some() && b.body == g.boots.load[1-i] {
+            if outside(hand,b.centre,b.rot,b.size) < 0.20 { b.far = false } else { b = Find {} }
+        }
         let id = if b.body.is_some() {FREIGHT} else {FREE}
         let cab: u64 = 0
         for n in 0..g.job.yard.trucks.len() {

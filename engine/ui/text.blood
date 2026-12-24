@@ -278,8 +278,9 @@ pub fn Text.set(mut t: Text, mut w: bxr.World, s: str) {
     t.commit(mut w)
 }
 
-/// Shows `prefix` and then a whole number, without building a string.
-pub fn Text.set_int(mut t: Text, mut w: bxr.World, prefix: str, n: i64) {
+/// Shows `prefix` and then a whole number, without building a string. `grouped` puts a comma
+/// between thousands.
+pub fn Text.set_int(mut t: Text, mut w: bxr.World, prefix: str, n: i64, grouped: bool = false) {
     let bytes: [u8] = prefix
     t.next.clear()
     for i in 0..bytes.len() { t.next.push(bytes[i]) }
@@ -297,6 +298,7 @@ pub fn Text.set_int(mut t: Text, mut w: bxr.World, prefix: str, n: i64) {
     while count > 0 {
         count -= 1
         t.next.push(digits[count])
+        if grouped && count > 0 && count % 3 == 0 { t.next.push(44) }
     }
     t.commit(mut w)
 }

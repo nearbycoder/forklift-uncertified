@@ -29,6 +29,8 @@ pub struct Freight {
     pub weak: f32 = 2.8
     pub material: u32 = 0
     pub id: u32 = 0
+    /// 0xRRGGBB, for whatever is left of it.
+    pub color: u32 = 0xf6ae36
 }
 
 /// A hidden off-centre ballast piece changes both the centre of mass and
