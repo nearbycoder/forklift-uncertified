@@ -1,0 +1,28 @@
+# Testing and performance
+
+| Command | What it checks |
+| --- | --- |
+| `npm test` | Saves, pay, content, simulation and input mapping. Takes seconds. |
+| `node --test tests/routes.mjs` | All 24 contracts and every shift type can be finished by driving |
+| `npm run test:blood` | Physics, fluid, rules and models. Needs Blood. |
+| `npm run test:browser` | The website, desktop play, phone layout and VR in real Chrome |
+
+Set `CHROME_BIN` if Chrome isn't found. For the website and desktop tests, `DIST=1` uses the built site and `ORIGIN=https://…` a published copy.
+
+## VR
+
+[`tests/browser/headset.mjs`](../tests/browser/headset.mjs) is a person in Meta's [IWER](https://github.com/meta-quest/immersive-web-emulation-runtime) emulator. It moves a head and hands through the cab. The tests cover all of Orientation with controllers and the first steps with bare hands, then seat fitting, walking, teleporting, throwing and tickets. The yard tests run in both hand layouts.
+
+**Nobody has played this on a physical headset yet.** An emulator can't tell you about frame rate, comfort, tracking loss or how a lever feels. If you have a headset, this is the most useful thing you can do:
+
+1. Open the game in the headset browser and finish Orientation, once with controllers and once with bare hands.
+2. Note anything you couldn't reach, read or understand.
+3. Drive a busy site, such as Destruction, for five minutes. Note stutter and any discomfort.
+4. Walk around, turn, teleport and throw something.
+5. [Open an issue](https://github.com/nearbycoder/forklift-uncertified/issues) with the headset, browser version and what happened.
+
+## Performance
+
+The game asks for 90 Hz. In the emulator, a Destruction shift takes about 100–220 draw calls and 125,000–215,000 triangles per frame. Those counts carry over to a headset. Desktop frame rates don't.
+
+If it runs slowly, lower the quality setting.

@@ -19,7 +19,10 @@ A first-person forklift game about moving a $2.7 million vase with a machine you
 - **13 shift types**: Career, Precision, Destruction, Pallet Puzzle, Rush Hour, Warehouse Jenga, Million-Dollar Delivery, Forklift Olympics, Night Shift, Sandbox, ASMR, two-player Cooperative Chaos and a Daily Shift that's the same for everyone.
 - **Accident replays** with slow motion, four camera angles, an itemized claim, and screenshots and clips you can save.
 - **A career**: nine ranks, sixteen badges, claims coverage, a cleanup crew and eight colleagues with opinions.
-- **A full VR cab.** Grip the wheel and levers with controllers or bare hands, or use the sticks. Seat, reach, handedness and motion vignette all adjust.
+- **VR without menus.** Turn the key, smack the horn, pull the levers, and drop job tickets in a time clock. Controllers and bare hands both work.
+- **Get out and walk.** Lift the safety bar, climb down and explore the warehouse on foot. Pick things up. Throw them.
+- **A cab that fits you.** Hold your hands out and squeeze, and the seat and arm reach adjust to match. Your height, handedness, turning and walking speed are settings too.
+- **An orientation that starts from nothing.** You get one instruction at a time, and the next waits until you've done it.
 
 Progress is saved in your browser. There are no accounts, ads, analytics or purchases.
 
@@ -31,7 +34,7 @@ The game is complete and playable on the web. What has and hasn't been checked:
 | --- | --- |
 | Desktop Chrome | Played from start to finish by automated tests, including all 24 career contracts at the physics level. |
 | Phones | Layout and touch driving tested in Chrome's phone emulation. |
-| Quest 3, Quest 3S, Android XR | Entering VR, driving by hand, and menus tested in a WebXR emulator. **Not yet tried on a physical headset**, so frame rate and comfort are unknown. The game asks for 90 Hz. [Reports are welcome.](https://github.com/nearbycoder/forklift-uncertified/issues) |
+| Quest 3, Quest 3S, Android XR | The whole orientation, seat fitting, walking, throwing and job tickets are tested with controllers in a WebXR emulator. Bare hands are tested through the first steps. **Not yet tried on a physical headset**, so frame rate and comfort are unknown. The game asks for 90 Hz. [Reports are welcome.](https://github.com/nearbycoder/forklift-uncertified/issues) |
 | Native headset app | Not playable. [The investigation](docs/native.md) has a tested arm64 game library and an OpenXR probe. |
 
 This is a video game. It teaches nothing about operating a real forklift.
@@ -66,7 +69,7 @@ npm test
 
 ## How it works
 
-One Blood program holds the physics, rules, cameras and 3D scene. It compiles to a 1.4 MB WebAssembly file. Plain JavaScript modules feed it input, draw what it returns with WebGL 2, and handle menus, sound and saves. There is no bundler and no other game engine.
+One Blood program holds the physics, rules, cameras and 3D scene. It compiles to a 1.7 MB WebAssembly file. Plain JavaScript modules feed it input, draw what it returns with WebGL 2, and handle menus, sound and saves. There is no bundler and no other game engine.
 
 | Path | Contents |
 | --- | --- |
