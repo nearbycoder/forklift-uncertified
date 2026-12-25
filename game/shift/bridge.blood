@@ -174,7 +174,7 @@ fn report(g: Game, mut a: [f32], dropped: u64) {
     a[k+100] = if current { g.job.tasks[task].rescue.to_f32() } else { 0.0 }
     a[k+101] = g.lesson.step.to_f32()
     a[k+102] = if g.lesson.clear { 1.0 } else { std.f32.min(0.99,g.lesson.meter) }
-    a[k+103] = if g.xr.near[1] != FREE { g.xr.near[1].to_f32() } else { g.xr.near[0].to_f32() }
+    a[k+103] = g.xr.near[g.xr.attention()].to_f32()
     a[k+104] = g.xr.cue.to_f32()
     a[k+105] = g.xr.tray.deck.to_f32()
     vector(mut a, k + 106, g.xr.anchor)

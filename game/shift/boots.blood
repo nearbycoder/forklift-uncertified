@@ -162,7 +162,9 @@ fn Game.hop(mut g: Game, f: bxr.input.Frame, c: Input) {
         for h in 0..2u64 { g.drop(h,math.Vec3.ZERO,math.Vec3.ZERO) }
         g.boots.out = false
         g.paused = g.boots.parked
-        g.xr.centered = false
+        g.xr.anchor = f.head.pos
+        g.xr.heading = bxr.input.heading(f.head)
+        g.xr.rebased = true
     }
     g.boots.leap = 0
 }
@@ -308,7 +310,6 @@ fn Game.afoot(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, mut c: Input, d
             for n in 0..2u64 { if n == i || pair { g.boots.strain[n] = lag } }
             continue
         }
-        let before = g.xr.near[i]
         let hand = if g.xr.bare[i] {place.point_to_world(h.pinch_point)} else {palm.pos}
         let b = g.rummage(hand,aim)
         // The other hand has it. Taking it over means touching it, or nearly:
@@ -338,8 +339,7 @@ fn Game.afoot(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, mut c: Input, d
             g.boots.tilt[i] = b.rot
         }
         if g.boots.moves.busy[i] { id = FREE; g.boots.bulk[i] = 0.0 }
-        g.xr.near[i] = id
-        if id != FREE && id != before { g.buzz(mut w,i.to_u32(),0.13,12.0) }
+        g.hover(mut w,i,id)
         if !(h.grab.down || h.select.down) || id == FREE { continue }
         g.buzz(mut w,i.to_u32(),0.42,34.0)
         if id == CLIMB { g.climb(cab); continue }
@@ -468,7 +468,7 @@ fn Game.stretch(g: Game, mut f: bxr.input.Frame, arms: f32) {
 fn Game.measure(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, mut c: Input, dt: f32) {
     let a = g.xr.hands.hands[0]
     let b = g.xr.hands.hands[1]
-    let shut = a.live && b.live && (a.grab.held || a.select.held) && (b.grab.held || b.select.held)
+    let shut = a.tracked && b.tracked && (a.grab.held || a.select.held) && (b.grab.held || b.select.held)
     if !shut { g.xr.still = 0.0; return }
     if g.xr.still < 0.0 { return }
     g.xr.still += dt
@@ -484,6 +484,7 @@ fn Game.measure(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, mut c: Input,
     g.xr.anchor = f.head.pos
     g.xr.heading = bxr.input.heading_of(d)
     g.xr.centered = true
+    g.xr.rebased = true
     let want = c.seat.add(math.Vec2.new(WHEEL.y-g.inboard(c,mid).y,WHEEL.z-g.inboard(c,mid).z))
     let back = haul.clamp(want.y,SEAT_NEAR,SEAT_FAR)
     // Still short of the wheel with the seat right up: lengthen the arms.

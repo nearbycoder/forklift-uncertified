@@ -11,7 +11,7 @@ export const spot={
 };
 
 export async function wear(options={}) {
-  const app=await start({width:1280,height:720,...options}),{page}=app;
+  const app=await start({width:1280,height:720,dist:!!process.env.DIST,...options}),{page}=app;
   await page.addInitScript({path:iwer});
   await page.addInitScript(()=>{
     const d=window.device=new IWER.XRDevice(IWER.metaQuest3,{stereoEnabled:true});

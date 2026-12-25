@@ -20,6 +20,8 @@ Everything is in the cab, and you work it by hand. Controllers and bare hands do
 
 The small lamp on the right-hand screen is about the load: green is fine, amber is a warning, red is nearly or already too late. The levers rattle at the same time.
 
+The blue ring and the name on the screen follow the last control your free hand reached for. Keep one hand on the wheel and use the other to check a lever. Before entering a pallet, level the forks with the red lever. Even with the lift all the way down, the tips can catch on the deck.
+
 ### Fit
 
 - **All at once:** press **Seat**, or drop the **Fit the cab** ticket in the clock. Hold both hands out as if on a wheel, where it feels right, and squeeze. The seat moves to match. If that isn't enough, your arms get longer.
@@ -27,6 +29,8 @@ The small lamp on the right-hand screen is about the load: green is fine, amber 
 - **On the page:** Settings has seat height, distance, arm reach, your height, turning, walking speed, a left-handed cab and the comfort vignette.
 
 If you play sitting down, you're raised to your own standing height when you climb out.
+
+Lean to see around a load. The seat stays put. To center again, look straight ahead and click the driving stick. The view fades out briefly while the seat moves.
 
 ### On foot
 

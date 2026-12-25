@@ -26,14 +26,16 @@ struct Operator {
     cabin: Cabin
     tray: Tray
     centered: bool = false
-    /// Seconds in this seat. The first poses of a session can be nonsense.
-    seated: f32 = 0.0
+    /// Change the room origin only under the closed comfort shade.
+    centering: bool = false
+    rebased: bool = false
     anchor: math.Vec3 = math.Vec3.ZERO
     heading: f32 = 0.0
     previous: [u32;2] = [0u32;2]
     /// What each hand holds, is about to hold, and has a fingertip on.
     grab: [u32;2] = [0u32;2]
     near: [u32;2] = [0u32;2]
+    focus: u64 = 1
     press: [u32;2] = [0u32;2]
     squeezed: [bool;2] = [false;2]
     start: [f32;2] = [0.0f32;2]
@@ -56,8 +58,6 @@ struct Operator {
     tug: f32 = 0.0
     recall: bool = false
     sunk: [f32;3] = [0.0f32;3]
-    /// Counts down to a new seat position, so the driver can look ahead first.
-    reseat: f32 = 0.0
     /// Seat offset, arm length, and whether the hands are being measured for both.
     fit: math.Vec2 = math.Vec2.ZERO
     arms: f32 = 1.0
@@ -344,13 +344,44 @@ fn Game.toss(mut g: Game, velocity: math.Vec3, i: u64) {
 /// Where a hand is in the cab, and what its fingers are doing.
 fn Game.feel(mut g: Game, i: u64, f: bxr.input.Frame, c: Input, dt: f32) {
     let h = g.xr.hands.hands[i]
+    // During tracking grace, keep the last pinch on the control. Replacing
+    // it with a controller palm would move a lever by a whole finger length.
+    if !h.tracked && !g.xr.rebased { return }
+    let before = g.xr.palm[i]
     g.xr.bare[i] = f.has_joints(i)
     g.xr.palm[i] = bxr.input.Pose {pos:g.inboard(c,h.grip.pos),rot:ry(-g.xr.heading).mul(h.grip.rot)}
     let pinch = if g.xr.bare[i] {g.inboard(c,h.pinch_point)} else {fingertips(g.xr.palm[i],bxr.input.side(i))}
     g.xr.hold[i] = pinch
     // A bare hand that pinches a lever works it from the fingertips.
     if g.xr.bare[i] && (h.select.held || g.xr.grab[i] != FREE && !h.grab.held) { g.xr.palm[i].pos = pinch }
+    // A change of origin is not a turn of the wheel or a pull on a lever.
+    // Normal distance and release checks still apply in the new seat.
+    if g.xr.rebased && g.xr.grab[i] != FREE {
+        let p = g.xr.palm[i]
+        let delta = p.pos.sub(before.pos)
+        g.xr.from_at[i] = g.xr.from_at[i].add(delta)
+        g.xr.from[i] = p.rot.mul(before.rot.conjugate()).mul(g.xr.from[i])
+        if g.xr.grab[i] == HELM { g.xr.start[i] = rim_angle(p.pos) }
+        else { g.xr.start[i] += delta.z }
+    }
     g.flex(i,f,c,dt)
+}
+
+/// The ring and the terminal follow the last hand to find a control.
+/// A hand busy steering or lifting leaves the other one free to explore.
+fn Operator.attention(x: Operator) -> u64 {
+    for i in [x.focus,1-x.focus] {
+        if x.grab[i] == FREE && x.near[i] != FREE { return i }
+    }
+    if x.near[x.focus] != FREE { x.focus } else { 1-x.focus }
+}
+
+fn Game.hover(mut g: Game, mut w: bxr.World, i: u64, id: u32) {
+    if id != FREE && id != g.xr.near[i] {
+        g.xr.focus = i
+        g.buzz(mut w,i.to_u32(),0.13,12.0)
+    }
+    g.xr.near[i] = id
 }
 
 fn Game.controls(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, mut c: Input) {
@@ -374,7 +405,7 @@ fn Game.controls(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, mut c: Input
     }
     if press & bxr.abi.BTN_SECONDARY != 0 { if g.boots.out { g.climb(g.job.driver) } else { g.leave() } }
     if g.boots.out && !g.tape.playing { g.afoot(mut w,f,mut c,dt); return }
-    if press & bxr.abi.BTN_STICK != 0 { g.xr.centered = false }
+    if press & bxr.abi.BTN_STICK != 0 { g.xr.centering = true }
     if down & bxr.abi.BTN_STICK != 0 { g.lights = !g.lights }
     if g.xr.fitting {
         for i in 0..2u64 {
@@ -401,7 +432,6 @@ fn Game.controls(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, mut c: Input
     values.fine = extra & bxr.abi.BTN_TRIGGER != 0 && g.xr.grab[d] == FREE
     g.xr.ready = false
     let inside = c.cam == 0 && !g.tape.playing
-    let holding: [bool;2] = [false;2]
     for i in 0..2u64 {
         let h = g.xr.hands.hands[i]
         g.xr.spot[i] = math.Vec3.ZERO
@@ -429,10 +459,8 @@ fn Game.controls(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, mut c: Input
         }
         if g.xr.grab[i] != FREE {
             g.work(mut w,i,mut values,dt)
-            holding[i] = true
             continue
         }
-        let before = g.xr.near[i]
         let button = if inside && !g.off_duty() || inside && g.paused {g.poke(mut w,i,mut values)} else {FREE}
         let best = g.reachable(g.xr.palm[i].pos)
         let other = g.reachable(pinch)
@@ -445,11 +473,9 @@ fn Game.controls(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, mut c: Input
             id = card
             g.xr.spot[i] = at
         }
-        g.xr.near[i] = id
-        if id != FREE && id != before { g.buzz(mut w,i.to_u32(),0.13,12.0) }
+        g.hover(mut w,i,id)
         if (h.grab.down || h.select.down) && id != FREE && g.xr.tray.punched == 0 {
             g.take(mut w,i,id)
-            holding[i] = true
         }
     }
     // Two gloves on the rim share the turn.
@@ -472,11 +498,7 @@ fn Game.controls(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, mut c: Input
     if g.xr.grab[0] != DRIVE && g.xr.grab[1] != DRIVE { g.xr.gas = haul.toward(g.xr.gas,if g.off_duty() {0.0} else {values.gas},dt*5.5) }
     if g.xr.grab[0] != KEY_ID && g.xr.grab[1] != KEY_ID { g.xr.twist = 0.0 }
     g.xr.slide = haul.toward(g.xr.slide,values.extend,dt*8.0)
-    if g.xr.reseat > 0.0 {
-        g.xr.reseat -= dt
-        if g.xr.reseat <= 0.0 { g.xr.centered = false }
-    }
-    if g.lesson.step == SETTLE && g.xr.ready && g.lesson.since > 0.4 && !g.lesson.clear { g.xr.centered = false }
+    if g.lesson.step == SETTLE && g.xr.ready && g.lesson.since > 0.4 && !g.lesson.clear { g.xr.centering = true }
     c.keys[g.job.driver] = values
 }
 
@@ -586,7 +608,8 @@ fn Game.overlay(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, c: Input, dt:
     g.sense.spot = if g.xr.cue != 0 {g.source()} else {math.Vec3.ZERO}
     let moving = if vr && c.flags&2 != 0 && !idle {if g.boots.out {g.boots.moves.vignette} else {haul.clamp(g.state(g.job.driver).speed.abs()*0.24,0.0,1.0)}} else {0.0}
     g.xr.dim = haul.toward(g.xr.dim,moving,dt*4.3)
-    g.xr.shade.step(mut w,room.to_world(f.head),if vr {g.xr.dim*0.85} else {0.0},vr && (g.xr.dark || g.xr.recall || g.boots.leap != 0),dt)
+    let dark = g.xr.dark || g.xr.recall || g.boots.leap != 0 || g.xr.centering || g.xr.rebased
+    g.xr.shade.step(mut w,g.sense.ear,if vr {g.xr.dim*0.85} else {0.0},vr && dark,dt)
     let cab = vr && c.cam == 0
     let kit = g.xr.cabin
     let out = vr && g.boots.out
@@ -638,15 +661,15 @@ fn Game.overlay(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, c: Input, dt:
         }
     }
     // One ring for the nearest thing, or a small one where a far hand points.
-    let eye = target.pos
+    let eye = g.sense.ear.pos
     w.set_shown(kit.halo,false)
-    for i in 0..2u64 {
-        if g.xr.grab[i] != FREE || !g.xr.hands.hands[i].live { continue }
-        if out { continue }
+    let i = g.xr.attention()
+    if !out && g.xr.grab[i] == FREE && g.xr.hands.hands[i].live {
         let (at,size) = g.beside(i)
         let far = g.xr.spot[i] != math.Vec3.ZERO
-        if size == 0.0 && !far { continue }
-        mark(mut w,kit.halo,base.add(yaw.mul_vec3(if far {g.xr.spot[i].add(v(0.0,0.0,0.014))} else {at})),eye,if far {0.017} else {size*0.92},COOL)
+        if size > 0.0 || far {
+            mark(mut w,kit.halo,base.add(yaw.mul_vec3(if far {g.xr.spot[i].add(v(0.0,0.0,0.014))} else {at})),eye,if far {0.017} else {size*0.92},COOL)
+        }
     }
     w.set_shown(kit.spark,false)
     if g.subject() is .Some(s) {

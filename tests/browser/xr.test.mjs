@@ -7,6 +7,31 @@ import {spot,wear} from './headset.mjs';
 
 const cards=me=>me.page.evaluate(()=>shiftDesk.paper.dealt.length);
 
+test('leaning around the mast keeps both grips and the free hand gets the label',async()=>{
+  const me=await wear();
+  try {
+    await me.page.evaluate(()=>{shiftDesk.profile.trained=true;shiftDesk.stale=true});
+    await me.enter();await me.press('right','b-button');
+    await me.to('right',spot.lift);await me.to('left',spot.rim(Math.PI));
+    await me.until(()=>shiftDesk.paper.screen.includes('Steering wheel'));
+    await me.close('left');await me.close('right');
+    await me.page.evaluate(()=>shiftDesk.sim.command('center'));
+    await me.wait(420);
+    await me.page.evaluate(()=>device.position.set(.43,1.2,0));await me.wait(180);
+    const s=await me.state();
+    assert.equal(s.held,201);assert.ok(Math.abs(s.anchorX)<.01&&s.earX>.4);
+    await me.to('right',[.395,1,-.095]);await me.to('left',spot.rim(Math.PI+.56));
+    const b=await me.state();assert.ok(b.steer>.22&&b.lift>s.lift+.12);
+    await me.close('left',false);await me.to('left',spot.drive);
+    await me.until(()=>shiftDesk.paper.screen.includes('Drive lever'));
+    assert.equal((await me.state()).held,200);
+    await me.close('right',false);await me.to('right',[.51,1.01,-.17]);
+    await me.until(()=>shiftDesk.paper.screen.includes('Tilt lever'));
+    await me.lever('right',[.51,1.01,-.17],1,()=>shiftDesk.sim.state.tilt>.06);
+    assert.deepEqual(me.app.errors,[]);
+  } finally {await me.leave()}
+});
+
 describe('a first shift with controllers',()=>{
   let me;
   after(()=>me?.leave());

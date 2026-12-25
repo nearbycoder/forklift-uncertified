@@ -25,10 +25,18 @@ export function advice(s,o,style='keyboard'){
   if(s.phase===3)return hint(down,'Lower into the gold bay','Fork height '+metres(s.lift)+' → '+aim);
   if(s.phase===1)return hint(up,'Lift the pallet','Raise both runners clear · Target '+aim);
   if(s.phase===0){
+    // A level carriage can still put a tilted tine through the deck.
+    // The tips are 1.36 m from the mast, with under 6 cm to spare.
+    if(Math.abs(s.tilt)>.04&&s.dist<5){
+      const high=s.tilt>0;
+      const key=style==='vr'?'':style==='touch'?(high?'TILT ←':'TILT →'):p2?(high?'L':'J'):(high?'F':'R');
+      const how=style==='vr'?(high?'Push':'Pull')+' the red lever':'Aim for 0° tilt';
+      return hint(key,'Level the forks',how+' · Tips '+(high?'point up':'point down'));
+    }
     if(Math.abs(height)>.05 && s.dist<5)return hint(height>0?up:down,'Match the fork pockets',metres(s.lift)+' → '+aim+' · Ease in level');
-    if(s.alignment<.95&&s.dist<3.4)return hint(turn,'Square up to the pallet','Approach either end of the two open slots');
+    if(s.alignment<=.963&&s.dist<3.4)return hint(turn,'Square up to the pallet','Approach either end of the two open slots');
     if(s.gap<-.48)return hint(back,'Line up behind the pallet','Reverse and approach the two slots');
-    if(delta>.225)return hint(turn,'Line up with the blue pallet',delta.toFixed(1)+' m to your '+(s.cross>0?'right':'left')+' · Ease in slowly');
+    if(delta>=.194)return hint(turn,'Line up with the blue pallet',delta.toFixed(1)+' m to your '+(s.cross>0?'right':'left')+' · Ease in slowly');
     return hint(gas,'Drive into the blue pallet',s.dist.toFixed(1)+' m · Keep both forks in the openings');
   }
   if(s.backing)return hint(back,'Reverse clear of the rack','Keep the forks near '+aim+' until clear');

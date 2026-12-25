@@ -4,7 +4,7 @@ fn Game.command(mut g: Game, c: Input) {
     let x = c.command
     if x == 0 { return }
     match x {
-        17 => { g.xr.centered = false; return }
+        17 => { if !g.boots.out { g.xr.centering = true }; return }
         // A new hand of tickets from the page.
         21 => { g.deal(c.arg.to_u64(),c.item); return }
         // The driver keeps the same seat when the next shift loads.
@@ -76,20 +76,27 @@ fn Game.step(mut g: Game, mut w: bxr.World, input: [haul.Controls;2], auto: bool
 }
 
 fn first_pose(mut g: Game, f: bxr.input.Frame) {
+    g.xr.rebased = false
     if f.mode == bxr.abi.MODE_FLAT {
         g.xr.centered = false
+        g.xr.centering = false
         if g.boots.out { g.boots.out = false; g.boots.leap = 0; g.paused = g.boots.parked }
         return
     }
-    if g.boots.out { return }
-    g.xr.seated += f.dt
-    if g.xr.seated < 2.5 && f.head.pos.distance(g.xr.anchor) > 0.40 { g.xr.centered = false }
-    if !g.xr.centered {
-        g.xr.seated = 0.0
+    if g.boots.out || g.boots.leap != 0 { g.xr.centering = false; return }
+    // A runtime can report a placeholder on the floor before finding the
+    // headset. Once seated, leaning past a mast must never move the cab.
+    if g.xr.centered && g.xr.anchor.y.abs() < 0.10 && f.head.pos.y > 0.45 {
+        g.xr.shade.close()
+        g.xr.centering = true
+    }
+    if !g.xr.centered || g.xr.centering && g.xr.shade.dark() >= 1.0 {
+        g.xr.rebased = g.xr.centered
+        g.xr.centering = false
         g.xr.anchor = f.head.pos
         g.xr.heading = bxr.input.heading(f.head)
+        if !g.xr.centered { g.xr.grab = [0u32;2] }
         g.xr.centered = true
-        g.xr.grab = [0u32;2]
     }
 }
 
