@@ -6,6 +6,8 @@ Forklift Uncertified is MIT licensed. See `LICENSE`. These parts have their own 
 
 The `engine/` packages and the browser host in `web/host/` come from [Blood XR](https://github.com/nearbycoder/blood-xr), with changes made for this game. MIT License, Copyright (c) 2026 Josh Hamilton. The full text is in `engine/LICENSE` and `web/host/LICENSE`.
 
+The shared Blood XR arm-swing update in `engine/interact/` tracks each hand's visibility and the path between strokes. The recognizer and its regression tests match Git blobs `cdf3883083052fc33e31e9c06ff96bb6fb601fc9` and `f7b6ce7549bfbd32196547195e80c05eaf300b5f`, respectively.
+
 ## Blood
 
 The game is compiled with [Blood 0.0.19](https://github.com/anomalyco/blood). The compiler is downloaded by `tools/install-blood.sh` and is not included here.

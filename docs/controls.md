@@ -36,7 +36,7 @@ Lean to see around a load. The seat stays put. To center again, look straight ah
 
 | | Controllers | Bare hands |
 | --- | --- | --- |
-| Walk | Left stick | Swing your arms |
+| Walk | Left stick | Swing both empty hands in view, one forward and the other back |
 | Turn | Right stick, sideways | Raise a thumb and lean it |
 | Teleport | Right stick forward, then let go | Make an L with finger and thumb, then close your hand |
 | Pick up | Point or touch, then squeeze | Point or touch, then pinch |

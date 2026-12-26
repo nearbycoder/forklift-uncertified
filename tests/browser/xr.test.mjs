@@ -7,6 +7,42 @@ import {spot,wear} from './headset.mjs';
 
 const cards=me=>me.page.evaluate(()=>shiftDesk.paper.dealt.length);
 
+test('arm swings walk the yard only with both hands free',{timeout:90000},async()=>{
+  const me=await wear();
+  // Use the warehouse clock so a slow draw cannot skip a whole stroke.
+  const swing=()=>me.page.evaluate(async()=>{
+    const s=shiftDesk.sim.state,start=s.time,z=s.standZ,h=device.hands;
+    let lightest=s.carried;
+    while(s.time-start<2.4){
+      const reach=.16*Math.cos((s.time-start)*3*Math.PI);
+      h.left.position.set(-.29,.65,-.14+reach);h.right.position.set(.29,.65,-.14-reach);
+      await new Promise(requestAnimationFrame);
+      lightest=Math.min(lightest,s.carried);
+    }
+    return {distance:z-s.standZ,lightest};
+  });
+  try {
+    await me.page.evaluate(()=>{
+      Object.assign(shiftDesk.profile,{trained:true,surprises:false});
+      shiftDesk.selection={mode:2,site:3,vehicle:0};shiftDesk.stale=true;
+    });
+    await me.enter();await me.press('right','b-button');await me.press('left','y-button');
+    await me.until(()=>shiftDesk.sim.state.foot);await me.wait(500);
+    assert.ok(await me.walk(-5.35,9.63,.2));
+    await me.bare();await me.wait(500);
+    const s=await me.state();
+    // Pinch the front pin at (-6, .34, 9), then place it out of the path.
+    await me.to('right',[-6-s.standX,.67-s.standY,9-s.standZ+.2]);
+    await me.close('right');await me.wait(450);
+    const held=await swing();
+    assert.ok(held.lightest>2 && Math.abs(held.distance)<.04);
+    await me.to('right',[1,1,0]);await me.wait(600);await me.close('right',false);await me.wait(550);
+    assert.equal((await me.state()).carried,0);
+    assert.ok((await swing()).distance>.75,'Walking restarts on fresh strokes');
+    assert.deepEqual(me.app.errors,[]);
+  } finally {await me.leave()}
+});
+
 test('co-op keeps the driver seated until they punch the Switch truck ticket',async()=>{
   const me=await wear();
   const stick=async(hand,speed,until)=>{
