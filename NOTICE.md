@@ -6,7 +6,7 @@ Forklift Uncertified is MIT licensed. See `LICENSE`. These parts have their own 
 
 The `engine/` packages and the browser host in `web/host/` come from [Blood XR](https://github.com/nearbycoder/blood-xr), with changes made for this game. MIT License, Copyright (c) 2026 Josh Hamilton. The full text is in `engine/LICENSE` and `web/host/LICENSE`.
 
-The shared Blood XR arm-swing update in `engine/interact/` tracks each hand's visibility and the path between strokes. The recognizer and its regression tests match Git blobs `cdf3883083052fc33e31e9c06ff96bb6fb601fc9` and `f7b6ce7549bfbd32196547195e80c05eaf300b5f`, respectively.
+The shared Blood XR arm-swing updates in `engine/interact/` track each hand's visibility and the path between strokes. The return stroke must follow the same line, including the rise of the hand. This reduces false starts while fidgeting. The recognizer and its regression tests match Git blobs `42bb11e88ebcd052c836d11d996be8f8849fd8c8` and `6c75816aabbf1865f6d0b29aa2ef62e648cfbb31`, respectively.
 
 The local tracker change in `engine/input/` treats a connected XR controller with neither grip nor aim pose as temporarily lost. Its tests also cover the desktop mouse and pointers that share the same hand slot.
 

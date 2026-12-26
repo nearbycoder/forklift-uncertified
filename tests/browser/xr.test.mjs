@@ -85,6 +85,22 @@ test('arm swings walk the yard only with both hands free',{timeout:90000},async(
     await me.until(()=>shiftDesk.sim.state.foot);await me.wait(500);
     assert.ok(await me.walk(-5.35,9.63,.2));
     await me.bare();await me.wait(500);
+    // Both hands pump across the body, then come back at a different height.
+    // A straight stroke followed by a diagonal gesture used to walk 41 cm.
+    const drift=await me.page.evaluate(async()=>{
+      const s=shiftDesk.sim.state,h=device.hands,start=s.time,x=s.standX,z=s.standZ;
+      let far=0;
+      while(s.time-start<2.6){
+        const t=Math.max(0,Math.min(2,(s.time-start-1.2)/.34));
+        const reach=.12*Math.cos(Math.PI*t),rise=t>1?-(.12+reach)*.88:0;
+        h.left.position.set(-.29,.71+rise,-.145+reach);
+        h.right.position.set(.29,.71-rise,-.145-reach);
+        await new Promise(requestAnimationFrame);
+        far=Math.max(far,Math.hypot(s.standX-x,s.standZ-z));
+      }
+      return far;
+    });
+    assert.ok(drift<.015,'Changing stroke direction moved the driver '+drift+' m');
     const s=await me.state();
     // Pinch the front pin at (-6, .34, 9), then place it out of the path.
     await me.to('right',[-6-s.standX,.67-s.standY,9-s.standZ+.2]);
