@@ -4,7 +4,7 @@
 | --- | --- |
 | `npm test` | Saves, pay, content, simulation and input mapping. Takes seconds. |
 | `node --test tests/routes.mjs` | All 24 contracts and every shift type can be finished by driving |
-| `npm run test:blood` | Physics, fluid, hand interaction, rules and models. Needs Blood. |
+| `npm run test:blood` | Physics, fluid, input tracking, hand interaction, rules and models. Needs Blood. |
 | `npm run test:browser` | The website, desktop play, phone layout and VR in real Chrome |
 
 Set `CHROME_BIN` if Chrome isn't found. After `npm run build`, use `DIST=1` to run the browser suite against the built site, including VR. The website and desktop tests also accept `ORIGIN=https://…` for a published copy.

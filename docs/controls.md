@@ -30,6 +30,8 @@ The blue ring and the name on the screen follow the last control your free hand 
 
 If you play sitting down, you're raised to your own standing height when you climb out.
 
+If the headset loses sight of a controller, the stick stops driving or walking. Your hand keeps its grip for up to 0.35 seconds. Release and press again if you pushed a button while the controller was out of view.
+
 Lean to see around a load. The seat stays put. To center again, look straight ahead and click the driving stick. The view fades out briefly while the seat moves.
 
 ### On foot

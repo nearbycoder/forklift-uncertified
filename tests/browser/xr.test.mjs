@@ -4,8 +4,63 @@
 import assert from 'node:assert/strict';
 import {after,describe,test} from 'node:test';
 import {spot,wear} from './headset.mjs';
+import * as abi from '../../web/host/abi.js';
 
 const cards=me=>me.page.evaluate(()=>shiftDesk.paper.dealt.length);
+
+test('a connected controller without either pose cannot drive, honk or keep walking',{timeout:90000},async()=>{
+  const me=await wear();
+  const mask=(left=3,right=3)=>me.page.evaluate(pair=>window.poses=pair,[left,right]);
+  try {
+    await me.page.evaluate(()=>{
+      Object.assign(shiftDesk.profile,{trained:true,surprises:false});
+      shiftDesk.selection={mode:2,site:3,vehicle:0};shiftDesk.stale=true;
+    });
+    await me.enter();await me.press('right','b-button');
+    // Lose the poses only. The same XRInputSource and gamepad keep reporting.
+    await me.page.evaluate(()=>{
+      const get=XRFrame.prototype.getPose;
+      window.poses=[3,3];
+      XRFrame.prototype.getPose=function(space,...args){
+        for(const source of this.session.inputSources){
+          const mask=window.poses[source.handedness==='left'?0:1];
+          if(space===source.gripSpace&&!(mask&1)||space===source.targetRaySpace&&!(mask&2))return null;
+        }
+        return get.call(this,space,...args);
+      };
+    });
+    await me.to('left',spot.rim(Math.PI));await me.close('left');
+    await me.to('right',[.68,1.36,-.22]);
+    const start=await me.state();assert.equal(start.held,1);
+    await mask(0,0);
+    await me.button('left','trigger',true);await me.button('right','trigger',true);await me.wait(600);
+    const cab=await me.state();
+    assert.ok(Math.abs(cab.z-start.z)<.01);assert.equal(cab.horn,0);assert.equal(cab.held,0);
+    await me.button('left','trigger',false);await me.button('right','trigger',false);await me.close('left',false);
+    await me.press('left','y-button');await mask();await me.wait(500);
+    assert.equal((await me.state()).foot,0);
+    await me.press('left','y-button');await me.until(()=>shiftDesk.sim.state.foot);await me.wait(500);
+    const startZ=(await me.state()).standZ;
+    await me.stick('left',0,-1);
+    await me.until(z=>shiftDesk.sim.state.standZ<z-.4,startZ);
+    const walking=await me.page.evaluate(()=>{window.poses=[0,3];return shiftDesk.sim.state.standZ});
+    await me.wait(600);
+    const settled=await me.state();
+    assert.ok(Math.abs(walking-settled.standZ)<.25);
+    await me.wait(550);
+    const lost=await me.state();
+    const words=[abi.HAND_KIND,abi.HAND_TRACKED,abi.HAND_STICK_Y].map(i=>abi.IN_HANDS+i);
+    assert.deepEqual(await me.page.evaluate(ids=>ids.map(i=>shiftDesk.sim.x.input[i]),words),
+      [abi.HAND_CONTROLLER,0,-1]);
+    assert.ok(Math.abs(settled.standZ-lost.standZ)<.001);
+    await mask(2);await me.wait(500);
+    const aim=await me.state();
+    await mask(1);await me.wait(500);
+    assert.ok(lost.standZ-aim.standZ>.3&&aim.standZ-(await me.state()).standZ>.3);
+    await me.stick('left',0,0);await mask();
+    assert.deepEqual(me.app.errors,[]);
+  } finally {await me.leave()}
+});
 
 test('arm swings walk the yard only with both hands free',{timeout:90000},async()=>{
   const me=await wear();

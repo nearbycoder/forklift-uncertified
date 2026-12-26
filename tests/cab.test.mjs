@@ -14,6 +14,7 @@ function seated(t,left=false,mode=0){
   const game=new Shift(wasm,{left,mode,surprises:false});
   t.after(()=>game.free());
   const head=[0,1.2,0],hands=[rim,lift],buttons=[0,0];
+  const tracked=[a.TRACKED_GRIP,a.TRACKED_GRIP],stickY=[0,0];
   function frame(){
     const b=game.x.input;
     b.fill(0,0,a.IN_WORDS);
@@ -23,13 +24,14 @@ function seated(t,left=false,mode=0){
       const at=a.IN_HANDS+i*a.HAND_STRIDE;
       if(!hands[i])continue;
       const [x,y,z]=hands[i];
-      b[at+a.HAND_KIND]=a.HAND_CONTROLLER;b[at+a.HAND_TRACKED]=a.TRACKED_GRIP;
+      b[at+a.HAND_KIND]=a.HAND_CONTROLLER;b[at+a.HAND_TRACKED]=tracked[i];
+      b[at+a.HAND_STICK_Y]=stickY[i];
       b[at+a.HAND_BUTTONS]=buttons[i];
       b.set([x,y-.33,z-.20,0,0,0,1],at+a.HAND_GRIP);
     }
     return game.tick(1/90);
   }
-  return {game,head,hands,buttons,frame};
+  return {game,head,hands,buttons,frame,tracked,stickY};
 }
 
 // The fade is an actual blended sphere around the head in the draw list.
@@ -65,6 +67,68 @@ for(const left of [false,true])test('center moves the seat under black without s
   for(let i=0;i<20;i++)assert.equal(frame().held,1);
   for(let i=0;i<20;i++)frame();
   assert.equal(s.held,0,'An absent hand eventually lets go');
+});
+
+for(const left of [false,true])test('a missing pose freezes the grip without starting or replaying cab actions, left='+left,t=>{
+  const {head,hands,buttons,tracked,stickY,frame}=seated(t,left);
+  const drive=left?1:0,lifts=1-drive;
+  hands[drive]=[left?.205:-.205,...rim.slice(1)];
+  hands[lifts]=[left?-.68:.68,1.36,-.22];
+  for(let i=0;i<45;i++)frame(); // Let the suspension settle.
+  const s=frame(),z=s.z;
+  buttons[drive]=a.BTN_SQUEEZE;frame();
+  const holding=left?100:1;
+  assert.equal(s.held,holding);
+  tracked.fill(0);stickY.fill(-1);
+  head[0]=.1;
+  buttons[drive]|=a.BTN_STICK|a.BTN_TRIGGER;
+  buttons[lifts]=a.BTN_STICK|a.BTN_TRIGGER;
+  for(let i=0;i<15;i++){
+    frame();
+    assert.equal(s.held,holding);assert.equal(s.horn+s.lights,0);
+    assert.ok(Math.abs(s.speed)<.001&&s.lift<.095);
+  }
+  // The wheel stays in hand. Presses that started out of view need a release.
+  stickY.fill(0);tracked.fill(a.TRACKED_GRIP);
+  for(let i=0;i<32;i++){
+    frame();
+    assert.equal(s.held,holding);assert.equal(s.horn+s.lights,0);assert.equal(s.anchorX,0);
+    assert.ok(Math.abs(s.z-z)<.01);
+  }
+  buttons[lifts]=0;buttons[drive]=a.BTN_SQUEEZE;frame();
+  buttons[lifts]=a.BTN_TRIGGER|a.BTN_STICK;frame();
+  assert.equal(s.horn,1);assert.equal(s.lights,1);
+  // A long gap cancels the old grip once, even if squeeze is still reported.
+  tracked.fill(0);
+  for(let i=0;i<40;i++)frame();
+  assert.equal(s.held,0);assert.equal(s.horn,0);
+  tracked.fill(a.TRACKED_GRIP);frame();
+  assert.equal(s.held,0);assert.equal(s.horn,0);assert.equal(s.lights,1);
+  buttons.fill(0);frame();buttons[drive]=a.BTN_SQUEEZE;frame();
+  assert.equal(s.held,holding);
+});
+
+test('a lost lever hand cannot keep accelerating or finish a timed ignition',t=>{
+  const {hands,buttons,tracked,frame}=seated(t);
+  hands[0]=[-.405,1.01,-.17];hands[1]=[.345,.899,-.350];
+  const s=frame();
+  buttons[1]=a.BTN_TRIGGER;
+  for(let i=0;i<75;i++)frame();
+  assert.ok(s.held>0);assert.equal(s.paused,0);
+  tracked[1]=0;
+  for(let i=0;i<40;i++)frame();
+  assert.equal(s.held,0);assert.equal(s.paused,0);
+  buttons[0]=a.BTN_SQUEEZE;frame();
+  hands[0]=[-.405,1.01,-.255];
+  for(let i=0;i<26;i++)frame();
+  const speed=s.speed;
+  assert.ok(speed>.5);
+  tracked[0]=0;
+  for(let i=0;i<15;i++)frame();
+  assert.ok(s.held&&s.speed<speed);
+  tracked[0]=a.TRACKED_GRIP;
+  for(let i=0;i<22;i++)frame();
+  assert.ok(s.speed>speed);
 });
 
 test('changing trucks and recovering clear both grips under the headset shade',t=>{

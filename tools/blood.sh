@@ -26,7 +26,7 @@ case "$command" in
     cp shift.wasm "$root/web/shift.wasm"
     printf 'web/shift.wasm: %d bytes\n' "$(stat -c %s "$root/web/shift.wasm")" ;;
   test)
-    if (( ! $# )); then set -- engine/phys engine/fluid engine/interact game/haul game/jobs game/goods game/fleet game/depot game/crew; fi
+    if (( ! $# )); then set -- engine/phys engine/fluid engine/input engine/interact game/haul game/jobs game/goods game/fleet game/depot game/crew; fi
     for package in "$@"; do echo "== $package"; blood test "$package"; done ;;
   check)
     for package in game/*; do blood check "$package"; done ;;

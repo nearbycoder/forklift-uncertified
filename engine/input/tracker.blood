@@ -245,6 +245,18 @@ priv fn step(
     let pointing = pointer.is_some()
     let ended = m.had_pointer && !pointing
     let joints = shape.is_some()
+    // A WebXR input source can keep its gamepad while both spaces are lost.
+    // Treat it as absent. A separate pointer may still use this hand's slot.
+    if h.kind == bxr.abi.HAND_CONTROLLER && f.mode != bxr.abi.MODE_FLAT
+        && (h.tracked & (bxr.abi.TRACKED_GRIP | bxr.abi.TRACKED_AIM)) == 0 {
+        h.kind = bxr.abi.HAND_NONE
+        h.stick = math.Vec2.ZERO
+        h.buttons = 0
+        h.trigger = 0.0
+        h.squeeze = 0.0
+        h.linear_vel = math.Vec3.ZERO
+        h.angular_vel = math.Vec3.ZERO
+    }
     let bare = h.kind == bxr.abi.HAND_TRACKED_HAND
     // A hand whose joints vanish is lost even if the host still lists it. One that never had any
     // is a host that only reports pinches.

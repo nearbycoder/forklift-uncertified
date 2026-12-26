@@ -32,6 +32,8 @@ struct Operator {
     anchor: math.Vec3 = math.Vec3.ZERO
     heading: f32 = 0.0
     previous: [u32;2] = [0u32;2]
+    /// Controller buttons pressed out of view must come up before acting.
+    blocked: [u32;2] = [0u32;2]
     /// What each hand holds, is about to hold, and has a fingertip on.
     grab: [u32;2] = [0u32;2]
     near: [u32;2] = [0u32;2]
@@ -381,7 +383,32 @@ fn Game.hover(mut g: Game, mut w: bxr.World, i: u64, id: u32) {
     g.xr.near[i] = id
 }
 
-fn Game.controls(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, mut c: Input) {
+/// The cab also reads raw buttons, outside the tracker. On return, honour
+/// any grip that survived tracking grace, but don't replay a blind press.
+fn Operator.guard(mut x: Operator, i: u64, mut h: bxr.input.Hand) {
+    if h.kind != bxr.abi.HAND_CONTROLLER { x.blocked[i] = 0; return }
+    let pressed = h.buttons
+    if h.trigger > 0.08 { pressed = pressed | bxr.abi.BTN_TRIGGER }
+    if h.squeeze >= 0.35 { pressed = pressed | bxr.abi.BTN_SQUEEZE }
+    if h.tracked & (bxr.abi.TRACKED_GRIP | bxr.abi.TRACKED_AIM) == 0 {
+        x.blocked[i] = pressed
+        h.buttons = 0
+        return
+    }
+    if x.blocked[i] == 0 { return }
+    let hand = x.hands.hands[i]
+    let keep = 0u32
+    if hand.grab.held { keep = keep | bxr.abi.BTN_SQUEEZE }
+    if hand.select.held { keep = keep | bxr.abi.BTN_TRIGGER }
+    x.blocked[i] = x.blocked[i] & pressed & (pressed ^ keep)
+    h.buttons = h.buttons & (h.buttons ^ x.blocked[i])
+    if x.blocked[i] & bxr.abi.BTN_TRIGGER != 0 { h.trigger = 0.0 }
+    if x.blocked[i] & bxr.abi.BTN_SQUEEZE != 0 { h.squeeze = 0.0 }
+}
+
+fn Game.controls(mut g: Game, mut w: bxr.World, raw: bxr.input.Frame, mut c: Input) {
+    let f = raw
+    for i in 0..2u64 { g.xr.guard(i,mut f.hands[i]) }
     g.xr.hands.update(f)
     let dt = haul.clamp(f.dt,0.0,0.05)
     let d: u64 = if g.xr.left {1} else {0}
@@ -440,6 +467,8 @@ fn Game.controls(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, mut c: Input
         }
         if h.select.down || h.grab.down { g.xr.ready = true }
         g.feel(i,f,c,dt)
+        // Keep the grip through a gap. Pause pedals, seat movement and key turns.
+        if !h.tracked { continue }
         let pinch = g.xr.hold[i]
         if g.xr.grab[i] == CHAIR && (h.grab.held || h.select.held) {
             // The seat keeps moving for as long as the handle is pushed.
