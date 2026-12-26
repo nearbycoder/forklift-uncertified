@@ -15,6 +15,7 @@ after(()=>app?.close());
 test('the first contract can be delivered with W, E, Q and S',{timeout:120000},async()=>{
   await page.click('[data-do=start]');
   await page.waitForFunction(()=>shiftDesk.live&&!shiftDesk.desk.visible);
+  await page.evaluate(()=>shiftDesk.sound.loaded);
   await hold('KeyW',()=>{const q=shiftDesk.sim.state;return q.aligned&&q.gap<.12||q.phase===1});
   await page.waitForTimeout(500);
   await hold('KeyE',()=>shiftDesk.sim.state.lift>.38);
@@ -26,6 +27,9 @@ test('the first contract can be delivered with W, E, Q and S',{timeout:120000},a
   await page.waitForFunction(()=>shiftDesk.session.receipt&&shiftDesk.desk.tab==='receipt',null,{timeout:15000});
   const r=await page.evaluate(()=>shiftDesk.session.receipt);
   assert.equal(r.result,1);assert.equal(r.delivered,1);assert.ok(r.net>0);
+  const cues=await page.evaluate(()=>({radio:[...shiftDesk.sound.radio.used],effects:[...shiftDesk.sound.latest.keys()]}));
+  assert.deepEqual(cues.radio,['lift','fragile','clean']);
+  for(const key of ['forks','secured','bell'])assert.ok(cues.effects.includes(key),'Missing '+key);
   assert.equal(await page.locator('[data-do=next]').count(),1);
 });
 
@@ -62,6 +66,7 @@ test('destruction files claims, replays them and bills the shift',{timeout:60000
   await page.waitForFunction(()=>shiftDesk.sim.state.saved>0,null,{timeout:15000});
   await page.evaluate(()=>{const g=shiftDesk;if(!g.sim.state.replaying)g.act('replay')});
   await page.waitForFunction(()=>shiftDesk.sim.state.replaying);
+  assert.ok(await page.evaluate(()=>!shiftDesk.sound.track&&!shiftDesk.sound.speech&&!shiftDesk.sound.radio.caption));
   await page.keyboard.press('Escape');await page.waitForFunction(()=>!shiftDesk.sim.state.replaying);
   await page.keyboard.press('Escape');await page.waitForFunction(()=>shiftDesk.desk.visible);
   await page.click('[data-tab=claims]');
@@ -109,6 +114,7 @@ test('a phone gets sticks, and they drive',{timeout:90000},async()=>{
     await p.waitForFunction(()=>window.shiftDesk?.desk?.visible&&!shiftDesk.busy,null,{timeout:60000});
     await p.locator('[data-do=start]').scrollIntoViewIfNeeded();await p.tap('[data-do=start]');
     await p.waitForFunction(()=>shiftDesk.live&&shiftDesk.hud.touch);
+    await p.evaluate(()=>shiftDesk.sound.loaded);
     const box=await p.locator('[data-stick=drive]').boundingBox();
     const cdp=await p.context().newCDPSession(p),touch=(type,dy=0)=>cdp.send('Input.dispatchTouchEvent',{
       type,touchPoints:type==='touchEnd'?[]:[{x:box.x+box.width/2,y:box.y+box.height/2+dy}]
@@ -123,6 +129,7 @@ test('a phone gets sticks, and they drive',{timeout:90000},async()=>{
       assert.ok(distance>.3,'The truck moved forward '+distance+' m');
     } finally {await touch('touchEnd')}
     await p.waitForFunction(()=>shiftDesk.sim.players[0].gas===0&&Math.abs(shiftDesk.sim.state.speed)<.05,null,{timeout:15000});
+    assert.ok(await p.evaluate(()=>!shiftDesk.sound.track&&!shiftDesk.sound.speech&&shiftDesk.sound.loops.has('motor')));
     assert.deepEqual(phone.errors,[]);
   } finally {await phone.close()}
 });
@@ -133,6 +140,7 @@ test('a phone tilt warning stays actionable without the keycap and clears on rec
     await p.goto(phone.origin+'/play.html');
     await p.waitForFunction(()=>window.shiftDesk?.desk?.visible&&!shiftDesk.busy,null,{timeout:60000});
     await p.tap('[data-do=start]');await p.waitForFunction(()=>shiftDesk.live&&shiftDesk.hud.touch);
+    await p.evaluate(()=>shiftDesk.sound.loaded);
     const cdp=await p.context().newCDPSession(p);
     async function push(stick,dx,dy,stop){
       const b=await p.locator('[data-stick='+stick+']').boundingBox();
@@ -142,8 +150,11 @@ test('a phone tilt warning stays actionable without the keycap and clears on rec
       try {await p.waitForFunction(stop)} finally {await touch('touchEnd')}
     }
     await push('drive',0,-1,()=>shiftDesk.sim.state.phase===1);
+    await p.waitForFunction(()=>!document.querySelector('#dispatch-caption').hidden);
+    assert.equal(await p.innerText('#spoken'),'Forks in. Lift slowly.');
     await push('lift',0,-1,()=>shiftDesk.sim.state.lift>.49);
     await push('lift',1,0,()=>shiftDesk.sim.state.tilt>.18);
+    assert.ok(await p.evaluate(()=>shiftDesk.sound.loops.has('tilt')));
     await p.waitForFunction(()=>document.querySelector('#directive').dataset.risk==='1');
     assert.equal(await p.isVisible('#directive .move-key'),false);
     for(const [width,height] of [[844,390],[390,844],[568,320]]){
@@ -184,19 +195,24 @@ test('orientation teaches the keys one at a time and certifies the driver',{time
     await q.click('[data-do=lesson]');await q.waitForFunction(()=>shiftDesk.live&&shiftDesk.sim.options.lesson);
     const reach=n=>q.waitForFunction(n=>shiftDesk.sim.state.lesson>=n,n,{timeout:15000}).catch(async()=>{throw Error('Stuck on step '+await q.evaluate(()=>shiftDesk.sim.state.lesson)+' before '+n)});
     const on=async(key,done)=>{await q.keyboard.down(key);try{await q.waitForFunction(done,null,{timeout:20000,polling:16})}finally{await q.keyboard.up(key)}};
-    await reach(4);await on('KeyH',()=>shiftDesk.sim.state.lesson>4||shiftDesk.sim.state.meter>=1);await reach(5);
+    await reach(4);await q.waitForFunction(()=>document.querySelector('.move-key').textContent==='1/11');
+    assert.doesNotMatch(await q.innerText('#task-info'),/FRAGILE/);
+    await on('KeyH',()=>shiftDesk.sim.state.lesson>4||shiftDesk.sim.state.meter>=1);await reach(5);
     await on('KeyA',()=>shiftDesk.sim.state.meter>=.5);await on('KeyD',()=>shiftDesk.sim.state.lesson>5||shiftDesk.sim.state.meter>=1);await reach(6);
     await on('KeyW',()=>shiftDesk.sim.state.z<9.8);await reach(7);await q.waitForTimeout(900);
     await on('KeyS',()=>shiftDesk.sim.state.z>12.3);await reach(8);await q.waitForTimeout(900);
     await on('KeyE',()=>shiftDesk.sim.state.lesson>8||shiftDesk.sim.state.meter>=1);await reach(9);
     await on('KeyQ',()=>shiftDesk.sim.state.lesson>9||shiftDesk.sim.state.meter>=1);await reach(10);await q.waitForTimeout(900);
     await on('KeyW',()=>shiftDesk.sim.state.lesson>10||shiftDesk.sim.state.meter>=1);await reach(11);
+    await q.waitForFunction(()=>!document.querySelector('#dispatch-caption').hidden&&shiftDesk.sound.track&&shiftDesk.sound.speech?.name==='lift');
+    assert.equal(await q.innerText('#spoken'),'Forks in. Lift slowly.');
     await on('KeyE',()=>shiftDesk.sim.state.lift>.42);await reach(12);await q.waitForTimeout(900);
     await on('KeyW',()=>shiftDesk.sim.state.inside);await reach(13);
     await on('KeyQ',()=>shiftDesk.sim.state.lesson>13||shiftDesk.sim.state.meter>=1);await reach(14);
     await on('KeyS',()=>shiftDesk.sim.state.delivered>0);
     await q.waitForFunction(()=>shiftDesk.desk.visible&&shiftDesk.desk.tab==='graduate',null,{timeout:20000});
     assert.equal(await q.evaluate(()=>shiftDesk.profile.trained),true);
+    assert.deepEqual(await q.evaluate(()=>[...shiftDesk.sound.radio.used]),['lift','clean']);
     assert.deepEqual(fresh.errors,[]);
     if(process.env.SHOT)await q.screenshot({path:process.env.SHOT});
   } finally {await fresh.close()}

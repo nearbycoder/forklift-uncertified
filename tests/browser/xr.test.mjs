@@ -116,6 +116,7 @@ test('co-op keeps the driver seated until they punch the Switch truck ticket',as
     await stick('left',-1,()=>shiftDesk.sim.state.inside&&shiftDesk.sim.state.pz<.2);
     await stick('right',1,()=>shiftDesk.sim.state.phase===4);
     await stick('left',.5,()=>shiftDesk.sim.state.relay);
+    assert.ok(await me.page.evaluate(()=>shiftDesk.sound.radio.used.has('handoff')));
     assert.equal((await me.state()).driver,0);
     await me.press('right','b-button');await me.wait(650);
     assert.equal(await me.page.evaluate(()=>shiftDesk.paper.dealt[4].title),'Switch truck');
@@ -140,6 +141,7 @@ test('a moving load takes priority over the lever label, then settles',async()=>
     await me.stick('left',0,-1);await me.until(()=>shiftDesk.sim.state.speed>2.51);
     await me.stick('left',0,0);await me.button('left','x-button',1);
     await me.until(()=>shiftDesk.paper.screen.includes('LOAD AT RISK'));
+    assert.ok(await me.page.evaluate(()=>!shiftDesk.sound.speech&&shiftDesk.sound.track?.level<.05));
     assert.equal((await me.state()).near,2,'The free hand never left the lift lever');
     await me.button('left','x-button',0);
     await me.until(()=>shiftDesk.sim.state.nerve<.23);
@@ -213,10 +215,12 @@ describe('a first shift with controllers',()=>{
   test('a box is collected and delivered',async()=>{
     await me.wait(900);
     await me.lever('left',spot.drive,-1,()=>shiftDesk.sim.state.meter>=1&&shiftDesk.sim.state.lesson===10);await me.lesson(11);
+    await me.until(()=>shiftDesk.paper.screen.includes('Forks in. Lift slowly.')&&shiftDesk.sound.speech?.name==='lift');
     await me.lever('right',spot.lift,1,()=>shiftDesk.sim.state.lift>.42);await me.lesson(12);await me.wait(900);
     await me.lever('left',spot.drive,-1,()=>shiftDesk.sim.state.inside,25000);await me.lesson(13);
     await me.lever('right',spot.lift,-1,()=>shiftDesk.sim.state.lesson>13||shiftDesk.sim.state.meter>=1);await me.lesson(14);
     await me.lever('left',spot.drive,1,()=>shiftDesk.sim.state.delivered>0);await me.lesson(15);
+    assert.deepEqual(await me.page.evaluate(()=>[...shiftDesk.sound.radio.used]),['lift','clean']);
   });
 
   test('the driver climbs out, walks, throws a pin and climbs back in',async()=>{

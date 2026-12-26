@@ -57,7 +57,7 @@ export class Hud {
           ${label('camera','Change view','camera','V')}
           ${label('reset','Recover vehicle or replace lost shipment','rotate','Backspace')}
           ${label('replay','Replay recent footage','replay','Y')}
-          ${label('sound','Mute effects','sound','U')}
+          ${label('sound','Mute all sound','sound','U')}
           ${label('help','Controls','help','J')}
           <button data-action="xr" class="xr" aria-label="Enter VR">${icon('xr',22)}<b>Enter VR</b></button>
         </nav>
@@ -85,6 +85,7 @@ export class Hud {
         <div class="radio instrument" id="radio" hidden>
           <img alt="" width="58" height="58" id="speaker"><div><strong id="who"></strong><p id="message"></p></div>
         </div>
+        <div id="dispatch-caption" class="instrument" role="status" hidden><strong>Dispatch</strong><span id="spoken"></span></div>
         <div id="dispatch-event" class="instrument" hidden></div>
         <div id="split" hidden><span>P1 / WASD · Q E</span><span>P2 / ARROWS · K I</span></div>
         <div id="touch">
@@ -115,7 +116,7 @@ export class Hud {
     this.radioUntil=0;this.lastAnnouncement=-8;this.event=0;this.lastGross=0;
     this.lastUI=this.lastMap=-1;
     this.el.notices.replaceChildren();
-    this.el.radio.hidden=this.el['dispatch-event'].hidden=true;
+    this.el.radio.hidden=this.el['dispatch-event'].hidden=this.el['dispatch-caption'].hidden=true;
     this.touch=p.touch||matchMedia('(pointer:coarse)').matches;
     const split=o.mode===11&&p.split&&!this.touch;
     this.el.actions.innerHTML=[
@@ -142,9 +143,11 @@ export class Hud {
   }
   sound(p) {
     const b=this.btns.sound;
-    const mute=p.muted||!p.volume;
-    b.innerHTML=icon(mute?'mute':'sound');b.classList.toggle('active',mute);
-    b.title=mute?'Enable effects (U)':'Mute effects (U)';b.setAttribute('aria-label',b.title);
+    this.el.notices.querySelector('.levels')?.remove();
+    this.soundHint=!p.volume?'Master volume is zero.':!(p.effects||p.music||p.voice)?'All sound levels are zero.':'';
+    b.innerHTML=icon(p.muted||this.soundHint?'mute':'sound');b.classList.toggle('active',p.muted);
+    b.title=(p.muted?'Unmute all sound (U)':'Mute all sound (U)')+(this.soundHint?' · '+this.soundHint:'');
+    b.setAttribute('aria-label',b.title);
   }
   toggleMap(){
     this.mapOpen=!this.mapOpen;
@@ -156,7 +159,7 @@ export class Hud {
     const e=this.el;
     const person=staff[index];
     e.speaker.src='staff/'+index+'.svg';text(e.who,person.name+' / '+person.role);text(e.message,line);
-    e.radio.hidden=false;
+    e.radio.hidden=!e['dispatch-caption'].hidden;
     this.radioUntil=performance.now()+1000*forSeconds;
   }
   notice(message,type=''){
@@ -195,14 +198,16 @@ export class Hud {
       }
     }
   }
-  show(sim,p,now,performanceInfo){
+  show(sim,p,now,performanceInfo,caption=''){
     const s=sim.state,o=sim.options,e=this.el;
     if(s.notes.length||this.event!==s.interruption||s.gross!==this.lastGross)this.activity(s,p);
     if(this.lastUI>=0&&now-this.lastUI<36&&!s.signal&&this.replay===s.replaying)return;
     this.lastUI=now;this.replay=s.replaying;
     this.normal.hidden=!!s.replaying;
     e.review.hidden=!s.replaying;
-    e.radio.hidden=now>this.radioUntil||!p.captions||o.mode===10;
+    e['dispatch-caption'].hidden=!caption||!p.captions;
+    text(e.spoken,caption);
+    e.radio.hidden=!!caption||now>this.radioUntil||!p.captions||o.mode===10;
     if(p.stats)text(e.perf,performanceInfo+' · '+s.draws+' draws · '+count(s.triangles)+' tris · '+s.awake+' awake · '+s.dropped+' dropped');
     if(s.replaying){
       text(e['tape-cost'],usd(s.replayCost));
@@ -227,7 +232,7 @@ export class Hud {
     e.clockplate.hidden=!s.deadline;
     if(s.deadline){text(e.clock,timecode(Math.ceil(s.deadline-s.time)));e.clockplate.classList.toggle('urgent',s.deadline-s.time<15)}
     const l=o.lesson?coach(s,this.touch?'touch':'keys',o.left):null;
-    const g=l?{key:l.done?'✓':l.step-2+'/'+(l.of-2),main:l.title,detail:l.detail}:advice(s,o,this.touch?'touch':!e.split.hidden?'second':'keyboard');
+    const g=l?{key:l.done?'✓':l.step+'/'+l.of,main:l.title,detail:l.detail}:advice(s,o,this.touch?'touch':!e.split.hidden?'second':'keyboard');
     text(this.move,g.key);this.move.disabled=s.phase!==5;this.move.hidden=!g.key;
     text(e.instruction,g.main);text(e.subtext,g.detail);
     const indicator=e['aim-indicator'];

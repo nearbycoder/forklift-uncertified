@@ -85,6 +85,7 @@ A left-handed cab swaps these buttons and driving sticks between controllers. On
 | Backspace | Unstick the truck or replace lost cargo |
 | Y, F8 | Replay, screenshot |
 | N | Swap operators in co-op |
+| U | Mute or unmute all sound |
 | Esc | Shift desk |
 
 You can also drag the wheel and levers with the mouse.
@@ -94,6 +95,10 @@ You can also drag the wheel and levers with the mouse.
 On a gamepad the triggers drive, the left stick steers, and the right stick lifts and tilts. A brakes, B recovers, X is the horn, Y changes the view, LB is fine control and RB is the special. The D-pad extends the reach.
 
 On a phone, the left pad drives and the right pad works the forks. In co-op, tap **Switch truck** to change operators.
+
+## Sound
+
+Tap the speaker to mute everything. In **Settings → Sound and replays** you can adjust the master level, effects, dispatcher and music separately. Turn on **Radio messages** for captions beside the order or on the cab screen. The ASMR shift keeps the sound of the warehouse and leaves the radio and music off.
 
 ## Recovery and handoffs
 

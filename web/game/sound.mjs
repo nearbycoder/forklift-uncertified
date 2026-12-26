@@ -1,10 +1,13 @@
-// Every sound starts as one of the original, edited effects under web/sfx. There
-// is no oscillator, music or microphone input. Each has a place in the warehouse
-// and is heard from wherever the head is. The echo is a filter worked out from
-// the size of the hall; it only ever colours those effects.
+// The warehouse is spatial. Dispatch and the score stay clear of its echo.
+import {calls,isASMR,Radio} from './radio.mjs';
+
 export const horns=['horn','duck','airhorn','bike'];
-const files=[...horns,'wood','glass','spill','rack','bell','room','motor','motor2','electric','pump','jet','switch','reverse','clink','creak'];
-const clip=name=>new URL('../sfx/'+name+'.mp3',import.meta.url);
+const effects=[...horns,'wood','glass','spill','rack','bell','room','motor','motor2','electric','pump','jet','switch','reverse','clink','creak','forks','tilt','secured'];
+const music='loading-dock';
+export const clips=new Map([...effects,...Object.keys(calls),music].map(name=>{
+  const folder=name===music?'music':calls[name]?'radio':'sfx';
+  return [name,new URL('../'+folder+'/'+name+'.mp3',import.meta.url)];
+}));
 const clamp=(x,lo=0,hi=1)=>Math.max(lo,Math.min(hi,x));
 const HALL=[28,10,40];
 // Where the truck makes its noises, in metres from the cab origin. Forward is -Z.
@@ -51,15 +54,20 @@ export class Soundscape {
     this.latest=new Map();
     this.history=[];
     this.volume=.76;
+    this.mix={effects:1,voice:.9,music:.7};
+    this.radio=new Radio();
+    this.focused=true;
     this.horn=0;
     this.failed=[];
     this.ear=[0,1.5,0];
     this.immersive=false;
   }
   enable() {
-    if(!globalThis.AudioContext) return;
+    if(!globalThis.AudioContext||!this.focused)return;
     if(!this.ctx) {
-      const ctx=this.ctx=new AudioContext({latencyHint:'interactive'});
+      try {this.ctx=new AudioContext({latencyHint:'interactive'})}
+      catch {return} // Browser policy or an unavailable output device.
+      const ctx=this.ctx;
       this.output=ctx.createGain();
       this.master=ctx.createDynamicsCompressor();
       this.master.threshold.value=-10;
@@ -68,6 +76,11 @@ export class Soundscape {
       this.master.attack.value=.005;
       this.master.release.value=.15;
       this.master.connect(this.output);
+      this.channels={};
+      for(const [name,gain] of Object.entries(this.mix)){
+        const channel=this.channels[name]=ctx.createGain();
+        channel.gain.value=gain;channel.connect(this.master);
+      }
       this.output.gain.value=this.volume;
       this.output.connect(ctx.destination);
       if(ctx.createMediaStreamDestination){
@@ -77,21 +90,42 @@ export class Soundscape {
       const hall=this.hall=ctx.createConvolver(),filter=echo(ctx.sampleRate);
       const picture=ctx.createBuffer(2,filter[0].length,ctx.sampleRate);
       filter.forEach((x,i)=>picture.copyToChannel(x,i));
-      hall.buffer=picture;hall.connect(this.master);
-      this.loaded=Promise.all(files.map(async name=>{
-        try {
-          const r=await fetch(clip(name));
-          if(!r.ok) throw Error(name);
-          this.buffers.set(name,await ctx.decodeAudioData(await r.arrayBuffer()));
-        } catch {this.failed.push(name)}
-      }));
+      hall.buffer=picture;hall.connect(this.channels.effects);
+      this.load([...clips.keys()]);
     }
     if(this.ctx.state!=='running') this.ctx.resume().catch(()=>{});
     return this.loaded;
   }
-  setVolume(level) {
-    this.volume=clamp(level);
-    if(this.output) this.output.gain.setTargetAtTime(this.volume,this.ctx.currentTime,.024);
+  load(names) {
+    // A missing file costs just that sound. Nothing schedules an old event
+    // when its download finishes.
+    this.loaded=Promise.all(names.map(async name=>{
+      try {
+        const r=await fetch(clips.get(name));
+        if(!r.ok)throw Error(name);
+        this.buffers.set(name,await this.ctx.decodeAudioData(await r.arrayBuffer()));
+      } catch {this.failed.push(name)}
+    }));
+  }
+  reconnect(){
+    if(this.failed.length)this.load(this.failed.splice(0));
+  }
+  setMix(p) {
+    this.volume=p.muted?0:clamp(p.volume);
+    for(const name of Object.keys(this.mix)){
+      const level=this.mix[name]=clamp(p[name]);
+      this.channels?.[name].gain.setTargetAtTime(level,this.ctx.currentTime,.008);
+    }
+    if(!this.volume||!this.mix.voice)this.cutVoice();
+    if(!this.volume||!this.mix.effects)this.stopShots();
+    if(!this.volume||!this.mix.music)this.pauseMusic();
+    this.output?.gain.setTargetAtTime(this.focused?this.volume:0,this.ctx.currentTime,.008);
+  }
+  focus(shown) {
+    this.focused=shown;
+    if(!shown)this.silence();
+    this.output?.gain.setTargetAtTime(shown?this.volume:0,this.ctx.currentTime,.008);
+    if(shown&&this.ctx?.state==='suspended')this.ctx.resume().catch(()=>{});
   }
   /** Puts the ears where the head is. */
   listen(s) {
@@ -110,7 +144,7 @@ export class Soundscape {
     if(pan.positionX){pan.positionX.value=at[0];pan.positionY.value=at[1];pan.positionZ.value=at[2]}
     else pan.setPosition(...at);
   }
-  // Voice, then distance (level and treble), then direction. A share goes round the hall.
+  // Distance (level and treble), then direction. A share goes round the hall.
   source(name,{loop=false,at=null,side=0,echo:wet=.1}={}) {
     const buffer=this.buffers.get(name);
     if(!buffer) return;
@@ -121,17 +155,22 @@ export class Soundscape {
     let pan=null;
     if(at) {
       pan=ctx.createPanner();
-      // Past a dozen at once nobody can tell where each one is.
-      pan.panningModel=loop||this.shots.size<11?'HRTF':'equalpower';
+      // The alarm's two HRTF channels nearly cancel on a mono phone speaker.
+      // Keep directional headphone cues in XR and cap costly impact panners.
+      const binaural=name==='reverse'?this.immersive:loop||this.shots.size<11;
+      pan.panningModel=binaural?'HRTF':'equalpower';
       pan.rolloffFactor=0;this.put(pan,at);
     } else if(side&&ctx.createStereoPanner) {pan=ctx.createStereoPanner();pan.pan.value=side}
-    if(pan)amp.connect(pan).connect(this.master);else amp.connect(this.master);
+    if(pan)amp.connect(pan).connect(this.channels.effects);else amp.connect(this.channels.effects);
     send.gain.value=wet;amp.connect(send);send.connect(this.hall);
-    return {voice,tone,amp,pan,send};
+    const slot={name,voice,tone,amp,pan,send};
+    voice.onended=()=>{this.shots.delete(slot);for(const node of [voice,tone,amp,pan,send])node?.disconnect()};
+    return slot;
   }
   /** One sound, once. `at` is a place in the warehouse; without it the sound is in the ears. */
-  play(name,volume=.6,rate=1,at=null,{dull=20000,gap=.065}={}) {
-    if(!this.ctx||this.shots.size>=18||volume<.008||!this.volume) return;
+  play(name,volume=.6,rate=1,at=null,{dull=20000,gap=.065,horn=false}={}) {
+    // A collapsing aisle can fill every slot. Keep the last one for the driver.
+    if(this.ctx?.state!=='running'||!this.focused||this.shots.size>=(horn?18:17)||volume<.008||!this.volume||!this.mix.effects)return;
     const now=this.ctx.currentTime;
     if(now-(this.latest.get(name)??-1)<gap) return;
     const d=at?this.far(at):0;
@@ -142,14 +181,14 @@ export class Soundscape {
     slot.tone.frequency.value=Math.min(dull,20000/(1+d*.10));
     slot.amp.gain.value=clamp(volume/(1+.10*Math.max(0,d-1.6)));
     this.shots.add(slot);
-    slot.voice.onended=()=>{this.shots.delete(slot);for(const node of [slot.tone,slot.amp,slot.pan,slot.send])node?.disconnect()};
     slot.voice.start();
   }
   /** A sound that carries on. `far` fades it with distance, for someone who has left the truck. */
   loop(name,gain,rate=1,{file=name,at=null,far=false,side=0,dull=20000,from=0}={}) {
+    if(gain<.001)gain=0;
     let slot=this.loops.get(name);
     if(!slot) {
-      if(!gain||!this.volume) return;
+      if(!gain||!this.volume||!this.mix.effects) return;
       slot=this.source(file,{loop:true,at,side,echo:at?.07:0});
       if(!slot) return;
       slot.amp.gain.value=0;
@@ -166,7 +205,7 @@ export class Soundscape {
       if(Math.abs((slot.wet??-1)-wet)>.01){slot.send.gain.setTargetAtTime(wet,t,.1);slot.wet=wet}
     }
     if(Math.abs((slot.dull??20000)-dull)>50){slot.tone.frequency.setTargetAtTime(dull,t,.09);slot.dull=dull}
-    if(Math.abs((slot.level??-10)-gain)>.002) {
+    if(Math.abs((slot.level??-10)-gain)>.002||!gain&&slot.level) {
       slot.amp.gain.setTargetAtTime(gain,t,.045);
       slot.level=gain;
     }
@@ -175,16 +214,66 @@ export class Soundscape {
       slot.rate=rate;
     }
   }
+  // Keep one music transport and one radio channel independent of the
+  // eighteen spatial impact voices. Neither follows the replay speed.
+  dry(name,channel,from=0) {
+    const buffer=this.buffers.get(name);
+    if(!buffer||!this.volume||!this.mix[channel])return;
+    const ctx=this.ctx,voice=ctx.createBufferSource(),amp=ctx.createGain();
+    voice.buffer=buffer;voice.loop=channel==='music';
+    amp.gain.value=0;
+    voice.connect(amp).connect(this.channels[channel]);
+    voice.onended=()=>{
+      if(this.speech?.voice===voice)this.speech=null;
+      voice.disconnect();amp.disconnect();
+    };
+    voice.start(0,from);
+    return {voice,amp,name,start:ctx.currentTime-from};
+  }
+  retire(slot) {
+    if(!slot)return;
+    const at=this.ctx.currentTime;
+    slot.amp.gain.setTargetAtTime(0,at,.005);
+    slot.voice.stop(at+.032);
+  }
+  cutVoice(){this.retire(this.speech);this.speech=null}
+  stopShots(){
+    for(const slot of this.shots)this.retire(slot);
+    this.shots.clear();
+  }
+  pauseMusic() {
+    if(!this.track)return;
+    this.offset=(this.ctx.currentTime-this.track.start)%this.track.voice.buffer.duration;
+    this.retire(this.track);this.track=null;
+  }
+  stopAlarm(){
+    const slot=this.loops.get('reverse');
+    if(!slot)return;
+    this.retire(slot);this.loops.delete('reverse');
+  }
+  score(level) {
+    if(!level){this.pauseMusic();return}
+    const track=this.track??=this.dry(music,'music',this.offset);
+    if(track&&level!==track.level){
+      track.amp.gain.setTargetAtTime(level,this.ctx.currentTime,level<track.level?.025:.24);
+      track.level=level;
+    }
+  }
   stop() {
-    if(!this.ctx) return;
-    for(const {voice} of [...this.loops.values(),...this.shots]) voice.stop();
+    this.radio=new Radio();
+    this.cutVoice();this.pauseMusic();this.offset=0;
+    for(const slot of [...this.loops.values(),...this.shots])this.retire(slot);
     this.loops.clear();this.shots.clear();this.latest.clear();
+    this.forks=this.parked=false;this.reach=undefined;
     this.wasHorn=this.reversing=this.wasJet=this.wasReplay=false;
     this.lastTape=0;this.history.length=0;this.wasBanks=0;this.wasRecall=0;this.wasSaves=0;this.wasLever=0;
     this.lastLights=undefined;
   }
-  silence(room=false) {
-    if(!this.ctx) return;
+  silence() {
+    this.radio.hush();this.cutVoice();this.stopShots();this.idle();
+  }
+  idle(room=false) {
+    this.pauseMusic();this.stopAlarm();
     for(const name of this.loops.keys())if(!room||!name.startsWith('room'))this.loop(name,0);
   }
   // The hall itself: one recording heard twice, out of step, so it comes from all round.
@@ -208,7 +297,12 @@ export class Soundscape {
       case 4: play('rack',.95);play('wood',.5,.5*rate,{dull:700});break;
       case 5: play('switch',.24,1.25*rate);break;
       case 6: play('glass',.5);play('spill',.88,rate);break;
-      case 7: if(n.code===0) play('wood',.40,.88*rate);else this.play('bell',.61,rate);break;
+      case 7:
+        if(n.code===0){
+          if(this.buffers.has('secured'))play('secured',.59,rate);
+          else play('wood',.40,.88*rate);
+        }else this.play('bell',.61,rate);
+        break;
       case 9: this.play('switch',.5,rate);break;
       case 10: this.play('switch',.5,rate);break;
       case 11: play('jet',.95,.84*rate);break;
@@ -241,45 +335,70 @@ export class Soundscape {
     this.wasSaves=s.saves;
     if(s.social===2)this.play('bell',.7,1.18,hand,{gap:0});
   }
-  step(s,catalog) {
-    if(!this.ctx) return;
+  step(s,catalog,mode,now) {
+    if(!this.focused)return;
+    const call=this.radio.read(s,catalog?.[s.cargo],mode,now);
+    const forks=s.phase===1&&(s.aligned||s.engaged)&&!s.lifted;
+    const entered=!s.replaying&&forks&&!this.forks;
+    if(!s.replaying)this.forks=forks;
+    if(this.ctx?.state!=='running')return;
+    const parked=s.replaying?!!s.still:!!s.paused;
+    if(parked&&!this.parked||!!s.replaying!==!!this.wasReplay)this.stopShots();
+    this.parked=parked;
+    if(!this.radio.current||call)this.cutVoice();
+    if(call)this.speech=this.dry(call,'voice');
+    if(this.speech){
+      // Normal acceleration can light two bars. Ease down between words
+      // without cutting a call short. Urgent instructions take over outright.
+      const level=!s.result&&(s.nerve>.44||s.speed<-.23)?.48:.75;
+      if(level!==this.speech.level){
+        this.speech.amp.gain.setTargetAtTime(level,this.ctx.currentTime,call?.008:.035);
+        this.speech.level=level;
+      }
+    }
     this.listen(s);
     if(s.cue) this.cue(s.cue,s);
     if(this.immersive&&!s.replaying)this.room(s);
-    if(s.paused&&!s.replaying||s.still&&s.replaying||s.result&&!s.replaying&&s.due<0) {
+    // The final signature and engine shutdown can share a physics frame.
+    if(!s.replaying&&!parked){
+      for(const n of s.notes){this.impact(n,1,catalog);this.history.push(n)}
+      if(this.history.length>1400)this.history.splice(0,this.history.length-1200);
+    }
+    if(parked||s.result&&!s.replaying&&s.due<0) {
       // In a headset the engine stops and the warehouse carries on.
-      this.silence(this.immersive);
+      this.idle(this.immersive);
       if(this.immersive)this.air(s,1);
+      this.wasReplay=s.replaying;this.lastTape=s.tapeTime;
       return;
     }
+    const alert=s.speed<-.23||s.horn||s.nerve>.24||s.interruption;
+    this.score(isASMR(s,mode)||s.replaying||s.result?0:alert?.032:this.speech?.066:.255);
+    if(entered)this.play('forks',.49,1.22,[s.px,s.py+.1,s.pz],{gap:.65});
     const speed=Math.abs(s.speed), work=clamp(speed*.22), quiet=s.cam===3&&!this.immersive?.48:1;
+    const machinery=quiet*(this.speech?.64:1);
     const rate=s.replaying?clamp(s.tapeRate,.46,1.35):1;
     const electric=[1,3,6,7,11].includes(s.vehicle),far=this.immersive&&!!s.foot;
     const on=spot=>({at:onTruck(s,spots[spot]),far});
-    const pump=clamp(Math.abs(s.lever)+Math.abs(s.pitch)*.54+Math.abs((this.reach??0)-s.reach)*39);
+    const tilt=Math.abs(s.pitch);
+    const pump=clamp(Math.abs(s.lever)+tilt*(this.buffers.has('tilt')?.19:.54)+Math.abs((this.reach??s.reach)-s.reach)*39);
     // Lifting something heavy drags the engine down before the governor catches it.
     const strain=pump*Math.min(1,s.load/1800)*.09;
     this.air(s,rate);
-    this.loop('motor',electric?0:quiet*(.32+work*.24+pump*.06),(.81+work*.63-strain)*rate,on('engine'));
-    this.loop('motor2',electric?quiet*(.1+.34*work):0,(.77+work*.68-strain)*rate,on('battery'));
-    this.loop('electric',electric?.31*work:0,(.7+work*.57)*rate,on('battery'));
-    this.loop('pump',pump*.52*quiet,(.88+Math.min(1,s.load/1800)*.23+pump*.15)*rate,on('mast'));
-    this.loop('tyres',clamp(speed*.055,0,.26)*quiet,(.8+speed*.10)*rate,{...on('tyres'),file:'room',dull:640,from:2});
+    this.loop('motor',electric?0:machinery*(.32+work*.24+pump*.06),(.81+work*.63-strain)*rate,on('engine'));
+    this.loop('motor2',electric?machinery*(.1+.34*work):0,(.77+work*.68-strain)*rate,on('battery'));
+    this.loop('electric',electric?.31*work*machinery:0,(.7+work*.57)*rate,on('battery'));
+    this.loop('pump',pump*.52*machinery,(.88+Math.min(1,s.load/1800)*.23+pump*.15)*rate,on('mast'));
+    this.loop('tilt',tilt*.48*machinery,(s.pitch<0?.86:1.09)*rate,on('mast'));
+    this.loop('tyres',clamp(speed*.055,0,.26)*machinery,(.8+speed*.10)*rate,{...on('tyres'),file:'room',dull:640,from:2});
     // A load that is about to leave says so first: glass chatters, everything else creaks.
     const nerve=s.nerve>.05?s.nerve:0,brittle=[1,2,3].includes(catalog?.[s.cargo]?.material);
     const there={at:[s.px,s.py+.7,s.pz],far:true,dull:9000+9000*nerve};
     this.loop('clink',brittle?.10*nerve+.62*nerve*nerve:.12*nerve*nerve,(.86+.34*nerve)*rate,there);
     this.loop('creak',brittle?.16*nerve:.12*nerve+.60*nerve*nerve,(.80+.42*nerve)*rate,there);
     this.reach=s.reach;
-    if(s.speed<-.23) {
-      this.loop('reverse',.26*quiet,rate,on('alarm'));
-    } else if(this.loops.has('reverse')) {
-      const slot=this.loops.get('reverse');
-      slot.amp.gain.setTargetAtTime(0,this.ctx.currentTime,.015);
-      slot.voice.stop(this.ctx.currentTime+.064);
-      this.loops.delete('reverse');
-    }
-    if(s.horn&&!this.wasHorn) this.play(horns[this.horn]??'horn',.66,rate,onTruck(s,spots.horn));
+    if(s.speed<-.23)this.loop('reverse',.26*quiet,rate,on('alarm'));
+    else this.stopAlarm();
+    if(s.horn&&!this.wasHorn)this.play(horns[this.horn]??'horn',.66,rate,onTruck(s,spots.horn),{horn:true});
     if(s.firing&&!this.wasJet) this.play('jet',.72,rate,onTruck(s,spots.jet));
     if(this.lastLights!==undefined && s.lights!==this.lastLights) this.play('switch',.45,rate,onTruck(s,[.3,1,-.4]));
     if(s.knock>0) {
@@ -295,9 +414,6 @@ export class Soundscape {
       if(this.wasReplay && delta>=0 && delta<.25) for(const n of this.history) {
         if(n.time>this.lastTape && n.time<=s.tapeTime) this.impact(n,rate,catalog);
       }
-    } else {
-      for(const n of s.notes){this.impact(n,1,catalog);this.history.push(n)}
-      if(this.history.length>1400) this.history.splice(0,this.history.length-1200);
     }
     this.lastTape=s.tapeTime;this.wasReplay=s.replaying;
   }

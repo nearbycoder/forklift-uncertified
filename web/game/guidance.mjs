@@ -83,10 +83,14 @@ export function jobName(o,s,catalog) {
   const id=s.interruption===5?(s.cargo+13)%catalog.length:s.cargo;
   return catalog[id]?.name??sites[o.site].job;
 }
+// The shipment's fracture speed, in m/s. Use the same flag on the ticket and the radio.
+export const fragile=spec=>spec?.fragility<=2;
 export function orderLine(o,s,catalog) {
   if(o.mode===2)return count(s.chaos)+' chaos points · ×'+s.best+' best chain';
   if(o.mode===7)return Math.min(s.checkpoint,4)+' gates cleared · '+s.pins+' pins down';
   if(o.mode===9)return s.items+' objects · '+count(s.fragments)+' fragments in pool';
   const spec=catalog[s.cargo];
-  return spec?count(spec.mass)+' kg  /  $'+count(spec.cost)+'  /  '+(s.total>1?Math.min(s.total,1+s.delivered)+' of '+s.total:'FRAGILE'):modes[o.mode].name;
+  if(!spec)return modes[o.mode].name;
+  const label=s.total>1?Math.min(s.total,1+s.delivered)+' of '+s.total:fragile(spec)?'FRAGILE':'';
+  return count(spec.mass)+' kg  /  $'+count(spec.cost)+(label?'  /  '+label:'');
 }

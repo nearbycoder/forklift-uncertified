@@ -34,6 +34,7 @@ export const defaults={
   vehicle:0,paint:0xffb719,wheels:0,dash:0,seat:0,decal:0,uniform:0,horn:0,
   motor:0,oil:0,tyres:0,ballast:0,insurance:0,assistants:0,
   quality:1,limit:86,gain:1,height:0,depth:0,arms:1,stature:1.72,turning:0,pace:1.8,scale:1,volume:.76,
+  effects:1,voice:.9,music:.7,
   left:false,auto:true,markers:true,mirror:true,vignette:true,assist:true,surprises:true,
   captions:true,split:true,hints:true,trained:false,stats:false,touch:false,muted:false,
   day:'',streak:0,dailyBest:0,layout:0,highwater:0,logo:0
@@ -44,7 +45,7 @@ export function empty() {
 }
 const trimKeys=['wheels','dash','seat','decal','uniform','horn','logo'];
 const mapKeys=['ruins','best'];
-const finiteKeys={quality:[0,2],limit:[0,240],gain:[.25,2],height:[-.25,.25],depth:[-.20,.20],arms:[1,1.5],stature:[1.2,2.1],turning:[0,2],pace:[.8,3],scale:[.56,1.32],volume:[0,1]};
+const finiteKeys={quality:[0,2],limit:[0,240],gain:[.25,2],height:[-.25,.25],depth:[-.20,.20],arms:[1,1.5],stature:[1.2,2.1],turning:[0,2],pace:[.8,3],scale:[.56,1.32],volume:[0,1],effects:[0,1],voice:[0,1],music:[0,1]};
 export function decode(raw) {
   const p=empty();
   if(!raw||raw.version!==1)return p;

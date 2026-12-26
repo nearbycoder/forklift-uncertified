@@ -154,7 +154,8 @@ export class Paper {
     const msg=s.result&&!hint?{main:'Shift over',detail:'Take a job ticket and drop it in the red clock.'}:s.paused&&!hint?{main:'Engine off',detail:'Grab the red key and twist right.'}:advice(s,o,'vr');
     if(s.foot&&!hint&&!s.result)Object.assign(msg,s.heavy?{main:'Too heavy',detail:'That is what the forklift is for.'}:s.carried?{main:'Carrying '+count(s.carried)+' kg',detail:'Swing and let go to throw it.'}:{main:'On foot',detail:'Look around. The truck will wait.'});
     const alert=s.interruption&&!warning&&!hint&&!s.result?disruptions[s.interruption-1]:null;
-    const top=warning?(urgent?'LOAD AT RISK':'CHECK TILT'):hint?'THIS IS THE':lesson?'ORIENTATION':alert?'DISPATCH':jobName(o,s,this.app.catalog);
+    const caption=this.app.profile.captions&&!warning&&!alert&&this.app.sound.radio.caption;
+    const top=caption|| (warning?(urgent?'LOAD AT RISK':'CHECK TILT'):hint?'THIS IS THE':lesson?'ORIENTATION':alert?'DISPATCH':jobName(o,s,this.app.catalog));
     const [main,detail]=hint??(lesson?[lesson.title,lesson.detail]:alert??[msg.main,msg.detail]);
     const load=s.foot?s.carried:s.load;
     const foot=[s.foot?'Off truck':'Forks '+s.lift.toFixed(1)+' m',load>(s.foot?0:60)?count(load)+' kg':'No load',o.mode===M.quiet?'':usd(s.gross)+(o.mode===M.destruction?'':' damage')];
@@ -165,7 +166,7 @@ export class Paper {
     const b=this.terminal,w=640,h=400,tone=urgent?'#ff7882':hint?cyan:alert?red:gold;
     b.fillStyle='#10181e';b.fillRect(0,0,w,h);
     b.fillStyle=tone;b.fillRect(0,0,w,8);
-    put(b,top,26,54,31,'#9fb0be',clock?420:w-52,750);
+    put(b,top,26,54,31,caption?cyan:'#9fb0be',clock?420:w-52,750);
     if(clock)put(b,clock,w-26,56,40,s.deadline-s.time<15?'#ff7882':pale,180,850,'right');
     const title=lines(b,main,w-52,56,44,2,850);
     title.forEach((line,i)=>put(b,line,26,122+i*56,title.size,tone,w-52,850));

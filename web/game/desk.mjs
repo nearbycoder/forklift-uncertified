@@ -40,10 +40,12 @@ const settings=[
     ['toggle','vignette','Comfort vignette','Narrows the view while the truck or your feet move in VR.'],
     ['toggle','mirror','Rear camera','Live screen beside the wheel.'],
     ['toggle','markers','Floor markers','Blue for pickup, gold for delivery.'],
-    ['toggle','hints','Driving hints',''],
-    ['toggle','captions','Radio messages','']]],
+    ['toggle','hints','Driving hints','']]],
   ['Sound and replays',[
-    ['range','volume','Volume','',0,1,.02,v=>Math.round(v*100)+'%'],
+    ['toggle','muted','Mute all sound','Press U during a shift.'],
+    ...[['volume','Master volume'],['effects','Sound effects'],['voice','Dispatcher voice'],['music','Music']].map(([key,label])=>
+      ['range',key,label,'',0,1,.02,v=>Math.round(v*100)+'%']),
+    ['toggle','captions','Radio messages','Show dispatcher captions and messages from the crew, even when muted.'],
     ['toggle','auto','Automatic replays','Cut to the camera after a serious incident. Always off in VR.']]],
   ['Performance',[
     ['choice','quality','Physics quality','More solver passes, stock and fluid.',['Light','Standard','Rich'],'next'],

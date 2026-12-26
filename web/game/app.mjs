@@ -79,24 +79,29 @@ class Game {
       e.preventDefault();e.stopImmediatePropagation();
     },true);
     new ResizeObserver(()=>this.resize()).observe(this.box);
+    window.addEventListener('online',()=>this.sound.reconnect());
+    // An immersive session owns focus while the mirror window is in the background.
+    window.addEventListener('blur',()=>{if(!this.display.xr&&!this.entering)this.sound.focus(false)});
+    window.addEventListener('focus',()=>{if(!this.display.xr)this.sound.focus(!document.hidden)});
     document.addEventListener('visibilitychange',()=>{
+      if(!this.display.xr)this.sound.focus(!document.hidden&&document.hasFocus());
       if(document.hidden){
-        this.sound.silence();
         if(this.live&&!this.display.xr&&!this.desk.visible)this.pause();
       }
       this.last=0;
     });
     // A closed tab still pays for its accidents.
-    window.addEventListener('pagehide',()=>{if(this.live&&this.sim.state.time>4)this.close()});
+    window.addEventListener('pagehide',()=>{this.sound.silence();if(this.live&&this.sim.state.time>4)this.close()});
     this.canvas.addEventListener('webglcontextlost',e=>{
       e.preventDefault();this.busy=true;
+      this.sound.stop();
       this.flash('The graphics driver clocked out. Reload the page to keep your career.');
     });
   }
 
   applyProfile() {
     const p=this.profile;
-    this.sound.setVolume(p.muted?0:p.volume);this.sound.horn=p.horn;
+    this.sound.setMix(p);this.sound.horn=p.horn;
     this.hud?.sound(p);
     if(!this.sim)return;
     const v=this.sim.view;
@@ -177,9 +182,8 @@ class Game {
     this.hud.open(sim,p);
     this.display.split=this.twin;
     this.hud.connected(!!this.vr);
-    this.resume();
     // In the headset every shift starts with the driver turning the key.
-    if(this.display.xr)sim.command('hold',1);
+    this.resume(!!this.display.xr);
     if(p.captions&&o.mode!==M.quiet){
       const story=[M.career,M.precision,M.night].includes(o.mode);
       const who=sites[o.site].staff;
@@ -188,10 +192,10 @@ class Game {
     }
     if(o.loaner)this.hud.notice('On loan: '+this.fleet[o.vehicle].name,'good');
   }
-  resume() {
+  resume(parked=false) {
     this.desk.close();this.paper.page=null;
     this.driver.reset();this.driver.active=true;
-    this.sim.command('hold',0);
+    this.sim.command('hold',+parked);
     this.last=0;this.canvas.focus({preventScroll:true});
   }
   pause(tab='shifts') {
@@ -262,7 +266,10 @@ class Game {
         break;
       case 'map':this.hud.toggleMap();break;
       case 'build':if(sim.options.mode===M.build)this.pause('builder');break;
-      case 'sound':case 'switch':p.muted=!p.muted;this.applyProfile();this.save();break;
+      case 'sound':case 'switch':
+        p.muted=!p.muted;this.applyProfile();this.save();
+        if(!p.muted&&this.hud.soundHint)this.hud.notice(this.hud.soundHint+' Adjust sound in Settings.','levels');
+        break;
       case 'xr':this.enter();break;
     }
   }
@@ -275,17 +282,21 @@ class Game {
       // open the headset first and load a different contract inside it.
       const wasLive=this.live;
       await this.display.enter(this.sim,{
-        visibility:shown=>{if(!shown){this.sim.command('hold',1);this.sound.silence()}},
+        visibility:shown=>{this.sound.focus(shown);if(!shown)this.sim.command('hold',1)},
         end:()=>this.exited()
       });
       this.box.classList.add('immersive');
+      this.sound.silence();
+      this.sound.focus(this.display.xr.visible!==false);
       this.schedule();
-      if(wasLive){this.sim.view.cam=0;this.resume();this.sim.command('hold',1)}
+      if(wasLive){this.sim.view.cam=0;this.resume(true)}
       else await this.begin(this.profile.trained?this.selection:{lesson:true});
     } catch(e) {this.flash(e.message||'The headset did not answer.')}
     finally {this.entering=false}
   }
   exited() {
+    this.sound.silence();
+    this.sound.focus(!document.hidden&&document.hasFocus());
     this.box.classList.remove('immersive');
     this.paper.page=null;
     this.resize();this.schedule();
@@ -321,10 +332,10 @@ class Game {
     if(!s)return;
     addBills(this.session.bills,s);
     this.sound.immersive=xr;
-    if(!desk.visible||s.replaying)this.sound.step(s,this.catalog);
+    if(!desk.visible||s.replaying)this.sound.step(s,this.catalog,sim.options.mode,now);
     this.evidence.frame(s);
     if(this.started&&!xr&&!desk.visible)
-      this.hud.show(sim,p,now,p.stats?this.fps.toFixed(0)+' fps · '+(d.renderer.stats?.gpu??0).toFixed?.(1)+' ms gpu':'');
+      this.hud.show(sim,p,now,p.stats?this.fps.toFixed(0)+' fps · '+(d.renderer.stats?.gpu??0).toFixed?.(1)+' ms gpu':'',this.sound.radio.caption);
     if(xr&&s.fitted)this.fit(s);
     if(xr&&s.action>10&&!this.busy)this.paper.punch(s.action-11);
     if(s.signal)desk.signal(s.signal);

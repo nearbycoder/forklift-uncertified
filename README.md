@@ -14,6 +14,7 @@ A first-person forklift game about moving a $2.7 million vase with a machine you
 
 - **Real load physics.** Forks slide into pallets, tall loads tip, racks fold, and glass breaks into pieces you then have to drive around.
 - **Loads that warn you.** Corner too hard and the glass chatters, the controllers rattle and a lamp goes red. Catch it in time and you're paid for the save.
+- **A dispatcher on the radio.** Hear when the forks are in, when a load needs care and when the next operator can take it. [Music, voice and effects](docs/sound.md) have separate volume controls. Captions work with the sound off.
 - **Breakage worth watching.** Cargo comes apart into its own pieces, the bill hangs in the air, and the expensive ones go by in slow motion.
 - **24 warehouses**, from a china showroom to a low-gravity freight deck. Each has its own contract and its own way to go wrong.
 - **288 shipments** with their own weight, balance, grip and breaking point. One is a tank of live fish.

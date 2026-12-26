@@ -28,7 +28,7 @@ All fonts use the SIL Open Font License 1.1. The licence texts sit beside the fi
 
 ## Sound
 
-The effects in `art/sound/` and `web/sfx/` were generated from written prompts with OpenAI's audio generator, then edited for this game. `docs/sound.md` lists every prompt.
+The effects in `art/sound/` and `web/sfx/`, the original instrumental in `web/music/` and the dispatcher in `web/radio/` were made with OpenAI's audio generator and edited for this game. The spoken lines use one adult VoiceCaster catalog voice. [Sound](https://github.com/nearbycoder/forklift-uncertified/blob/main/docs/sound.md) describes the recordings and their use.
 
 ## Art
 

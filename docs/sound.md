@@ -1,8 +1,42 @@
 # Sound
 
-There are 19 effects and no music. Seventeen were generated from a written prompt with OpenAI's audio generator, then trimmed, looped and levelled by [tools/sound.mjs](../tools/sound.mjs). None came from a sample library or a field recording.
+There are 22 effects, five radio calls and one original instrumental. The browser fetches the 28 MP3s after a gesture. The files total 1,116,152 bytes. The build uses local paths throughout and needs no sound service at runtime.
 
-The full-length takes are in [art/sound](../art/sound/) as lossless FLAC. Rebuild the game files with ffmpeg on your PATH:
+## Loading Dock Shuffle
+
+The 38.4-second [instrumental](../web/music/loading-dock.mp3) is a sixteen-bar loop at 100 BPM. Both Sound takes used the same four-bar brief of Dm7, G9, B♭maj7 and Am7. Fingered bass leaves spaces for short, muted guitar chords. The percussion brief called for a cardboard kick, brushed pallet slaps and a socket wrench. The last four bars leave more room for the bass. The stereo mix uses a short crossfade into the downbeat and gapless MP3 encoding at 96 kb/s.
+
+The music starts with the shift, or with the key in VR. Orientation borrows the quiet warehouse and keeps both the music and the training calls. It drops under speech, the reversing alarm, the horn and an unsteady load. Pausing and watching a replay stop the music and save its place. A new shift starts the track afresh. ASMR has neither speech nor music.
+
+## Dispatch
+
+One adult VoiceCaster catalog voice reads the original lines. The direction was to speak to one driver, give each instruction a clean ending and let the surprise at a dent-free delivery come through quietly. The five clips were cut from one dry Sound take, filtered for radio clarity and encoded as mono MP3s at 48 kb/s. The source recordings and continuation files are kept out of the site and repository.
+
+| Line | When it can play |
+| --- | --- |
+| [Forks in. Lift slowly.](../web/radio/lift.mp3) | The first pickup reaches the lift step. Orientation waits for the lift lesson. |
+| [Fragile load. Easy on the turns.](../web/radio/fragile.mp3) | A shipment with a fracture speed of 2 m/s or less is on the forks with room to travel. |
+| [Handoff confirmed.](../web/radio/handoff.mp3) | The co-op judge accepts the first leg. |
+| [No dents. That’s new.](../web/radio/dents.mp3) | A clean signature with another pallet still to go. |
+| [Clean delivery.](../web/radio/clean.mp3) | The final signature with no claims, damage or penalty. |
+
+[Radio](../web/game/radio.mjs) gives each line at most once per shift. Caption timing leaves space between calls. The game never queues a missed call for a late download. A warning or reverse manoeuvre can cut short a pickup tip. The written cue appears below the order on a screen or on the dispatch terminal in VR, with the clock and driving directions still visible.
+
+## Working the mast
+
+Sound generated one isolated Foley take with silence between the three actions. These mono 64 kb/s files play in the warehouse alongside the original pump, engine and cargo sounds.
+
+| File | Source interval | Direction and trigger |
+| --- | --- | --- |
+| [forks](../web/sfx/forks.mp3) | 0.706–1.560 s | Steel tines scraping under hardwood, once when the truck slides into position. |
+| [tilt](../web/sfx/tilt.mp3) | 4.270–7.870 s | Oil rushing through a valve, crossfaded over 250 ms. The red lever controls level and pitch. |
+| [secured](../web/sfx/secured.mp3) | 10.635–11.760 s | A wooden load settling and a double metal click when the simulation confirms the pallet has lifted. |
+
+## Earlier effects
+
+Seventeen were generated from a written prompt with OpenAI's audio generator, then trimmed, looped and levelled by [tools/sound.mjs](../tools/sound.mjs).
+
+The full-length takes for those seventeen are in [art/sound](../art/sound/) as lossless FLAC. Rebuild those files with ffmpeg on your PATH.
 
 ```sh
 node tools/sound.mjs
@@ -16,13 +50,19 @@ The other two are the sound of a load about to leave. [tools/rattle.mjs](../tool
 
 ## How they are played
 
-Every sound has a place in the warehouse and is heard from where the head is, so the engine is behind you, the pump is at the mast and a dropped crate is wherever it landed. Distance takes away level and treble. In a headset the room carries on when the engine is off.
+The engine is behind you, the pump is at the mast and a dropped crate is wherever it landed. Distance takes away level and treble. In a headset the room carries on when the engine is off. The reversing alarm uses directional headphone audio in VR and equal-power panning on screens to keep it clear on a mono phone speaker. One of the eighteen one-shot slots stays available for the horn during a collapse.
 
 The echo is a filter that `echo()` in [web/game/sound.mjs](../web/game/sound.mjs) works out from the size of the hall: one reflection for each wall, the floor and the roof, then a tail that loses its treble first. It's silent by itself and only colours the effects above.
 
-## Prompts
+## Checking the mix
 
-Every prompt except the engine's began with: "Dry, convincing, original video game sound effect, isolated on an otherwise silent background with no music, no speech, no crowd."
+Run `node --test tests/sound.test.mjs tests/browser/audio.test.mjs` with Chrome installed. The tests check the manifest and every shipment, decode the MP3s, measure the output after the master control and exercise the desk, touch screen and emulated headset. The bank takes less than 30 MiB of decoded samples at 48 kHz.
+
+Once decoded, the sounds stay available for the life of the page. If a file fails, the game keeps running and retries that file when the browser comes back online. Starting a new page still needs the site or a local copy.
+
+## Prompts for the original seventeen effects
+
+The following direction preceded every prompt except the engine's. "Dry, convincing, original video game sound effect, isolated on an otherwise silent background with no music, no speech, no crowd."
 
 | File | Used for | Prompt |
 | --- | --- | --- |
@@ -48,4 +88,4 @@ Every prompt except the engine's began with: "Dry, convincing, original video ga
 
 1. Put a mono or stereo FLAC in `art/sound`. Say in your pull request where it came from. It needs a licence that allows redistribution under this project's terms.
 2. Add a row to `plan` in `tools/sound.mjs` and run it.
-3. For a new name, add it to `files` in [web/game/sound.mjs](../web/game/sound.mjs) and play it where the event happens.
+3. For a new name, add it to `effects` in [web/game/sound.mjs](../web/game/sound.mjs), play it where the event happens and check the manifest and mix tests.
