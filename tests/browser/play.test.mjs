@@ -109,11 +109,20 @@ test('a phone gets sticks, and they drive',{timeout:90000},async()=>{
     await p.waitForFunction(()=>window.shiftDesk?.desk?.visible&&!shiftDesk.busy,null,{timeout:60000});
     await p.locator('[data-do=start]').scrollIntoViewIfNeeded();await p.tap('[data-do=start]');
     await p.waitForFunction(()=>shiftDesk.live&&shiftDesk.hud.touch);
-    const z=await p.evaluate(()=>shiftDesk.sim.state.z);
-    const box=await p.evaluate(()=>{const e=[...document.querySelectorAll('#hud *')].find(n=>n.textContent.trim()==='Drive'&&n.children.length<=2)?.closest('[class*=stick],[data-stick]')??[...document.querySelectorAll('#hud [data-stick],#hud .stick')][0];const r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}});
-    const cdp=await p.context().newCDPSession(p),touch=(type,y)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x:box.x,y}]});
-    await touch('touchStart',box.y);await touch('touchMove',box.y-45);await p.waitForTimeout(900);await touch('touchEnd');
-    assert.ok(await p.evaluate(()=>shiftDesk.sim.state.z)<z-.3,'The truck moved forward');
+    const box=await p.locator('[data-stick=drive]').boundingBox();
+    const cdp=await p.context().newCDPSession(p),touch=(type,dy=0)=>cdp.send('Input.dispatchTouchEvent',{
+      type,touchPoints:type==='touchEnd'?[]:[{x:box.x+box.width/2,y:box.y+box.height/2+dy}]
+    });
+    await touch('touchStart');
+    try {
+      await touch('touchMove',-45);
+      // Slow frames cap the physics step. Hold for 900 ms on the shift clock.
+      const [z,time]=await p.evaluate(()=>[shiftDesk.sim.state.z,shiftDesk.sim.state.time]);
+      await p.waitForFunction(t=>shiftDesk.sim.state.time>=t+.9,time,{timeout:15000});
+      const distance=z-(await p.evaluate(()=>shiftDesk.sim.state.z));
+      assert.ok(distance>.3,'The truck moved forward '+distance+' m');
+    } finally {await touch('touchEnd')}
+    await p.waitForFunction(()=>shiftDesk.sim.players[0].gas===0&&Math.abs(shiftDesk.sim.state.speed)<.05,null,{timeout:15000});
     assert.deepEqual(phone.errors,[]);
   } finally {await phone.close()}
 });
