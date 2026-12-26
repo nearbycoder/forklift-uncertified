@@ -83,6 +83,70 @@ test "a reissued load does not erase a claim" {
     assert j.yard.items.len()==count && j.yard.ledger.gross == lost
 }
 
+test "recovery and one paid replacement settle cleanly on every route" {
+    for site in 0..SITES.to_u64() {
+        let j = Job.new(Options { site:site.to_u32(), surprises:false })
+        run(mut j, 70)
+        j.recover(false)
+        run(mut j, 60)
+        assert j.penalty == 0 && j.yard.ledger.gross == 0
+        j.recover(true)
+        run(mut j, 225)
+        assert j.penalty == 150 && j.tasks[0].rescue == 1
+        assert j.guide.phase != REISSUE && j.yard.ledger.gross == 0
+    }
+}
+
+test "a load must settle continuously on its own deck" {
+    let j = Job.new(Options { surprises:false })
+    let t = j.tasks[0]
+    j.tasks[0].goal = t.start
+    j.tasks[0].lifted = true
+    j.tasks[0].settle = 0.37
+    j.yard.items[t.stock].pos.y += 0.20
+    j.guide = j.measure()
+    evaluate(mut j)
+    assert j.tasks[0].settle == 0.0 && j.result == ACTIVE
+    j.yard.items[t.stock].pos.y -= 0.20
+    j.yard.items[t.stock].drift = point(0.6, 0.0, 0.0)
+    assert !j.measure().valid
+    j.yard.items[t.stock].drift = math.Vec3.ZERO
+    assert j.measure().valid
+    j.tasks[0].settle = 0.37
+    j.yard.remove(t.stock)
+    j.guide = j.measure()
+    evaluate(mut j)
+    assert j.guide.phase == REISSUE && j.tasks[0].settle == 0.0
+}
+
+test "unsticking a loaded truck keeps the same dented freight and invoice" {
+    let j = Job.new(Options { surprises:false })
+    run(mut j, 220, haul.Controls { gas:1.0 })
+    run(mut j, 60, haul.Controls { rise:1.0 })
+    let t = j.tasks[0]
+    let b = j.yard.items[t.stock]
+    assert j.guide.engaged
+    j.yard.items[t.stock].damage = 0.25
+    j.yard.items[t.stock].dent = 0.03
+    j.yard.invoice(haul.CRUSH, t.stock, b.pos, 1.0, 675000, b.spec.id)
+    j.recover(false)
+    run(mut j, 120)
+    let kept = j.yard.items[t.stock]
+    assert kept.body == b.body && kept.damage == 0.25 && kept.dent == 0.03
+    assert j.yard.ledger.gross == 675000 && j.penalty == 0
+    assert !j.tasks[0].lifted && j.guide.phase == APPROACH
+}
+
+test "a truck cannot respawn through a pallet set down on its parking spot" {
+    let j = Job.new(Options { surprises:false })
+    let t = j.tasks[0]
+    j.yard.restage(t.skid, t.stock, j.spawn, NONE)
+    j.recover(false)
+    assert distance(j.yard.trucks[0].s.pos, j.spawn) > 2.5
+    run(mut j, 90)
+    assert j.yard.ledger.gross == 0 && j.guide.phase != REISSUE
+}
+
 fn hoist(mut j: Job, target: f32) {
     for _ in 0..840u64 {
         let error = target - j.yard.trucks[j.driver].s.lift

@@ -65,6 +65,9 @@ export class Display {
   }
   run(sim,dt,now=performance.now(),frame=null) {
     const {renderer:r,xr}=this;
+    const pose=xr&&frame?.getViewerPose(xr.space);
+    // A tracking gap has no new simulation frame or events to publish.
+    if(xr&&!pose)return null;
     const x=sim.x, v=sim.view;
     const split=this.split && !xr && !sim.state.replaying;
     sim.ratio=this.canvas.width/this.canvas.height*(split?.5:1);
@@ -77,9 +80,6 @@ export class Display {
       this.mirrorAt=now;this.mirrorVisible=true;
     }
     if(xr) {
-      if(!frame) return sim.state;
-      const pose=frame.getViewerPose(xr.space);
-      if(!pose) return sim.state;
       this.input.write(frame,pose,x.input);
       x.input[abi.IN_BEAT]=abi.NO_BEAT;
       sim.tick(xr.visible?dt:0);

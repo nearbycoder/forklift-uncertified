@@ -221,7 +221,8 @@ fn report(g: Game, mut a: [f32], dropped: u64) {
     for i in 0..n {
         let o = g.job.yard.items[i]
         let x = 2081 + i * 5
-        a[x] = if o.active { o.kind.to_f32() } else { 0.0 }
+        // Keep the kind for invoices after the item leaves the map.
+        a[x] = if o.active { o.kind.to_f32() } else { -o.kind.to_f32() }
         a[x+1] = o.pos.x
         a[x+2] = o.pos.z
         a[x+3] = o.yaw

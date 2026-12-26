@@ -19,7 +19,11 @@ export function advice(s,o,style='keyboard'){
   if(o.mode===9)return hint('K','Build your warehouse',s.edits+' additions · Open the builder to place objects');
   if(s.phase===8)return hint(gas,'Gate '+Math.min(4,s.checkpoint+1)+' of 4',s.dist.toFixed(1)+' m · Drive through the gold marker');
   if(s.phase===9)return hint(gas,'Go bowling',s.pins+' of 5 pins knocked over');
-  if(s.phase===7)return hint('N','Hand off the shipment','Switch to the other forklift');
+  if(s.phase===7){
+    if(style==='vr')return hint('',s.relay?'Hand off the shipment':'Clear the pallet','Turn the key off and punch Switch truck');
+    const action=style==='touch'?'Tap Switch truck':style==='second'?'Operator '+(2-s.driver):'Switch trucks';
+    return hint(style==='keyboard'?'N':'',s.relay?'Hand off the shipment':'Clear the pallet',action+' · '+(s.relay?'Take the second leg':'Back the other forks clear'));
+  }
   if(s.phase===6||s.phase===10)return hint('','Shipment accepted','All requested merchandise accounted for');
   if(s.phase===4)return hint(back,'Back the forks clear',s.settle>0?'Checking stability…':'Reverse at least 1.3 m from the pallet');
   if(s.phase===3)return hint(down,'Lower into the gold bay','Fork height '+metres(s.lift)+' → '+aim);

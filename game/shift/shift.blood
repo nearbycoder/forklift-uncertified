@@ -1,5 +1,25 @@
 namespace shift
 
+// A new seat starts with neutral controls, even if the last driver was
+// squeezing a lever or braking hard. Hide the first frame at the new position.
+fn Game.new_seat(mut g: Game) {
+    g.nerve = Nerve { saves:g.nerve.saves }
+    if !g.xr.centered || g.boots.out { return }
+    g.xr.grab = [FREE;2]
+    g.xr.near = [FREE;2]
+    g.xr.press = [FREE;2]
+    g.xr.steering = false
+    g.xr.shade.close()
+    g.xr.rebased = true
+}
+
+fn Game.recover(mut g: Game, replace: bool) {
+    g.job.recover(replace)
+    g.tempo.lead = 0.0
+    g.tempo.ease = 0.0
+    g.new_seat()
+}
+
 fn Game.command(mut g: Game, c: Input) {
     let x = c.command
     if x == 0 { return }
@@ -35,15 +55,17 @@ fn Game.command(mut g: Game, c: Input) {
     if g.job.result != jobs.ACTIVE { return }
     match x {
         1 => { g.paused = !g.paused }
-        2 => { g.job.recover(false) }
-        3 => { g.job.recover(true) }
+        2 => { g.recover(false) }
+        3 => { g.recover(true) }
         4 => { g.lights = !g.lights }
         5 => { g.job.yard.cleanup = !g.job.yard.cleanup }
-        6 => { g.job.finish(jobs.CLOCKED_OUT) }
+        // The desk pauses the yard. Let a pending incident finish recording
+        // before accounting closes the ledger, even after an early clock-out.
+        6 => { g.paused = false; g.job.finish(jobs.CLOCKED_OUT) }
         13 => { g.signal = if g.job.place(c.arg.to_u32(),c.at,c.heading,c.item) { 1 } else { 2 } }
         14 => { g.job.undo(); g.signal = 3 }
         15 => { if g.job.options.mode == jobs.BUILDER || g.presentation == 2 { g.job.interrupt(c.item) } }
-        16 => { if g.trucks.len() > 1 { g.job.driver = 1-g.job.driver; g.job.guide = g.job.measure() } }
+        16 => { if g.trucks.len() > 1 { g.job.driver = 1-g.job.driver; g.job.guide = g.job.measure(); g.new_seat() } }
         18 => { g.paused = c.arg > 0.0 }
         19 => { g.job.options.assist = c.arg > 0.0 }
         _ => {}
@@ -53,7 +75,9 @@ fn Game.command(mut g: Game, c: Input) {
 fn Game.step(mut g: Game, mut w: bxr.World, input: [haul.Controls;2], auto: bool) {
     let start = g.job.yard.notes.len()
     if g.job.result == jobs.ACTIVE {
+        let driver = g.job.driver
         g.job.driver_input(input)
+        if driver != g.job.driver { g.new_seat() }
     } else if g.tape.due > 0.0 {
         g.job.yard.tick([haul.Controls { brake:true };2])
     } else { return }
@@ -68,7 +92,7 @@ fn Game.step(mut g: Game, mut w: bxr.World, input: [haul.Controls;2], auto: bool
             if n.kind == haul.DELIVERY { g.buzz_both(mut w,0.45,58.0) } else { g.jolt(mut w,n.pos,force,45.0+55.0*force) }
         }
     }
-    if g.tape.record(g.job.yard) && auto && g.tape.price >= 12000 && g.job.yard.time-g.last_auto>12.0 {
+    if g.tape.record(g.job.yard) && auto && g.job.result == jobs.ACTIVE && g.tape.price >= 12000 && g.job.yard.time-g.last_auto>12.0 {
         g.last_auto = g.job.yard.time
         g.tape.angle = 0
         g.tape.watch(g.job.yard)
@@ -111,6 +135,8 @@ fn update(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, ctrl: Input) -> Inp
     g.xr.fitted = false
     g.xr.arms = c.arms
     g.wall += dt
+    // In a headset the operator chooses when to move to the second cab.
+    g.job.manual_swap = immersive
     if immersive {
         if g.boots.leap != 0 && g.xr.shade.dark() >= 1.0 { g.hop(f,c) }
         g.controls(mut w,f,mut c)

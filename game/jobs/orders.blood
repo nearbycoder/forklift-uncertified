@@ -58,12 +58,18 @@ pub fn Job.measure(j: Job) -> Guide {
     g.inside = dx < tol && dz < (if train { 0.28 } else if goal.y > 1.9 { 0.25 } else { tol })
     let docked = g.inside && (a.pos.y - goal.y).abs() < 0.048 && standing
     let untouched = a.drift.sub(if job.to < j.yard.items.len() { j.yard.items[job.to].drift } else { math.Vec3.ZERO }).length() < 0.42
-    g.valid = docked && untouched && !g.engaged && distance(s.forks(), a.pos) > 1.30 && job.lifted && !j.paperwork
+    // Check the shipment against its own deck, including on a moving ferry.
+    let height = a.rot.mul_vec3(math.Vec3.Y).dot(b.pos.sub(a.pos))
+    let stable = (height - haul.DECK - b.size.y * 0.5).abs() < 0.048 && b.drift.sub(a.drift).length() < 0.42
+    let clear = distance(s.forks(), a.pos) > 1.30
+    let other_clear = j.yard.trucks.len() == 1 || distance(j.yard.trucks[1-j.driver].s.forks(), a.pos) > 1.30
+    let waiting = job.relay && job.first == j.driver || job.lifted && docked && clear && !other_clear
+    g.valid = docked && untouched && stable && clear && other_clear && !waiting && job.lifted && !j.paperwork
     if broken(j, job) {
         g.phase = REISSUE
     } else if job.delivered {
         g.phase = DONE
-    } else if job.relay && job.first == j.driver {
+    } else if waiting {
         g.phase = WAIT
     } else if job.lifted && docked {
         g.aim = goal
@@ -149,7 +155,7 @@ fn deliver(mut j: Job) {
         j.tasks[j.index].start = j.yard.items[t.skid].pos
         j.tasks[j.index].settle = 0.0
         j.yard.notes.push(haul.Note { kind: haul.DELIVERY, index: t.stock, pos: b.pos, time: j.yard.time, code: 2 })
-        j.driver = 1 - t.first
+        if !j.manual_swap { j.driver = 1 - t.first }
         return
     }
     let alignment = distance(j.yard.items[t.skid].pos, support(j, t))
@@ -207,11 +213,11 @@ fn evaluate(mut j: Job) {
     let k = j.index
     let t = j.tasks[k]
     let skid = j.yard.items[t.skid]
-    if g.phase == REISSUE {
-        if mode == MILLION { j.finish(DAMAGED) }
+    if g.phase == REISSUE || g.phase == WAIT {
+        j.tasks[k].settle = 0.0
+        if g.phase == REISSUE && mode == MILLION { j.finish(DAMAGED) }
         return
     }
-    if g.phase == WAIT { return }
     if g.engaged && !t.lifted && (skid.pos.y > t.start.y + 0.055 || distance(skid.pos, t.start) > 0.34 && skid.pos.y > 0.06) {
         j.tasks[k].lifted = true
         if t.first == NONE { j.tasks[k].first = j.driver }

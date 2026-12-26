@@ -261,7 +261,9 @@ fn Game.objects(mut g: Game, mut w: bxr.World, time: f32) {
             let bump = if tape { 0.0 } else { haul.clamp(o.rattle,0.0,0.10) }
             let squish = p.scale + (bump+gel)*std.f32.sin(time*15.0+i.to_f32())
             w.set_scale(view.root,v(1.0+squish*0.29,1.0-squish,1.0+squish*0.31))
-            p.pos.y -= o.size.y*0.5*squish
+            // Pallets pivot at the runners. Only stock needs its centre moved
+            // to keep the bottom on the (possibly tilted) deck.
+            if o.kind == haul.STOCK { p.pos = p.pos.sub(p.rot.mul_vec3(v(0.0,o.size.y*0.5*squish,0.0))) }
         }
         if i == nervous {
             let x = g.nerve.level*g.nerve.level*0.030

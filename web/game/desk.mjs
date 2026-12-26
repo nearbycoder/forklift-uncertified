@@ -200,19 +200,20 @@ export class Desk {
   }
 
   // --- Paperwork ---------------------------------------------------------
-  bills(list) {
-    if(!list.length)return '<p class="none">No claims filed. Accounting has gone home early.</p>';
-    const rows=list.toSorted((a,b)=>b.amount-a.amount);
-    const more=rows.slice(14).reduce((n,b)=>n+b.amount,0);
+  bills(list,gross) {
+    if(!gross)return '<p class="none">No claims filed. Accounting has gone home early.</p>';
+    const rows=list.toSorted((a,b)=>b.amount-a.amount).slice(0,14);
+    // The history only keeps 90 entries. The ledger includes every claim.
+    const more=gross-rows.reduce((n,b)=>n+b.amount,0);
     return `<table><thead><tr><th>Item</th><th>Time</th><th>Chain</th><th>Cost</th></tr></thead><tbody>
-      ${rows.slice(0,14).map(b=>`<tr><td>${escape(billLabel(b,this.app.catalog))}</td><td>${timecode(b.time)}</td><td>${b.combo>1?'×'+b.combo:''}</td><td>${usd(b.amount)}</td></tr>`).join('')}
-      ${more?`<tr><td>${rows.length-14} smaller regrets</td><td></td><td></td><td>${usd(more)}</td></tr>`:''}</tbody></table>`;
+      ${rows.map(b=>`<tr><td>${escape(billLabel(b,this.app.catalog))}</td><td>${timecode(b.time)}</td><td>${b.combo>1?'×'+b.combo:''}</td><td>${usd(b.amount)}</td></tr>`).join('')}
+      ${more>0?`<tr><td>Other regrets</td><td></td><td></td><td>${usd(more)}</td></tr>`:''}</tbody></table>`;
   }
   claims() {
     const {app}=this,s=app.sim.state;
     return `<header class="flex between wrap"><div><p class="eyebrow gold">Form 27-B / Shift in progress</p><h1 class="display">Incident report</h1></div>
       <div class="flex wrap">${s.saved?act('watch','Watch replay','replay'):''}${act('resume','Back to work','play','primary','data-focus')}</div></header>
-      <article class="form"><div class="sum"><span>Running total</span><b>${usd(s.gross)}</b></div>${this.bills(app.session.bills)}</article>`;
+      <article class="form"><div class="sum"><span>Running total</span><b>${usd(s.gross)}</b></div>${this.bills(app.session.bills,s.gross)}</article>`;
   }
   receipt(r=this.app.session.receipt,past=false) {
     const {app}=this,o=app.sim.options,practice=[9,10].includes(r.mode);
@@ -225,7 +226,7 @@ export class Desk {
           <div class="formhead"><img src="brand.svg" width="58" height="45" alt=""><div><b>${escape(app.profile.company)}</b><span>Employee performance report / ${escape(r.day)}</span></div><span class="stamp ${r.result===1?'ok':''}">${verdict[r.result]}</span></div>
           <div class="sum"><span>Property damage</span><b>${usd(r.gross)}</b></div>
           <ul class="scoreline"><li><b>${count(r.precision)}</b>precision</li><li><b>${count(r.chaos)}</b>chaos</li><li><b>${r.best}x</b>best chain</li><li><b>${r.racks}</b>racks lost</li><li><b>${r.broken}</b>items broken</li><li><b>${timecode(r.seconds)}</b>on shift</li></ul>
-          ${this.bills(r.bills)}
+          ${this.bills(r.bills,r.gross)}
           ${r.gross||r.delivered?`<blockquote><img src="staff/${who}.svg" width="62" height="62" alt=""><div><p>“${escape(r.gross?person.damage:person.success)}”</p><cite>${escape(person.name)}, ${escape(person.role.toLowerCase())}</cite></div></blockquote>`:''}
           <p class="review"><b>Management summary.</b> ${escape(review(r))}</p>
         </article>

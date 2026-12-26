@@ -100,30 +100,75 @@ fn surprises(mut j: Job) {
     }
 }
 
+// A set-down pallet or the other operator may now occupy the starting bay.
+// Check the cab, mast and low forks before putting a truck back there.
+fn parking(j: Job, start: math.Vec3) -> math.Vec3 {
+    let hits: Vec<bxr.phys.BodyId> = []
+    for offset in [0.0f32, 2.8, 5.6, -4.0, -6.8] {
+        let at = start.add(point(0.0, 0.0, offset))
+        if at.z > 18.5 || at.z < -16.5 { continue }
+        let free = true
+        for spot in [point(0.0, 0.6, 0.45), point(0.0, 0.6, -0.65), point(0.0, 1.65, -0.4), point(0.0, 0.1, -1.78)] {
+            j.yard.p.overlap(at.add(spot), if spot.y < 0.2 { 0.74 } else { 1.05 }, mut hits)
+            for hit in hits {
+                if !j.yard.trucks[j.driver].belongs(hit) { free = false; break }
+            }
+            if !free { break }
+        }
+        if free { return at }
+    }
+    start
+}
+
+// The relay has two open side lanes. A driver waiting on the original
+// pickup must not get a replacement through the roof of their cab.
+fn relay_pickup(j: Job, start: math.Vec3) -> math.Vec3 {
+    let hits: Vec<bxr.phys.BodyId> = []
+    let other = j.yard.trucks[1-j.driver]
+    for x in [start.x, -4.0, 4.0] {
+        let at = point(x, 0.0, start.z)
+        j.yard.p.overlap(at.add(point(0.0, 0.5, 0.0)), 1.13, mut hits)
+        let free = true
+        for hit in hits {
+            if other.belongs(hit) { free = false; break }
+        }
+        if free { return at }
+    }
+    start
+}
+
 pub fn Job.recover(mut j: Job, reset_freight: bool) {
     if j.result != ACTIVE { return }
     let id = j.yard.trucks[j.driver].id
     let at = if j.driver == 1 { point(4.0, 0.0, 4.0) } else { j.spawn }
-    if j.index < j.tasks.len() && reset_freight {
+    let current = j.index < j.tasks.len()
+    let carrying = current && j.yard.on_forks(j.driver, j.tasks[j.index].skid) && !broken(j, j.tasks[j.index])
+    if current && (reset_freight || carrying) {
         let k = j.index
         let t = j.tasks[k]
-        let pos = t.start
+        let pos = if j.options.mode == TEAM { relay_pickup(j, t.start) } else { t.start }
         let base = t.from
         if base != NONE && !j.yard.items[base].active { pos.y = 0.0; base = NONE }
         if base != NONE && j.yard.items[base].kind == haul.BARGE {
             pos = j.yard.items[base].pos.add(point(0.0, 0.1, 0.0))
         }
-        j.yard.refill(t.skid,t.stock,pos,base)
+        if reset_freight {
+            j.yard.refill(t.skid, t.stock, pos, base)
+            j.tasks[k].rescue += 1
+            j.penalty += 150
+            j.accidents += 1
+        } else {
+            j.yard.restage(t.skid, t.stock, pos, base)
+        }
         if t.to != NONE && !j.yard.items[t.to].active { j.tasks[k].to = NONE; j.tasks[k].goal.y = 0.0 }
         j.tasks[k].from = base
         j.tasks[k].start = pos
+        if !t.relay { j.tasks[k].first = NONE }
         j.tasks[k].lifted = false
         j.tasks[k].settle = 0.0
-        j.tasks[k].rescue += 1
         at = pos.add(point(0.0, -pos.y, if pos.z > 14.0 { -4.0 } else { 4.0 }))
-        j.penalty += 150
-        j.accidents += 1
     }
+    at = parking(j, at)
     j.yard.replace(j.driver, at, 0.0, id, j.options.tune)
     j.guide = j.measure()
     j.yard.notes.push(haul.Note { kind: haul.RESET, time: j.yard.time, pos: at })

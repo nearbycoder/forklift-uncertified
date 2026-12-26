@@ -221,6 +221,20 @@ pub fn Yard.pair(mut a: Yard, at: math.Vec3, yaw: f32, spec: Freight, task: u64 
     (k, j)
 }
 
+/// Return the original freight with its dents, damage and body IDs intact.
+pub fn Yard.restage(mut a: Yard, skid: u64, stock: u64, at: math.Vec3, rest: u64) {
+    a.items[skid].rest = rest
+    for i in [skid, stock] {
+        let pos = if i == skid { at } else { at.add(v(0.0, DECK + a.items[i].size.y * 0.5, 0.0)) }
+        a.p.teleport(a.items[i].body, pos, math.Quat.IDENTITY)
+        a.items[i].pos = pos
+        a.items[i].origin = pos
+        a.items[i].rot = math.Quat.IDENTITY
+        a.items[i].drift = math.Vec3.ZERO
+        a.items[i].rattle = 0.0
+    }
+}
+
 /// Reuse the same manifest slots after a spill. Replacing a load must not
 /// exhaust the level, invalidate upper stack targets or grow each replay frame.
 pub fn Yard.refill(mut a: Yard, skid: u64, stock: u64, at: math.Vec3, rest: u64) {

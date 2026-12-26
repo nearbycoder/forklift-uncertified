@@ -45,15 +45,16 @@ pub fn Yard.on_forks(a: Yard, i: u64, j: u64) -> bool {
 }
 
 pub fn Yard.load(mut a: Yard, i: u64) {
-    let s = a.trucks[i].s
     let kg: f32 = 0.0
     for j in 0..a.items.len() {
         if !a.on_forks(i, j) { continue }
         kg += BASE_MASS
+        let deck = a.items[j]
         for box in a.items {
             if !box.active || box.kind != STOCK || (box.rest != NONE && box.rest != j) { continue }
-            let b = s.local(box.pos)
-            if b.x.abs() < 0.86 && (b.z + CENTER + s.reach).abs() < 0.92 && b.y > s.lift && b.y < s.lift + 3.0 { kg += box.spec.kg }
+            // A tall, tilted mast can move the whole load a metre fore or aft.
+            let b = deck.rot.conjugate().mul_vec3(box.pos.sub(deck.pos))
+            if b.x.abs() < 0.86 && b.z.abs() < 0.92 && b.y > SLOT && b.y < SLOT + 3.0 { kg += box.spec.kg }
         }
     }
     a.trucks[i].s.load = kg

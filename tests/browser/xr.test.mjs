@@ -7,6 +7,36 @@ import {spot,wear} from './headset.mjs';
 
 const cards=me=>me.page.evaluate(()=>shiftDesk.paper.dealt.length);
 
+test('co-op keeps the driver seated until they punch the Switch truck ticket',async()=>{
+  const me=await wear();
+  const stick=async(hand,speed,until)=>{
+    await me.stick(hand,0,speed);
+    try {await me.until(until,null,32000)} finally {await me.stick(hand,0,0)}
+    await me.wait(500);
+  };
+  try {
+    await me.page.evaluate(()=>{
+      Object.assign(shiftDesk.profile,{trained:true,surprises:false});
+      shiftDesk.selection={mode:11,site:0,vehicle:0};shiftDesk.stale=true;
+    });
+    await me.enter();await me.press('right','b-button');
+    await stick('left',-1,()=>shiftDesk.sim.state.phase===1);
+    await stick('right',-1,()=>shiftDesk.sim.state.lift>.42);
+    await stick('left',-1,()=>shiftDesk.sim.state.inside&&shiftDesk.sim.state.pz<.2);
+    await stick('right',1,()=>shiftDesk.sim.state.phase===4);
+    await stick('left',.5,()=>shiftDesk.sim.state.relay);
+    assert.equal((await me.state()).driver,0);
+    await me.press('right','b-button');await me.wait(650);
+    assert.equal(await me.page.evaluate(()=>shiftDesk.paper.dealt[4].title),'Switch truck');
+    await me.to('right',[0,1.343,-.40]);await me.button('right','trigger',1);await me.wait(200);
+    await me.to('right',[.2,1.45,-.38]);await me.to('right',[.352,1.72,-.47]);await me.wait(260);await me.button('right','trigger',0);
+    await me.until(()=>shiftDesk.sim.state.driver===1);
+    const s=await me.state();
+    assert.equal(s.paused,1);assert.equal(s.gross,0);assert.equal(s.relay,1);assert.equal(s.held,0);
+    assert.deepEqual(me.app.errors,[]);
+  } finally {await me.leave()}
+});
+
 test('leaning around the mast keeps both grips and the free hand gets the label',async()=>{
   const me=await wear();
   try {
@@ -204,9 +234,25 @@ for(const hand of ['right','left','bare'])describe('a lost load, '+(hand==='bare
     await me.stick(drives,0,-1);await me.until(()=>shiftDesk.sim.state.phase===1);await me.stick(drives,0,0);
     await me.stick(lifts,0,-1);await me.until(()=>shiftDesk.sim.state.lift>1.5);
     assert.equal((await me.state()).recall,0,'No cord while the load is fine');
+    if(hand==='right')await me.page.evaluate(()=>{
+      const app=shiftDesk,frame=app.frame;
+      app.frame=function(now,xrFrame){
+        frame.call(this,now,xrFrame);
+        if(!this.sim.state.notes.some(n=>n.kind===3&&n.combo))return;
+        this.frame=frame;
+        const before=this.session.bills.length;
+        for(let i=0;i<3;i++)frame.call(this,now,{getViewerPose:()=>null});
+        window.afterTrackingGap={before,after:this.session.bills.length};
+      };
+    });
     // Flat out in reverse, into the wall behind.
     await me.stick(lifts,0,0);await me.stick(drives,0,1);await me.until(()=>shiftDesk.sim.state.phase===5,null,25000);await me.stick(drives,0,0);
     await me.until(()=>shiftDesk.sim.state.recall);
+    if(hand==='right'){
+      const {before,after}=await me.page.evaluate(()=>window.afterTrackingGap);
+      assert.ok(before>0);
+      assert.equal(after,before,'A missing viewer pose cannot publish the last invoice again');
+    }
     if(hand==='bare')await me.bare();
     const x=left?-.205:.205,penalty=(await me.state()).penalty;
     await me.to(lifts,[x,1.655,-.285]);await me.until(()=>shiftDesk.sim.state.near===17);

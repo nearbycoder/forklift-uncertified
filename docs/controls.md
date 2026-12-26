@@ -91,4 +91,12 @@ You can also drag the wheel and levers with the mouse.
 
 On a gamepad the triggers drive, the left stick steers, and the right stick lifts and tilts. A brakes, B recovers, X is the horn, Y changes the view, LB is fine control and RB is the special. The D-pad extends the reach.
 
-On a phone, the left pad drives and the right pad works the forks.
+On a phone, the left pad drives and the right pad works the forks. In co-op, tap **Switch truck** to change operators.
+
+## Recovery and handoffs
+
+Unsticking the truck while carrying an intact order returns the same load to its pickup point. Dents and bills stay with it. Replacing a lost order costs $150.
+
+In co-op, put the first delivery down in the handoff bay and back both sets of forks at least 1.3 m clear. Once the load settles, the other operator takes it to the final bay. In split screen, the first driver can reverse out of the pickup lane while the second lines up.
+
+In VR you stay in your seat after the handoff. Turn the key off and punch the **Switch truck** ticket, or walk over and climb into the other cab.

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 import {sites} from '../content/dispatch.mjs';
-import {empty,shiftOptions} from '../web/game/progress.mjs';
+import {addBills,billLabel,decode,empty,settle,shiftOptions} from '../web/game/progress.mjs';
 import {Shift,controls,modes,outcomes} from '../web/game/simulation.mjs';
 
 const wasm=await WebAssembly.compile(readFileSync(new URL('../web/shift.wasm',import.meta.url)));
@@ -19,6 +19,24 @@ const wreck={mode:modes.destruction,seed:18,quality:1,limit:86};
 test('the same inputs cause the same accident',()=>{
   const a=run(wreck,360,{gas:1}),b=run(wreck,360,{gas:1});
   assert.ok(a.gross>0&&a.racks>0);assert.deepEqual(a,b);
+});
+
+test('clocking out from the desk mid-claim closes the replay and ledger',t=>{
+  const g=new Shift(wasm,wreck),s=g.flat(0),bills=[];
+  t.after(()=>g.free());
+  function frame(){g.flat(1/90);addBills(bills,s)}
+  g.players[0].gas=1;
+  for(let i=0;i<600&&s.due<=0;i++)frame();
+  g.clear();g.command('hold',1);frame();
+  assert.ok(s.paused&&s.due>s.time&&s.gross>0);
+  const first=s.gross;
+  g.command('finish');g.command('hold',0);
+  for(let i=0;i<540;i++)frame();
+  assert.equal(outcomes[s.result],'left');
+  assert.ok(s.due<0&&s.saved>0&&!s.replaying);
+  assert.ok(s.gross>first,'The rest of the incident is included');
+  assert.equal(s.gross,bills.reduce((sum,n)=>sum+n.amount,0));
+  assert.equal(s.claims,bills.length);
 });
 
 test('frame rate does not change the outcome',()=>{
@@ -83,6 +101,41 @@ test('small trucks are swapped before a contract they cannot lift',()=>{
 test('precision ends on the first claim',()=>{
   let bills=0;const s=run({mode:modes.precision,site:3,vehicle:9},900,{gas:1},q=>{bills+=q.notes.filter(n=>n.amount>0).length});
   if(s.gross)assert.equal(outcomes[s.result],'damage');else assert.equal(bills,0);
+});
+
+test('a tilted glassware crash bills the wall and the lost load once, through a replacement and reload',t=>{
+  const options={mode:modes.career,site:0,vehicle:0,seed:18,surprises:false};
+  const g=new Shift(wasm,options),s=g.flat(0),bills=[];
+  t.after(()=>g.free());
+  g.view.auto=false;
+  function drive(input,n,done=()=>false){
+    Object.assign(g.players[0],controls(),input);
+    for(let i=0;i<n&&!done();i++){g.flat(1/90);addBills(bills,s)}
+  }
+  drive({gas:1},260,()=>s.phase===1);drive({},45);
+  drive({rise:1},260,()=>s.lift>1.5);drive({},45);
+  drive({tilt:1},30);drive({},36);
+  assert.ok(s.tilt>.08&&s.engaged);
+  drive({gas:-1},800,()=>s.phase===5);drive({},90);
+  assert.equal(s.phase,5);
+  assert.deepEqual(bills.map(b=>billLabel(b,cargo)),['Warehouse repairs','Antique Glassware']);
+  assert.equal(bills[1].amount,cargo[0].cost);
+  assert.equal(s.claims,2);
+  const gross=s.gross;
+  assert.equal(gross,bills[0].amount+bills[1].amount);
+  g.map(kind=>assert.ok(kind>0));
+  g.command('reissue');g.command('reissue');drive({},145);
+  assert.equal(s.rescue,1);assert.equal(s.penalty,150);
+  assert.equal(s.gross,gross);assert.equal(s.phase,0);
+  drive({gas:1},260,()=>s.phase===1);drive({},45);
+  drive({rise:1},48);drive({},45);
+  assert.ok(s.engaged&&s.lifted&&s.load>58);
+  g.command('finish');drive({},1);
+  const p=empty();
+  settle(p,{key:'breakage',options:g.options},s,bills);
+  const [report]=decode(JSON.parse(JSON.stringify(p))).history;
+  assert.equal(report.gross,gross);
+  assert.deepEqual(report.bills,bills);
 });
 
 test('replays record, seek, change angle and return to the same shift',()=>{

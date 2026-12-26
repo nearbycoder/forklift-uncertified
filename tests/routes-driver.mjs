@@ -36,11 +36,11 @@ class Driver {
     this.notes = [];
   }
 
-  tick({gas = 0, turn = 0, rise = 0, otherGas = 0} = {}) {
+  tick({gas = 0, turn = 0, rise = 0, tilt = 0, otherGas = 0} = {}) {
     const {game, s} = this;
     const {driver} = s;
-    Object.assign(game.players[driver], {gas, turn, rise});
-    Object.assign(game.players[1-driver], {gas:otherGas, turn:0, rise:0});
+    Object.assign(game.players[driver], {gas, turn, rise, tilt});
+    Object.assign(game.players[1-driver], {gas:otherGas, turn:0, rise:0, tilt:0});
     game.flat(1/hz);
     for (const note of s.notes) this.notes.push({...note, driver});
     if (game.options.mode !== modes.destruction) {

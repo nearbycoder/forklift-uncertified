@@ -58,12 +58,13 @@ export class Paper {
       if(s.lesson<=3)return {coach:true,cards:app.profile.trained&&s.lesson===3?[{title:'Skip this',line:'I know forklifts',icon:'skip',color:gold,go:career}]:[]};
       return {title:'Engine off',line:'Turn the key right to carry on.',tone:gold,cards:[{title:'Skip this',line:'I know forklifts',icon:'skip',color:gold,go:career},school,home]};
     }
+    const swap={title:'Switch truck',line:'Operator '+(2-s.driver),icon:'swap',color:cyan,go:()=>sim.command('swap')};
     if(s.time<.6)return {title:[M.career,M.precision,M.night].includes(o.mode)?sites[o.site].job:modes[o.mode].name,
-      line:'Turn the key to start. Or punch another ticket.',tone:gold,cards:[other,tailor,school,home]};
+      line:'Turn the key to start. Or punch another ticket.',tone:gold,cards:[other,tailor,school,home,...(o.mode===M.team?[swap]:[])]};
     return {title:'On a break',line:'Turn the key to carry on. Or punch a ticket.',tone:gold,cards:[
       {title:'Unstick truck',line:'No questions asked',icon:'rotate',color:gold,go:()=>{sim.command('recover');sim.command('hold',0)}},
       ...(s.total&&s.phase!==6?[{title:'New cargo',line:'$150, off your pay',icon:'box',color:'#b5722c',go:()=>{sim.command('reissue');sim.command('hold',0)}}]:[]),
-      {title:'Clock out',line:'Settle the damage',icon:'stop',color:red,go:()=>app.finish()},other,school,home]};
+      {title:'Clock out',line:'Settle the damage',icon:'stop',color:red,go:()=>app.finish()},other,o.mode===M.team?swap:school,home]};
   }
   turn(page){this.page=page}
   /** A ticket went through the clock. */

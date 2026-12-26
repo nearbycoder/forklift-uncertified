@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 import {sites,thresholds} from '../content/dispatch.mjs';
+import {Desk} from '../web/game/desk.mjs';
 import {decode,empty,nextSite,purchase,rankOf,repair,repairCost,ruinKey,saveKey,settle,shiftOptions,storage} from '../web/game/progress.mjs';
 
 const fleet=JSON.parse(readFileSync(new URL('../content/fleet.json',import.meta.url)));
@@ -31,6 +32,18 @@ test('damage is billed honestly, insurance only softens the pay slip',()=>{
   const a=settle(bare,session(),wreck,[],day),b=settle(insured,session(),wreck,[],day);
   assert.equal(a.gross,b.gross);assert.ok(b.deduction<a.deduction);assert.ok(a.net>=0&&b.net>a.net);
   assert.equal(bare.gross,2_700_000);
+});
+
+test('a long shift keeps late expensive claims and the printed total survives the history cap',()=>{
+  const p=empty(),bills=Array.from({length:101},(_,i)=>({object:1,kind:2,time:i,amount:i===100?2700000:65,combo:1,code:0}));
+  const gross=2700000+100*65;
+  settle(p,session(),outcome({gross}),bills,day);
+  const [r]=decode(JSON.parse(JSON.stringify(p))).history;
+  assert.equal(r.bills.length,90);
+  const table=Desk.prototype.bills.call({app:{catalog:[]}},r.bills,r.gross);
+  assert.match(table,/\$2,700,000/);
+  const costs=[...table.matchAll(/\$([\d,]+)/g)].map(([,v])=>Number(v.replaceAll(',','')));
+  assert.equal(costs.reduce((a,b)=>a+b,0),gross);
 });
 
 test('practice modes never touch the career',()=>{

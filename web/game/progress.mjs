@@ -188,6 +188,7 @@ export function billLabel(b,catalog) {
   if(b.object===1)return 'Pallet, formerly load-bearing';
   if(b.object===3)return 'Bent shelving';
   if(b.object===2||b.kind===12)return catalog[b.code]?.name??'Merchandise';
+  if(!b.object)return 'Warehouse repairs';
   return (objects[b.object]??'Facility')+' repair';
 }
 export function review(r) {
@@ -234,9 +235,10 @@ export function settle(p,session,s,bills=[],date=utcDay()) {
   const net=Math.max(0,amount-deduction-s.penalty);
   const experience=paid?Math.round(42+(first?210:0)+(success?63:0)+(dailyOnce?175:0)+Math.min(90,(wreck?s.chaos*.001:s.precision*.085))):0;
   const costliest=Math.max(0,...bills.map(n=>n.amount));
+  const savedBills=bills.length>90?bills.toSorted((a,b)=>b.amount-a.amount).slice(0,90):bills.slice();
   const r={key:session.key,day:date,mode,site,vehicle,result,seconds:Math.round(s.time),gross:s.gross,precision:s.precision,chaos:s.chaos,
     best:s.best,racks:s.racks,broken:s.broken,swept:s.swept,delivered:s.delivered,pins:s.pins,salary,bonus,deduction,net,experience,
-    coverage:Math.round(coverage*100),recovery:s.penalty,shots:s.saved,costliest,bills:bills.slice(0,90),newBadges:[]};
+    coverage:Math.round(coverage*100),recovery:s.penalty,shots:s.saved,costliest,bills:savedBills,newBadges:[]};
   if(first)p.passed.push(site);
   if(!practice){
     p.shifts++;p.xp+=experience;p.cash+=net;p.gross+=s.gross;p.chaos+=s.chaos;p.precision+=s.precision;

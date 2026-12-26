@@ -116,18 +116,19 @@ export class Hud {
     this.lastUI=this.lastMap=-1;
     this.el.notices.replaceChildren();
     this.el.radio.hidden=this.el['dispatch-event'].hidden=true;
+    this.touch=p.touch||matchMedia('(pointer:coarse)').matches;
+    const split=o.mode===11&&p.split&&!this.touch;
     this.el.actions.innerHTML=[
       o.mode===9?act('build','Builder','box','primary'):'',
-      o.mode===11&&!p.split?act('swap','Switch truck','swap'):'',
+      o.mode===11&&!split?act('swap','Switch truck','swap'):'',
       act('clean','Sweep','clean'),
       act('lights','Lights','light'),
       this.fleet[o.vehicle].reach>0?touch('KeyT','Extend')+touch('KeyG','Retract'):''
     ].join('');
     this.el['task-heading'].innerHTML=o.lesson?icon('certificate',14)+' Orientation':icon(modes[o.mode].icon,14)+' '+escape(modes[o.mode].name)+' / '+pad(o.site+1);
-    this.touch=p.touch||matchMedia('(pointer:coarse)').matches;
     this.root.classList.toggle('touch',this.touch);
     this.root.classList.toggle('southpaw',p.left);
-    this.el.split.hidden=!(o.mode===11&&p.split);
+    this.el.split.hidden=!split;
     this.root.classList.toggle('duo',!this.el.split.hidden);
     this.el.damage.hidden=o.mode===10;
     this.el.perf.hidden=!p.stats;
@@ -169,7 +170,7 @@ export class Hud {
     const o=this.options;
     for(const n of s.notes){
       if(n.kind===5)this.notice('Cleared '+n.code+' pieces','good');
-      if(n.kind===7&&n.code===2)this.notice('Hand-off accepted · Operator 2, you’re up','good');
+      if(n.kind===7&&n.code===2)this.notice('Hand-off accepted · Operator '+(s.driver+1)+', you’re up','good');
       if(n.kind===7&&n.code===1)this.notice('Signed for · +'+count(n.amount)+' precision','good');
       if(n.kind===7&&n.code===3)this.notice('Gate cleared · +250 precision','good');
       if(n.kind===10)this.notice('Recovery team has left the building');

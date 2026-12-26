@@ -98,6 +98,24 @@ test('a phone gets sticks, and they drive',{timeout:90000},async()=>{
   } finally {await phone.close()}
 });
 
+test('co-op on a phone can switch trucks with the default split-screen preference',{timeout:90000},async()=>{
+  const phone=await start({dist,origin,width:844,height:390,mobile:true});
+  try {
+    const p=phone.page;
+    await p.goto(phone.origin+'/play.html?mode=11');
+    await p.waitForFunction(()=>window.shiftDesk?.desk?.visible&&!shiftDesk.busy,null,{timeout:60000});
+    await p.tap('[data-do=start]');
+    await p.waitForFunction(()=>shiftDesk.live&&shiftDesk.hud.touch);
+    assert.equal(await p.evaluate(()=>shiftDesk.profile.split),true);
+    assert.equal(await p.isVisible('#split'),false);
+    for(const driver of [1,0]){
+      await p.tap('[data-action=swap]');
+      await p.waitForFunction(i=>shiftDesk.sim.state.driver===i,driver);
+    }
+    assert.deepEqual(phone.errors,[]);
+  } finally {await phone.close()}
+});
+
 test('orientation teaches the keys one at a time and certifies the driver',{timeout:120000},async()=>{
   const fresh=await start({dist,origin,width:1280,height:720}),q=fresh.page;
   try {

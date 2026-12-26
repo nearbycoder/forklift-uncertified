@@ -318,6 +318,7 @@ class Game {
     if(desk.visible&&!this.started)sim.view.yaw+=dt*.055;
     this.driver.poll(sim,this.twin,xr);
     const s=d.run(sim,dt,now,xrFrame);
+    if(!s)return;
     addBills(this.session.bills,s);
     this.sound.immersive=xr;
     if(!desk.visible||s.replaying)this.sound.step(s,this.catalog);

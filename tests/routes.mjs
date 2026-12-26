@@ -172,6 +172,85 @@ for (const [site, spec] of sites.entries()) {
   });
 }
 
+test('Unsticking a raised load returns it intact, ready for another pickup', () => {
+  for (const site of [0, 2, 7, 21]) {
+    play(options(modes.precision, site), (d, s) => {
+      const start = [s.px, s.py, s.pz];
+      d.pickup();
+      if (site === 2 || site === 7) d.go(0, s.pz+3.95, -1, {straight:true});
+      else {
+        d.lift(1.5);
+        d.go(0, s.pz+2.4, -1, {straight:true});
+      }
+      d.game.command('recover');
+      d.hold(2);
+      assert.ok(Math.hypot(s.px-start[0], s.py-start[1], s.pz-start[2]) < .05, sites[site].name);
+      assert.equal(s.lifted+s.penalty+s.settle, 0);
+      if (site === 21) d.pickup();
+      else {
+        contract(d, s);
+        assert.equal(s.result, 1);
+      }
+    });
+  }
+});
+
+test('The full load follows a gently tilted mast at 6.5 m', () => {
+  for (const tilt of [-.12, .12]) {
+    play(options(modes.precision, 21), (d, s) => {
+      d.pickup();
+      const mass = s.load;
+      d.lift(6.5);
+      d.hold(3.25, {tilt});
+      assert.ok(Math.abs(s.tilt) > .13 && s.engaged && s.lifted);
+      assert.equal(s.load, mass);
+    });
+  }
+});
+
+test('Switching trucks cannot stand in for withdrawing the forks', () => {
+  play(options(modes.team), (d, s) => {
+    d.pickup();
+    d.go(0, 0, 2.4, {straight:true});
+    d.lift(.093);
+    assert.equal(phases[s.phase], 'withdraw');
+    d.game.command('swap');
+    d.hold(.55);
+    assert.equal(s.driver, 1);
+    assert.equal(s.relay+s.settle, 0);
+    assert.equal(phases[s.phase], 'relay');
+    d.game.command('swap');
+    d.tick();
+    d.drop();
+    assert.equal(s.relay, 1);
+    assert.equal(s.driver, 1);
+  });
+});
+
+test('recovering around a teammate parked on the pickup keeps both trucks clear', () => {
+  for (const command of ['recover','reissue']) {
+    play(options(modes.team), (d, s) => {
+      d.pickup();
+      d.go(0, 0, 2.4, {straight:true});
+      d.game.command('swap');
+      d.hold(.25);
+      d.lane(0, 14, -2.2, {stop:true});
+      d.lane(0, 8, 1.5, {stop:true});
+      d.game.command('swap');
+      d.hold(.25);
+      assert.ok(s.engaged && Math.hypot(s.ox, s.oz-8) < .05);
+      d.game.command(command);
+      d.game.clear();
+      for (let i=0; i<150; i++) d.game.flat(1/90);
+      assert.equal(s.penalty, command === 'recover' ? 0 : 150);
+      assert.equal(s.gross, 0);
+      assert.ok(Math.abs(s.px-s.ox) > 3 && Math.abs(s.px-s.x) < .05);
+      assert.equal(phases[s.phase], 'approach');
+      if (command === 'recover') d.pickup();
+    });
+  }
+});
+
 test('Team hands the original pallet to the second truck', () => {
   deliver(options(modes.team), (d, s) => {
     d.pickup();

@@ -76,7 +76,7 @@ function read(s, x) {
   for (let i=0; i<b[1199]; i++) {
     const k=1200+i*10, id=b[k+1];
     s.notes.push({kind:b[k],id,x:b[k+2],y:b[k+3],z:b[k+4],speed:b[k+5],amount:b[k+6],
-      combo:b[k+7],time:b[k+8],code:b[k+9],object:id<0?0:b[2081+id*5]});
+      combo:b[k+7],time:b[k+8],code:b[k+9],object:id<0?0:Math.abs(b[2081+id*5])});
   }
   return s;
 }
@@ -96,6 +96,7 @@ export class Shift {
   }
   command(type,value=0,extra={}) {
     if(!Object.hasOwn(commands,type)) throw new TypeError('Unknown shift command '+type);
+    if(type==='reissue'&&this.pending.some(c=>c.type===type))return;
     const last=this.pending.at(-1);
     if(type==='seek' && last?.type===type) last.value=value;
     else this.pending.push({...extra,type,value});
@@ -136,7 +137,7 @@ export class Shift {
     const b=this.x.input;
     for(let i=0;i<b[2080];i++) {
       const k=2081+i*5;
-      if(b[k]) fn(b[k],b[k+1],b[k+2],b[k+3],b[k+4],i);
+      if(b[k]>0) fn(b[k],b[k+1],b[k+2],b[k+3],b[k+4],i);
     }
   }
   clear() {

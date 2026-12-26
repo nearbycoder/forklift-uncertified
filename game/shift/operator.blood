@@ -295,9 +295,7 @@ fn Game.lost(g: Game) -> bool {
 fn Game.resupply(mut g: Game, mut w: bxr.World) {
     g.xr.recall = false
     if !g.lost() { return }
-    g.job.recover(true)
-    g.nerve = Nerve {saves:g.nerve.saves}
-    for h in 0..2u64 { g.xr.grab[h] = FREE }
+    g.recover(true)
     let at = g.job.guide.pos
     g.fx.dust(mut w,v(at.x,at.y+0.15,at.z),1.0,0.30,9,0xd8cfc0)
 }

@@ -116,6 +116,7 @@ pub struct Job {
     pub tasks: Vec<Task> = []
     pub index: u64 = 0
     pub driver: u64 = 0
+    pub manual_swap: bool = false
     pub guide: Guide = Guide {}
     pub spawn: math.Vec3 = math.Vec3.ZERO
     pub start_yaw: f32 = 0.0

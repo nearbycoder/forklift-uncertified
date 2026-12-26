@@ -10,8 +10,8 @@ import {advice} from '../web/game/guidance.mjs';
 const wasm=await WebAssembly.compile(readFileSync(new URL('../web/shift.wasm',import.meta.url)));
 const rim=[-.205,1.13,-.32],lift=[.395,1.01,-.17];
 
-function seated(t,left=false){
-  const game=new Shift(wasm,{left,surprises:false});
+function seated(t,left=false,mode=0){
+  const game=new Shift(wasm,{left,mode,surprises:false});
   t.after(()=>game.free());
   const head=[0,1.2,0],hands=[rim,lift],buttons=[0,0];
   function frame(){
@@ -65,6 +65,40 @@ for(const left of [false,true])test('center moves the seat under black without s
   for(let i=0;i<20;i++)assert.equal(frame().held,1);
   for(let i=0;i<20;i++)frame();
   assert.equal(s.held,0,'An absent hand eventually lets go');
+});
+
+test('changing trucks and recovering clear both grips under the headset shade',t=>{
+  const {game,buttons,frame}=seated(t,false,11);
+  const s=frame(),start=s.earX;
+  for(const action of ['swap','recover']){
+    buttons.fill(a.BTN_SQUEEZE);frame();assert.equal(s.held,201);
+    game.command(action);frame();
+    assert.equal(s.driver,1);
+    assert.ok(s.earX-start>3.8);
+    assert.equal(veil(game),255);assert.equal(s.held,0);
+    buttons.fill(0);
+    for(let i=0;i<25;i++)frame();
+    assert.equal(veil(game),0);
+  }
+});
+
+test('a co-op handoff waits for the headset wearer to choose the other seat',t=>{
+  const {game,hands,frame}=seated(t,false,11);
+  hands.fill(null);
+  const s=frame();
+  function drive(input,n,done=()=>false){
+    Object.assign(game.players[0],controls(),input);
+    for(let i=0;i<n&&!done();i++)frame();
+  }
+  drive({gas:1},250,()=>s.phase===1);drive({},50);
+  drive({rise:1},120,()=>s.lift>.42);drive({},30);
+  drive({gas:1},650,()=>s.inside&&s.pz<.2);drive({},60);
+  drive({rise:-1},90);drive({gas:-.32},220,()=>s.relay);drive({},15);
+  assert.equal(s.relay,1);assert.equal(s.gross,0);
+  assert.equal(s.driver,0);assert.equal(s.phase,7);
+  assert.ok(Math.abs(s.earX)<.1);
+  game.command('swap');frame();
+  assert.equal(s.driver,1);assert.equal(veil(game),255);
 });
 
 test('a floor-level startup pose never puts the next view through the roof',t=>{
