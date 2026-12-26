@@ -104,7 +104,6 @@ fn first_pose(mut g: Game, f: bxr.input.Frame) {
     if f.mode == bxr.abi.MODE_FLAT {
         g.xr.centered = false
         g.xr.centering = false
-        if g.boots.out { g.boots.out = false; g.boots.leap = 0; g.paused = g.boots.parked }
         return
     }
     if g.boots.out || g.boots.leap != 0 { g.xr.centering = false; return }
@@ -138,10 +137,14 @@ fn update(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, ctrl: Input) -> Inp
     // In a headset the operator chooses when to move to the second cab.
     g.job.manual_swap = immersive
     if immersive {
-        if g.boots.leap != 0 && g.xr.shade.dark() >= 1.0 { g.hop(f,c) }
+        if g.boots.leap != 0 && g.xr.shade.dark() >= 1.0 { g.hop(mut w,f,c) }
         g.controls(mut w,f,mut c)
         if g.xr.recall && g.xr.shade.dark() >= 1.0 { g.resupply(mut w) }
-    } else { g.xr.recall = false }
+    } else {
+        if g.boots.out { g.stow_boots(mut w) }
+        g.boots.leap = 0
+        g.xr.recall = false
+    }
     g.xr.fit = c.seat
     g.command(c)
     let cam = if g.presentation == 1 {4u32} else {c.cam}

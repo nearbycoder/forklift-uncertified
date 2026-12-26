@@ -351,14 +351,17 @@ priv fn Locomotion.may(l: Locomotion, way: Way) -> bool {
     }
 }
 
-/// Puts everything away.
-priv fn Locomotion.rest(mut l: Locomotion, mut w: bxr.World) {
+/// Puts away the gestures and motion when control passes to another activity.
+pub fn Locomotion.rest(mut l: Locomotion, mut w: bxr.World) {
+    l.busy = [false; 2]
     l.going = .None
     l.vignette = 0.0
     l.swing = Swing {}
     l.shown = [Shown {}; 2]
     l.lean = [Lean {}; 2]
     l.walk.vel = math.Vec3.ZERO
+    l.turn.rate = 0.0
+    l.teleport.held = [-1.0f32; 2]
     l.teleport.cancel(mut w)
     l.hint.age = LESSON
     l.hint.glow = 0.0
@@ -428,7 +431,10 @@ priv fn Locomotion.in_headset(
     // Sticks do what they always did, unless a hand has the arc.
     let slide: f32 = 0.0
     let out = Moved { jumped: landed.is_some(), turned: 0.0, landed }
-    if !signing {
+    if signing {
+        // The arc owns facing. Neither thumb can stay armed across a cancel or landing.
+        l.lean = [Lean {}; 2]
+    } else {
         out = l.sticks(mut w, mut rig, acts, head, dt)
     }
     if !signing && !out.jumped {
@@ -487,11 +493,14 @@ priv fn Locomotion.lean_turn(
     free: [bool; 2], dt: f32,
 ) -> f32 {
     let look = bxr.input.heading(head)
+    let turned: f32 = 0.0
     for h in 0..2u64 {
         let k = l.lean[h]
         let s = l.shown[h]
-        let lean: Option<f32> = if free[h] && l.may(.Turn) && !l.swing.running && s.sign == .Thumb { s.lean(look) } else { .None }
+        let lean: Option<f32> = if free[h] && t.hands[h].tracked && l.may(.Turn) && !l.swing.running && s.sign == .Thumb { s.lean(look) } else { .None }
         let .Some(angle) = lean else { l.lean[h] = Lean {}; continue }
+        // Only one hand may turn, but a lost gesture on either hand must be forgotten.
+        if turned != 0.0 { continue }
         k.until = std.f32.max(k.until - dt, 0.0)
         if angle.abs() < UPRIGHT {
             k.over = 0.0
@@ -501,7 +510,6 @@ priv fn Locomotion.lean_turn(
         } else if angle.abs() > LEANS && k.ready && t.hands[h].velocity.length() < STEADY_HAND {
             k.over += dt
         }
-        let turned: f32 = 0.0
         if l.turn.snap <= 0.0 {
             let push = if k.over > LEAN_FOR { std.f32.clamp((angle.abs() - UPRIGHT) / 0.6, 0.0, 1.0) } else { 0.0 }
             turned = -eased(mut k.rate, std.f32.copysign(push * l.turn.speed, angle), dt)
@@ -513,9 +521,9 @@ priv fn Locomotion.lean_turn(
             }
         }
         l.lean[h] = k
-        if turned != 0.0 { rig.turn_about(head.pos, turned); return turned }
     }
-    0.0
+    if turned != 0.0 { rig.turn_about(head.pos, turned) }
+    turned
 }
 
 /// Closes the edges quickly and opens them slowly.

@@ -14,7 +14,7 @@ function seated(t,left=false,mode=0){
   const game=new Shift(wasm,{left,mode,surprises:false});
   t.after(()=>game.free());
   const head=[0,1.2,0],hands=[rim,lift],buttons=[0,0];
-  const tracked=[a.TRACKED_GRIP,a.TRACKED_GRIP],stickY=[0,0];
+  const tracked=[a.TRACKED_GRIP,a.TRACKED_GRIP],stickX=[0,0],stickY=[0,0];
   function frame(){
     const b=game.x.input;
     b.fill(0,0,a.IN_WORDS);
@@ -25,13 +25,13 @@ function seated(t,left=false,mode=0){
       if(!hands[i])continue;
       const [x,y,z]=hands[i];
       b[at+a.HAND_KIND]=a.HAND_CONTROLLER;b[at+a.HAND_TRACKED]=tracked[i];
-      b[at+a.HAND_STICK_Y]=stickY[i];
+      b[at+a.HAND_STICK_X]=stickX[i];b[at+a.HAND_STICK_Y]=stickY[i];
       b[at+a.HAND_BUTTONS]=buttons[i];
       b.set([x,y-.33,z-.20,0,0,0,1],at+a.HAND_GRIP);
     }
     return game.tick(1/90);
   }
-  return {game,head,hands,buttons,frame,tracked,stickY};
+  return {game,head,hands,buttons,frame,tracked,stickX,stickY};
 }
 
 // The fade is an actual blended sphere around the head in the draw list.
@@ -106,6 +106,64 @@ for(const left of [false,true])test('a missing pose freezes the grip without sta
   assert.equal(s.held,0);assert.equal(s.horn,0);assert.equal(s.lights,1);
   buttons.fill(0);frame();buttons[drive]=a.BTN_SQUEEZE;frame();
   assert.equal(s.held,holding);
+});
+
+function onFoot(t){
+  const {game,buttons,frame,stickY,stickX}=seated(t);
+  const s=frame();
+  const wait=n=>{for(let i=0;i<n;i++)frame()};
+  const hop=()=>{
+    buttons[0]=a.BTN_SECONDARY;frame();buttons[0]=0;wait(50);
+  };
+  hop();assert.equal(s.foot,1);
+  const x=s.standX,z=s.standZ;
+  const distance=()=>Math.hypot(s.standX-x,s.standZ-z);
+  return {s,game,stickX,stickY,wait,hop,distance};
+}
+
+for(const transition of ['remounting','leaving VR','recovering'])test('an aimed teleport expires when '+transition,t=>{
+  const {game,s,stickY,wait,hop,distance}=onFoot(t);
+  stickY[1]=-1;wait(36);
+  if(transition==='recovering'){
+    game.command('recover');wait(20); // Let go of the stick after the reset.
+  }else{
+    if(transition==='remounting')hop();
+    else game.flat(1/90);
+    assert.equal(s.foot,0);
+    stickY[1]=0;wait(30);
+    game.command('recover');wait(30);
+    hop();
+  }
+  stickY[1]=0;wait(24);
+  assert.equal(s.foot,1);
+  assert.ok(distance()<.01,'Stale arc moved the driver '+distance()+' m');
+  stickY[1]=-1;wait(36);stickY[1]=0;wait(24);
+  assert.ok(distance()>2,'A fresh release must still land');
+});
+
+test('walking and smooth turns do not resume after returning to the floor',t=>{
+  const {game,s,stickX,stickY,wait,hop,distance}=onFoot(t);
+  game.view.turning=2;
+  const yaw=s.standYaw;
+  stickY[0]=-1;stickX[1]=1;wait(40);
+  assert.ok(distance()>.5&&Math.abs(s.standYaw-yaw)>.5);
+  game.command('hop');wait(1);
+  stickY[0]=0;stickX[1]=0;wait(55);assert.equal(s.foot,0);
+  hop();assert.equal(s.foot,1);
+  assert.ok(distance()<.01);
+  assert.ok(Math.abs(s.standYaw-yaw)<.001);
+});
+
+test('leaving VR during the fade cancels the pending step out',t=>{
+  const {game,buttons,frame}=seated(t);
+  const s=frame();
+  buttons[0]=a.BTN_SECONDARY;frame();buttons[0]=0;
+  assert.equal(s.foot,0);
+  game.flat(1/90);
+  for(let i=0;i<60;i++)assert.equal(frame().foot,0);
+  buttons[0]=a.BTN_SECONDARY;frame();buttons[0]=0;
+  for(let i=0;i<50;i++)frame();
+  assert.equal(s.foot,1);
 });
 
 test('a lost lever hand cannot keep accelerating or finish a timed ignition',t=>{

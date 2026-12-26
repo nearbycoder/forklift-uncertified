@@ -125,8 +125,18 @@ fn Game.masonry(mut g: Game) {
     }
 }
 
+/// Walking pauses in the cab. Neither a held item nor an unfinished gesture
+/// should wait for the next time the driver steps out.
+fn Game.stow_boots(mut g: Game, mut w: bxr.World) {
+    for h in 0..2u64 { g.drop(h,math.Vec3.ZERO,math.Vec3.ZERO) }
+    g.boots.moves.rest(mut w)
+    g.boots.hands = bxr.input.Tracker.new()
+    g.boots.out = false
+    g.paused = g.boots.parked
+}
+
 /// Swap between the seat and the floor. Only called once the view is dark.
-fn Game.hop(mut g: Game, f: bxr.input.Frame, c: Input) {
+fn Game.hop(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, c: Input) {
     let s = g.state(g.job.driver)
     g.xr.grab = [0u32;2]
     g.xr.near = [0u32;2]
@@ -159,9 +169,7 @@ fn Game.hop(mut g: Game, f: bxr.input.Frame, c: Input) {
         g.boots.stride = 0.0
         g.paused = false
     } else {
-        for h in 0..2u64 { g.drop(h,math.Vec3.ZERO,math.Vec3.ZERO) }
-        g.boots.out = false
-        g.paused = g.boots.parked
+        g.stow_boots(mut w)
         g.xr.anchor = f.head.pos
         g.xr.heading = bxr.input.heading(f.head)
         g.xr.rebased = true
@@ -252,7 +260,10 @@ fn Game.afoot(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, mut c: Input, d
     g.boots.moves.settings.walk_speed = c.pace
     g.boots.moves.mute = [g.boots.load[0].is_some(),g.boots.load[1].is_some()]
     w.rig = g.boots.rig
-    if g.boots.leap == 0 {
+    // Recovery can move the truck across an arc. A seat change ends it too.
+    if c.command == 2 || c.command == 3 || c.command == 25 {
+        g.boots.moves.rest(mut w)
+    } else if g.boots.leap == 0 {
         let moved = g.boots.moves.step(mut w,g.boots.hands,there)
         if moved.sliding {
             g.boots.stride += w.rig.pos.distance(g.boots.rig.pos)
