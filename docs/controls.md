@@ -18,7 +18,7 @@ Everything is in the cab, and you work it by hand. Controllers and bare hands do
 | Yellow bar | Lift it to climb out. Grab it from outside to climb back in. |
 | Duck | Squeeze. Throw. |
 
-The small lamp on the right-hand screen is about the load: green is fine, amber is a warning, red is nearly or already too late. The levers rattle at the same time.
+Watch the strips on either side of the mast. One amber light means the load is starting to shift. Two lights mean ease off the turn or drive. At three, the top light turns red and the cab screen tells you how to steady the load. The levers rattle as the risk rises. On a screen the same three marks fill in under the driving tip.
 
 The blue ring and the name on the screen follow the last control your free hand reached for. Keep one hand on the wheel and use the other to check a lever. Before entering a pallet, level the forks with the red lever. Even with the lift all the way down, the tips can catch on the deck.
 

@@ -318,9 +318,8 @@ fn Game.telltales(mut g: Game, mut w: bxr.World, eye: math.Vec3, base: math.Vec3
         }
     }
     let x = g.nerve.level
-    let blink = std.f32.fract(g.wall*(2.0+5.0*x)) < 0.55
     let on = !g.off_duty()
-    let c: u32 = if !on {0x14201a} else if g.lost() || x > 0.62 {if blink {0xff2a2a} else {0x3a0d0d}} else if x > 0.24 {if blink {0xffa012} else {0x40280a}} else {0x2fd06c}
+    let c: u32 = if !on {0x14201a} else if g.lost() || x > 0.62 {0xff2a2a} else if x > 0.24 {0xffa012} else {0x2fd06c}
     w.set_color(kit.beacon,tint(c))
 }
 
@@ -535,6 +534,9 @@ fn Game.settled(g: Game, i: u64) -> [math.Vec3;25] {
             }
         }
     }
+    if !g.xr.bare[i] && (id == HELM || id == LIFT || id == TILT || id == DRIVE || id == EXTEND) {
+        goal = goal.add(padding(turn.mul(g.xr.palm[i].rot),bxr.input.side(i),id == HELM))
+    }
     if goal == hold && turn == math.Quat.IDENTITY { return j }
     for n in 0..JOINTS { j[n] = goal.add(turn.mul_vec3(j[n].sub(hold))) }
     j
@@ -575,34 +577,35 @@ fn Game.toy(mut g: Game, mut w: bxr.World, base: math.Vec3, yaw: math.Quat, vr: 
         if g.xr.cabin.flown > 6.5 || pos.y < -1.0 {
             g.job.yard.p.remove(body)
             g.xr.cabin.toy = .None
+            w.set_shown(e,false)
             return
         }
+        w.set_shown(e,pos.distance(g.sense.ear.pos) > 0.22)
         w.set_pos(e,pos)
         w.set_rot(e,rot)
         return
     }
     for i in 0..2u64 {
         if g.xr.grab[i] != DUCK { continue }
-        let p = g.xr.hold[i].lerp(g.xr.palm[i].pos,0.45)
-        w.set_pos(e,base.add(yaw.mul_vec3(p)))
+        let p = g.sense.cab.point(g.xr.hold[i].lerp(g.xr.palm[i].pos,0.45))
+        w.set_shown(e,p.distance(g.sense.ear.pos) > 0.22)
+        w.set_pos(e,p)
         w.set_rot(e,yaw.mul(g.xr.palm[i].rot).mul(rx(-1.571)))
         return
     }
     let wobble = g.state(g.job.driver).speed*0.02*std.f32.sin(g.job.yard.time*19.0)
-    w.set_pos(e,base.add(yaw.mul_vec3(shelf_spot(g.xr.left))))
+    let at = base.add(yaw.mul_vec3(shelf_spot(g.xr.left)))
+    w.set_shown(e,at.distance(g.sense.ear.pos) > 0.22)
+    w.set_pos(e,at)
     w.set_rot(e,yaw.mul(ry(-0.51*flip(g.xr.left))).mul(rz(wobble)))
 }
 
 fn Game.overlay(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, c: Input, dt: f32) {
     let vr = f.mode != bxr.abi.MODE_FLAT
     let idle = vr && g.off_duty()
-    let target = g.lens(c,vr)
-    let yaw = ry(bxr.input.heading(target))
-    let base = target.pos.sub(yaw.mul_vec3(seat(c)))
-    let room = g.rig(c)
+    let yaw = g.sense.cab.rot
+    let base = g.sense.cab.pos
     let left = g.xr.left
-    g.sense.cab = bxr.input.Pose {pos:base,rot:yaw}
-    g.sense.ear = if vr {room.to_world(f.head)} else {g.lens(c,false)}
     g.sense.spot = if g.xr.cue != 0 {g.source()} else {math.Vec3.ZERO}
     let moving = if vr && c.flags&2 != 0 && !idle {if g.boots.out {g.boots.moves.vignette} else {haul.clamp(g.state(g.job.driver).speed.abs()*0.24,0.0,1.0)}} else {0.0}
     g.xr.dim = haul.toward(g.xr.dim,moving,dt*4.3)
@@ -648,6 +651,8 @@ fn Game.overlay(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, c: Input, dt:
     w.set_rot(g.xr.tray.root,yaw)
     let notice = g.lesson.on() || g.xr.fitting
     g.shuffle(mut w,seat(c),idle && !g.xr.fitting && g.xr.tray.count > 0 || g.xr.tray.punched != 0,notice || idle,dt)
+    let eye = g.sense.ear.pos
+    let local_eye = yaw.conjugate().mul_vec3(eye.sub(base))
     for i in 0..2u64 {
         let h = g.xr.hands.hands[i]
         let glove = g.xr.glove[i]
@@ -655,11 +660,10 @@ fn Game.overlay(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, c: Input, dt:
         if h.live {
             w.set_pos(glove.root,base)
             w.set_rot(glove.root,yaw)
-            glove.place(mut w,g.settled(i))
+            glove.place(mut w,g.settled(i),local_eye)
         }
     }
     // One ring for the nearest thing, or a small one where a far hand points.
-    let eye = g.sense.ear.pos
     w.set_shown(kit.halo,false)
     let i = g.xr.attention()
     if !out && g.xr.grab[i] == FREE && g.xr.hands.hands[i].live {
@@ -687,7 +691,7 @@ fn Game.overlay(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, c: Input, dt:
     w.set_pos(g.xr.second.root,base)
     w.set_rot(g.xr.second.root,yaw)
     w.set_shown(g.xr.second.root,false)
-    if cab { g.demonstrate(mut w) } else { w.set_shown(g.xr.ghost.root,false) }
+    if cab { g.demonstrate(mut w,local_eye) } else { w.set_shown(g.xr.ghost.root,false) }
     g.toy(mut w,base,yaw,cab,dt)
 }
 

@@ -404,7 +404,7 @@ fn Game.stander(g: Game, f: bxr.input.Frame) -> math.Vec3 { g.boots.place().poin
 fn Game.outfit(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, base: math.Vec3, yaw: math.Quat, dt: f32) {
     let out = g.boots.out && !g.tape.playing
     let i: u64 = if g.xr.left {1} else {0}
-    let worn = out && g.xr.hands.hands[i].live
+    let worn = out && w.shown(g.xr.glove[i].root)
     w.set_shown(g.boots.pager,worn)
     if worn {
         let j = g.xr.joints[i]
@@ -414,7 +414,9 @@ fn Game.outfit(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, base: math.Vec
         if ahead.length() > 0.5 && across.length() > 0.5 {
             let q = orient(ahead,across)
             let rear = across.cross(ahead).scale(-side)
-            w.set_pos(g.boots.pager,base.add(yaw.mul_vec3(j[0].sub(ahead.scale(0.050)).add(rear.scale(0.039)))))
+            let at = base.add(yaw.mul_vec3(j[0].sub(ahead.scale(0.050)).add(rear.scale(0.039))))
+            w.set_shown(g.boots.pager,at.distance(g.sense.ear.pos) > 0.24)
+            w.set_pos(g.boots.pager,at)
             w.set_rot(g.boots.pager,yaw.mul(q).mul(ry(-side*std.f32.HALF_PI)).mul(rx(side*std.f32.HALF_PI)))
         }
     }
@@ -423,6 +425,7 @@ fn Game.outfit(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, base: math.Vec
     w.set_rot(g.xr.cabin.bar,rx(1.15*g.boots.bar))
     for n in 0..2u64 {
         let lit = out && g.boots.bulk[n] > 0.0 && g.xr.grab[n] == FREE && g.xr.hands.hands[n].live
+            && outside(g.sense.ear.pos,g.boots.spot[n],g.boots.tilt[n],g.boots.shape[n]) > 0.28
         w.set_shown(g.boots.cases[n],lit)
         if !lit { continue }
         w.set_pos(g.boots.cases[n],g.boots.spot[n])

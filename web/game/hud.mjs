@@ -1,7 +1,7 @@
 import {icon,escape,$,$$,label,act,text,timecode,pad} from '../ui.mjs';
 import {modes,staff,sites,disruptions} from '../../content/dispatch.mjs';
 import {count,usd} from './progress.mjs';
-import {advice,angles,cameraNames,jobName,orderLine} from './guidance.mjs';
+import {advice,angles,cameraNames,jobName,orderLine,loadRisk,warnDriver} from './guidance.mjs';
 import {coach} from './coach.mjs';
 import {drawMap} from './map.mjs';
 
@@ -231,13 +231,15 @@ export class Hud {
     text(this.move,g.key);this.move.disabled=s.phase!==5;this.move.hidden=!g.key;
     text(e.instruction,g.main);text(e.subtext,g.detail);
     const indicator=e['aim-indicator'];
-    indicator.hidden=!!o.lesson||!(s.dist>.4&&(s.total||o.mode===7)&&s.phase!==5);
+    indicator.hidden=!!o.lesson||warnDriver(s)||!(s.dist>.4&&(s.total||o.mode===7)&&s.phase!==5);
     if(!indicator.hidden){
       const delta=o.mode===7?Math.atan2((s.ax-s.x),-(s.az-s.z))+s.yaw:Math.atan2(s.cross,s.gap);
       indicator.style.transform='rotate('+delta+'rad)';
     }
     e.directive.classList.toggle('carrying',s.phase>=2&&s.phase<5);
     e.directive.classList.toggle('reissue',s.phase===5);
+    const risk=String(loadRisk(s));
+    if(e.directive.dataset.risk!==risk)e.directive.dataset.risk=risk;
     if(!e.radar.hidden&&this.mapOpen&&now-this.lastMap>=100){drawMap(e.map,sim);this.lastMap=now}
     text(e['vehicle-name'],this.fleet[s.vehicle].name);
     text(e.gear,s.speed<-.16?'REV':s.speed>.16?'FWD':'N');

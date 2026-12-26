@@ -15,6 +15,7 @@ struct Mast {
     height: f32
     sides: [Hydraulics; 2]
     forks: [bxr.Entity; 2]
+    warning: [bxr.Entity; 6]
 }
 
 @derive(Copy)
@@ -74,7 +75,22 @@ fn crane(mut w: bxr.World, k: Kit, root: bxr.Entity, style: Style) -> Mast {
         let _ = part(mut w, carriage, k.edge, k.enamel, AMBER, v(0.426 * s, top, -0.016), v(0.105, 0.048, 0.010))
     }
     dress_mast(mut w, k, foot, carriage, style, height)
-    Mast { foot, carriage, middle, follower, inner, height, sides, forks }
+    // Keep both strips above the mirror and dispatch screen, outside the
+    // centre sight window. The low pallet jack needs its own lamp brackets.
+    if style.model == 6 {
+        for s in [-1.0f32, 1.0] {
+            casework(mut w, k, foot, CHARCOAL, v(s * 0.506, 1.495, 0.120), v(0.090, 0.333, 0.057))
+        }
+    }
+    let warning = [foot; 6]
+    for i in 0..6u64 {
+        let s = side(i / 3)
+        let y = 1.525 + (i % 3).to_f32() * 0.054
+        warning[i] = lamp(mut w, k, foot, [AMBER, 0xff7a13, 0xff2a2a][i % 3],
+            v(s * 0.506, y, 0.154), v(0.072, 0.029, 0.009), rz(s * 0.28))
+        w.set_shown(warning[i], false)
+    }
+    Mast { foot, carriage, middle, follower, inner, height, sides, forks, warning }
 }
 
 priv fn blade(mut w: bxr.World, k: Kit, carriage: bxr.Entity, style: Style, s: f32) -> bxr.Entity {
@@ -153,6 +169,9 @@ fn Mast.apply(m: Mast, mut w: bxr.World, pose: Pose) {
     let turn = rx(pose.tilt)
     w.set_pos(m.foot, pivot_at)
     w.set_rot(m.foot, turn)
+    for i in 0..6u64 {
+        w.set_shown(m.warning[i], pose.risk > [0.24f32, 0.44, 0.62][i % 3])
+    }
     w.set_pos(m.carriage, v(0.0, pose.lift, 0.0))
     let rise = std.f32.max(0.0, pose.lift - m.height + 0.82)
     w.set_pos(m.middle, v(0.0, rise / 3.0, 0.0))

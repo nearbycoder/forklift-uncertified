@@ -4,6 +4,24 @@ const metres=x=>Math.max(0,x).toFixed(2)+' m';
 export const cameraNames=['Driver seat','Chase view','Overhead','On foot','Showroom','Cinema'];
 export const angles=['Incident orbit','Forkside','Overhead','Driver seat'];
 const hint=(key,main,detail)=>({key,main,detail});
+// Match the three lights on each mast rail. A steep tilt can be corrected
+// while stationary, well before the load starts sliding.
+export function loadRisk(s){
+  if(s.result||s.paused||s.replaying||s.foot||s.cam===3||s.phase===5)return 0;
+  return s.nerve>.62?3:s.nerve>.44?2:s.nerve>.24?1:0;
+}
+function tilted(s){return Math.abs(s.tilt)>.14&&Math.abs(s.speed)<.7}
+export function warnDriver(s){const risk=loadRisk(s);return risk===3||risk>0&&tilted(s)}
+function tiltKey(style,p2,high){
+  return style==='vr'?'':style==='touch'?(high?'TILT ←':'TILT →'):p2?(high?'L':'J'):(high?'F':'R');
+}
+// Short landscape screens have no keycap or numeric tilt gauge.
+function level(style,high){
+  if(style==='touch')return 'Slide LIFT / TILT '+(high?'left':'right')+' to level the forks';
+  if(style==='vr')return (high?'Push':'Pull')+' the red lever gently';
+  return 'Ease the mast toward 0°';
+}
+
 export function advice(s,o,style='keyboard'){
   const precise=o.mode===1,aim=metres(s.targetHeight);
   const height=s.targetHeight-s.lift;
@@ -13,7 +31,13 @@ export function advice(s,o,style='keyboard'){
   const [gas,back,up,down,turn]=controls;
   if(s.cam===3)return hint('V','Inspect the floor','Walk around the load · Switch view to drive');
   if(s.phase===5)return style==='vr'?hint('','Pull the red cord','Dispatch sends another. $150, off your pay.'):hint('RESET','Request a replacement','Dispatch can reissue this load for 150 credits');
-  if(s.nerve>.62)return hint('','Easy. Easy.','The load is about to leave. Slow down and let it settle.');
+  if(warnDriver(s)){
+    if(tilted(s)){
+      const high=s.tilt>0;
+      return hint(tiltKey(style,p2,high),'Steady the load',level(style,high)+(style==='touch'?'.':' before driving.'));
+    }
+    return hint('','Easy. Easy.',Math.abs(s.steer)>.18?'Ease off the turn and slow down gently.':'Ease off the drive. Let the load settle.');
+  }
   if(s.paperwork)return hint('H','Sign the paperwork','One horn blast counts as a signature');
   if(o.mode===2)return hint(gas,'Aim for the rack posts',s.best?'Best chain ×'+s.best:'Chain impacts within 2.3 seconds');
   if(o.mode===9)return hint('K','Build your warehouse',s.edits+' additions · Open the builder to place objects');
@@ -33,9 +57,7 @@ export function advice(s,o,style='keyboard'){
     // The tips are 1.36 m from the mast, with under 6 cm to spare.
     if(Math.abs(s.tilt)>.04&&s.dist<5){
       const high=s.tilt>0;
-      const key=style==='vr'?'':style==='touch'?(high?'TILT ←':'TILT →'):p2?(high?'L':'J'):(high?'F':'R');
-      const how=style==='vr'?(high?'Push':'Pull')+' the red lever':'Aim for 0° tilt';
-      return hint(key,'Level the forks',how+' · Tips '+(high?'point up':'point down'));
+      return hint(tiltKey(style,p2,high),'Level the forks',level(style,high)+' · Tips '+(high?'point up':'point down'));
     }
     if(Math.abs(height)>.05 && s.dist<5)return hint(height>0?up:down,'Match the fork pockets',metres(s.lift)+' → '+aim+' · Ease in level');
     if(s.alignment<=.963&&s.dist<3.4)return hint(turn,'Square up to the pallet','Approach either end of the two open slots');

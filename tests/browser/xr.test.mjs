@@ -73,6 +73,31 @@ test('co-op keeps the driver seated until they punch the Switch truck ticket',as
   } finally {await me.leave()}
 });
 
+test('a moving load takes priority over the lever label, then settles',async()=>{
+  const me=await wear();
+  try {
+    await me.page.evaluate(()=>{Object.assign(shiftDesk.profile,{trained:true,surprises:false});shiftDesk.stale=true});
+    await me.enter();await me.press('right','b-button');
+    await me.stick('left',0,-1);await me.until(()=>shiftDesk.sim.state.phase===1);await me.stick('left',0,0);
+    await me.stick('right',0,-1);await me.until(()=>shiftDesk.sim.state.lift>.51);await me.stick('right',0,0);
+    await me.to('right',spot.lift);await me.until(()=>shiftDesk.paper.screen.includes('Lift lever'));
+    assert.equal((await me.state()).saves,0);
+    await me.stick('left',0,-1);await me.until(()=>shiftDesk.sim.state.speed>2.51);
+    await me.stick('left',0,0);await me.button('left','x-button',1);
+    await me.until(()=>shiftDesk.paper.screen.includes('LOAD AT RISK'));
+    assert.equal((await me.state()).near,2,'The free hand never left the lift lever');
+    await me.button('left','x-button',0);
+    await me.until(()=>shiftDesk.sim.state.nerve<.23);
+    await me.stick('right',1,0);await me.until(()=>shiftDesk.sim.state.tilt>.18);await me.stick('right',0,0);
+    await me.until(()=>shiftDesk.paper.screen.includes('Push the red lever gently'));
+    await me.stick('right',-1,0);await me.until(()=>shiftDesk.sim.state.tilt<.04);await me.stick('right',0,0);
+    await me.until(()=>shiftDesk.paper.screen.includes('Carry to the gold bay'));
+    const s=await me.state();
+    assert.ok(s.engaged&&s.lifted&&s.load>58&&s.nerve<.24);
+    assert.equal(s.gross,0);assert.deepEqual(me.app.errors,[]);
+  } finally {await me.leave()}
+});
+
 test('leaning around the mast keeps both grips and the free hand gets the label',async()=>{
   const me=await wear();
   try {

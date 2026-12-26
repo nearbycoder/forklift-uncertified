@@ -226,6 +226,7 @@ fn furnish(mut w: bxr.World, k: Workshop, left: bool, reaches: bool) -> Cabin {
 
 /// A thin ring around a control, turned to the driver so it never hides what it marks.
 fn mark(mut w: bxr.World, e: bxr.Entity, at: math.Vec3, eye: math.Vec3, size: f32, color: u32) {
+    if at.distance(eye) < 0.22+size*0.30 { w.set_shown(e,false); return }
     let d = eye.sub(at).normalize_or_zero()
     w.set_shown(e,true)
     w.set_pos(e,at.add(d.scale(size*0.30)))

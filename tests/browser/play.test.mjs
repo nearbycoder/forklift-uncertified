@@ -35,6 +35,26 @@ test('the career survives a reload',async()=>{
   assert.deepEqual(await page.evaluate(()=>[shiftDesk.profile.cash,shiftDesk.profile.passed,shiftDesk.selection.site]),[cash,[0],1]);
 });
 
+test('the second contract saves the trailer delivery and its pay exactly once',{timeout:120000},async()=>{
+  const cash=await page.evaluate(()=>shiftDesk.profile.cash);
+  await page.click('[data-do=start]');
+  await page.waitForFunction(()=>shiftDesk.live&&!shiftDesk.desk.visible&&shiftDesk.sim.options.site===1);
+  await hold('KeyW',()=>shiftDesk.sim.state.phase===1);
+  await hold('KeyE',()=>{const q=shiftDesk.sim.state;return q.lift>q.ty+.25});
+  const load=await s();
+  assert.ok(load.lifted&&load.engaged&&load.load>58&&load.ty>0);
+  await hold('KeyW',()=>{const q=shiftDesk.sim.state;return q.inside&&q.pz<q.tz+.2});
+  await page.waitForFunction(()=>Math.abs(shiftDesk.sim.state.speed)<.05);
+  await hold('KeyQ',()=>shiftDesk.sim.state.phase===4);
+  await hold('KeyS',()=>shiftDesk.sim.state.result===1);
+  await page.waitForFunction(()=>shiftDesk.session.receipt&&shiftDesk.desk.tab==='receipt');
+  const r=await page.evaluate(()=>shiftDesk.session.receipt);
+  assert.equal(r.delivered,1);assert.equal(r.gross,0);assert.ok(r.net>0);
+  await page.reload();await ready();
+  assert.deepEqual(await page.evaluate(()=>[shiftDesk.profile.cash,shiftDesk.profile.passed,shiftDesk.profile.deliveries,shiftDesk.selection.site]),
+    [cash+r.net,[0,1],2,2]);
+});
+
 test('destruction files claims, replays them and bills the shift',{timeout:60000},async()=>{
   await page.click('[data-do=mode][data-mode="2"]');await page.click('[data-do=start]');
   await page.waitForFunction(()=>shiftDesk.live&&shiftDesk.sim.options.mode===2);
@@ -94,6 +114,38 @@ test('a phone gets sticks, and they drive',{timeout:90000},async()=>{
     const cdp=await p.context().newCDPSession(p),touch=(type,y)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x:box.x,y}]});
     await touch('touchStart',box.y);await touch('touchMove',box.y-45);await p.waitForTimeout(900);await touch('touchEnd');
     assert.ok(await p.evaluate(()=>shiftDesk.sim.state.z)<z-.3,'The truck moved forward');
+    assert.deepEqual(phone.errors,[]);
+  } finally {await phone.close()}
+});
+
+test('a phone tilt warning stays actionable without the keycap and clears on recovery',{timeout:90000},async()=>{
+  const phone=await start({dist,origin,width:844,height:390,mobile:true}),p=phone.page;
+  try {
+    await p.goto(phone.origin+'/play.html');
+    await p.waitForFunction(()=>window.shiftDesk?.desk?.visible&&!shiftDesk.busy,null,{timeout:60000});
+    await p.tap('[data-do=start]');await p.waitForFunction(()=>shiftDesk.live&&shiftDesk.hud.touch);
+    const cdp=await p.context().newCDPSession(p);
+    async function push(stick,dx,dy,stop){
+      const b=await p.locator('[data-stick='+stick+']').boundingBox();
+      const touch=(type,x=0,y=0)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:
+        [{x:b.x+b.width*(.5+.42*x),y:b.y+b.height*(.5+.42*y)}]});
+      await touch('touchStart');await touch('touchMove',dx,dy);
+      try {await p.waitForFunction(stop)} finally {await touch('touchEnd')}
+    }
+    await push('drive',0,-1,()=>shiftDesk.sim.state.phase===1);
+    await push('lift',0,-1,()=>shiftDesk.sim.state.lift>.49);
+    await push('lift',1,0,()=>shiftDesk.sim.state.tilt>.18);
+    await p.waitForFunction(()=>document.querySelector('#directive').dataset.risk==='1');
+    assert.equal(await p.isVisible('#directive .move-key'),false);
+    for(const [width,height] of [[844,390],[390,844],[568,320]]){
+      await p.setViewportSize({width,height});
+      assert.match(await p.innerText('#directive'),/LIFT \/ TILT left/);
+      assert.ok(await p.locator('#directive').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+    }
+    await push('lift',-1,0,()=>shiftDesk.sim.state.tilt<.045);
+    await p.waitForFunction(()=>document.querySelector('#directive').dataset.risk==='0');
+    assert.match(await p.innerText('#directive'),/Carry to the gold bay/);
+    assert.deepEqual(await p.evaluate(()=>[shiftDesk.sim.state.engaged,shiftDesk.sim.state.gross]),[1,0]);
     assert.deepEqual(phone.errors,[]);
   } finally {await phone.close()}
 });

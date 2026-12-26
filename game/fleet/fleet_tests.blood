@@ -55,7 +55,7 @@ test "every model and trim draws completely, moves without allocations and retur
             let pose = Pose {
                 pos: position, rot: ry(-0.86), lift: 7.30, tilt: 0.20, steer: 0.79, roll: 5.5, raise: 0.66,
                 pitch: -0.84, speed: -3.02, time: 12.3, lights: true, horn: true, compression: 0.057,
-                reach: 1.70, firing: true, crab: true
+                reach: 1.70, firing: true, crab: true, risk: 1.0
             }
             render(mut t, mut w, pose, f, mut b)
             assert w.dropped() == 0 && b.out[bxr.abi.OUT_CULLED] == 0
@@ -72,7 +72,7 @@ test "every model and trim draws completely, moves without allocations and retur
                     lift: 0.093 + 7.207 * phase, tilt: -0.12 + 0.33 * phase, roll: phase * 17.0, steer: phase * 2.0 - 1.0,
                     raise: 1.0 - phase, pitch: -phase, reach: phase * 1.70, compression: 0.14 * phase - 0.07,
                     lights: step % 2 == 0, horn: step % 3 == 0, time: phase * 4.0, speed: 5.4 * phase,
-                    firing: step % 4 != 0, crab: step % 2 == 1, pos: position, rot: ry(phase * 6.0)
+                    firing: step % 4 != 0, crab: step % 2 == 1, pos: position, rot: ry(phase * 6.0), risk: phase
                 }
                 render(mut t, mut w, frame, f, mut b)
             }
@@ -92,6 +92,26 @@ test "every model and trim draws completely, moves without allocations and retur
         }
         dbg("model ${model} peak entities ${count}, draws ${draws}, triangles ${triangles}")
         assert draws < 55 && count < 750 && triangles < 70000
+    }
+}
+
+test "both mast rails show the same three stages and go dark again" {
+    let w = bxr.World.new()
+    let k = Kit.new(mut w)
+    for model in 0..13u32 {
+        let t = build(mut w, k, Style {model})
+        for stage in [0u64, 1, 2, 3, 2, 0] {
+            let risk = [0.0f32, 0.31, 0.54, 0.81][stage]
+            t.animate(mut w, Pose {risk, lift: 1.3, tilt: 0.19, reach: 0.36})
+            for i in 0..6u64 {
+                let e = t.mast.warning[i]
+                assert w.shown(e) == (i % 3 < stage)
+                assert w.parent_of(e) == .Some(t.mast.foot)
+                assert w.world_pos(e).x.abs() > 0.47
+                assert w.world_pos(e).y > 1.45
+            }
+        }
+        w.despawn(t.root)
     }
 }
 

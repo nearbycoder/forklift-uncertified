@@ -29,11 +29,11 @@ fn Game.worry(mut g: Game) {
     let aside = haul.clamp(bxr.input.wrap_angle(s.yaw-n.yaw)/haul.DT*s.speed,-12.0,12.0)
     n.speed = s.speed
     n.yaw = s.yaw
-    // The solver chatters. A load answers over about a tenth of a second.
-    n.ahead += (ahead-n.ahead)*0.10
-    n.aside += (aside-n.aside)*0.10
     let want: f32 = 0.0
     let on = g.job.index < g.job.tasks.len() && g.job.guide.engaged && g.job.tasks[g.job.index].lifted && g.job.guide.phase != jobs.REISSUE
+    // The solver chatters. Filter only the forces the load actually felt.
+    n.ahead = if on {n.ahead+(ahead-n.ahead)*0.10} else {0.0}
+    n.aside = if on {n.aside+(aside-n.aside)*0.10} else {0.0}
     if on {
         let t = g.job.tasks[g.job.index]
         let a = g.job.yard.items[t.skid]
@@ -44,7 +44,11 @@ fn Game.worry(mut g: Game) {
         let slid = (std.f32.max(r.x.abs()/0.60,r.z.abs()/0.52)-0.16)/0.62
         // It tips at half its width over half its height, or slides first.
         let hold = g.job.yard.p.gravity.y.abs()*std.f32.min(b.spec.friction,std.f32.min(b.size.x,b.size.z)/b.size.y)
-        let push = (std.f32.hypot(n.ahead,n.aside)/std.f32.max(0.8,hold)-0.34)/0.56
+        // An ordinary stop has little momentum left in its last few cm.
+        // Predict trouble from just over half the grip limit to breakaway and
+        // always show actual lean and sliding, even at a standstill.
+        let moving = std.f32.smoothstep(0.12,0.75,s.speed.abs())
+        let push = (std.f32.hypot(n.ahead,n.aside)*moving/std.f32.max(0.8,hold)-0.56)/0.44
         want = haul.clamp(std.f32.max(push,std.f32.max(lean,slid)),0.0,1.0)
     }
     n.level = if on {haul.toward(n.level,want,haul.DT*(if want > n.level {7.5f32} else {1.35}))} else {0.0}

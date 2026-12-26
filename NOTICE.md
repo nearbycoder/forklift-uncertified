@@ -32,6 +32,8 @@ The effects in `art/sound/` and `web/sfx/` were generated from written prompts w
 
 The models, warehouses, trucks, cargo and characters are built by code in `game/`. The website key art is rendered from the Blender scripts in `art/keyart/`. Thumbnails, clips and the trailer are recorded from the game by the scripts in `tools/`. Much of this project's code, art and writing was made with AI coding agents.
 
+The four stills in `web/media/gameplay/` come from the running game. The cab view uses an emulated Quest 3 with both controllers. The other three use the in-game cinema camera.
+
 ## Fiction
 
 Liability Logistics, its staff, its customers and its certificates are invented. The certificate you can download from the website certifies nothing. This game doesn't teach you to operate a forklift.

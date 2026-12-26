@@ -170,6 +170,11 @@ fn update(mut g: Game, mut w: bxr.World, f: bxr.input.Frame, ctrl: Input) -> Inp
         g.advance(mut w,c.keys,auto,dt*c.speed)
     }
     if !g.tape.playing { g.teach(mut w,Deed {ready:g.xr.ready,vr:immersive,at:if g.boots.out {g.stander(f)} else {math.Vec3.ZERO}},dt) }
+    // Use this frame's head, even when the warehouse is between slow steps.
+    let target = g.lens(c,immersive)
+    let yaw = ry(bxr.input.heading(target))
+    g.sense.cab = bxr.input.Pose {pos:target.pos.sub(yaw.mul_vec3(seat(c))),rot:yaw}
+    g.sense.ear = if immersive {g.rig(target).to_world(f.head)} else {target}
     if !g.tape.playing { g.mingle(mut w,immersive,dt) }
     g.render(mut w,c,immersive,dt)
     g.overlay(mut w,f,c,dt)
@@ -285,15 +290,14 @@ fn Game.lens(g: Game, c: Input, immersive: bool) -> bxr.input.Pose {
     cab
 }
 
-fn Game.rig(g: Game, c: Input) -> bxr.input.Rig {
-    let follow = g.lens(c,true)
+fn Game.rig(g: Game, follow: bxr.input.Pose) -> bxr.input.Rig {
     let yaw = bxr.input.heading(follow)-g.xr.heading
     bxr.input.Rig {pos:follow.pos.sub(ry(yaw).mul_vec3(g.xr.anchor)),yaw}
 }
 
 fn camera(mut g: Game, mut f: bxr.input.Frame, c: Input) {
     if f.mode != bxr.abi.MODE_FLAT && c.pass == 0 {
-        let room = g.rig(c)
+        let room = g.rig(g.lens(c,true))
         room.apply(mut f)
         return
     }

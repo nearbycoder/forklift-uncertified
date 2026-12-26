@@ -111,6 +111,82 @@ test('a floor-level startup pose never puts the next view through the roof',t=>{
   assert.equal(veil(game),0);
 });
 
+test('a glove clears the eyes on the same frame without letting go of the wheel',t=>{
+  const {game,head,buttons,frame}=seated(t),s=frame();
+  function palms(){
+    const b=game.x.inst;
+    let n=0;
+    for(let i=a.INST_SCALE;i<s.instances*a.INSTANCE_STRIDE;i+=a.INSTANCE_STRIDE){
+      if(Math.abs(b[i]-.080)<.0001&&Math.abs(b[i+1]-.029)<.0001&&Math.abs(b[i+2]-.090)<.0001)n++;
+    }
+    return n;
+  }
+  buttons.fill(a.BTN_SQUEEZE);frame();
+  assert.equal(palms(),2);
+  head.splice(0,3,rim[0],rim[1]-.33,rim[2]-.20);frame();
+  assert.equal(palms(),1);assert.equal(s.held,201);
+  head.splice(0,3,0,1.2,0);frame();
+  assert.equal(palms(),2);assert.equal(s.held,201);
+});
+
+// A long post can cross an eye while its centre is a metre away. Rotate the
+// eye into the drawn box, then measure to its closest point.
+function clearance(b,k,s){
+  const u=s.earX-b[k],v=s.earY-b[k+1],w=s.earZ-b[k+2];
+  const x=-b[k+4],y=-b[k+5],z=-b[k+6],q=b[k+7];
+  const i=2*(y*w-z*v),j=2*(z*u-x*w),l=2*(x*v-y*u);
+  return Math.hypot(Math.max(0,Math.abs(u+q*i+y*l-z*j)-b[k+8]/2),
+    Math.max(0,Math.abs(v+q*j+z*i-x*l)-b[k+9]/2),Math.max(0,Math.abs(w+q*l+x*j-y*i)-b[k+10]/2));
+}
+
+for(const left of [false,true])test('the palms wrap outside the wheel and lift knob, left='+left,t=>{
+  const {game,hands,buttons,frame}=seated(t,left);
+  if(left){hands[0]=[-lift[0],...lift.slice(1)];hands[1]=[-rim[0],...rim.slice(1)]}
+  const s=frame();
+  buttons.fill(a.BTN_SQUEEZE);
+  for(let i=0;i<26;i++)frame();
+  assert.equal(s.held,left?102:201);
+  const p=game.x.inst,palms=[];
+  for(let k=0;k<s.instances*a.INSTANCE_STRIDE;k+=a.INSTANCE_STRIDE){
+    if(Math.abs(p[k+8]-.080)<.0001&&Math.abs(p[k+9]-.029)<.0001&&Math.abs(p[k+10]-.090)<.0001)palms.push(k);
+  }
+  assert.equal(palms.length,2);
+  for(const [point,radius] of [[rim,.016],[lift,.041]]){
+    const [x,y,z]=point,at={earX:s.earX+(left?-x:x),earY:s.earY-1.53+y,earZ:s.earZ-.20+z};
+    const gap=Math.min(...palms.map(k=>clearance(p,k,at)))-radius;
+    assert.ok(Math.abs(gap)<.004,'Palm gap at '+point+' was '+gap+' m');
+  }
+});
+
+test('leaning into a collapse clears the posts and whole bills from both eyes',t=>{
+  const game=new Shift(wasm,{mode:2,quality:0,limit:36,seed:18,surprises:false});
+  t.after(()=>game.free());
+  const paint=c=>[c>>16&255,c>>8&255,c&255].reduce((sum,x,i)=>sum+(Math.round(x*x/255)<<(i*8)),0);
+  const iron=paint(0x38628a),red=paint(0x9c0f22);
+  let posts=0,bills=0,postGap=Infinity,billGap=Infinity;
+  for(let f=0;f<400;f++){
+    const b=game.x.input,y=f<180?1.2:1.62,z=f<180?0:-.34;
+    b.fill(0,0,a.IN_WORDS);b[a.IN_MODE]=a.MODE_VR;b[a.IN_VIEW_COUNT]=2;b[a.IN_REFRESH_HZ]=90;
+    b.set([0,y,z,0,0,0,1],a.IN_HEAD);
+    for(let eye=0;eye<2;eye++){
+      const at=a.IN_VIEWS+eye*a.VIEW_STRIDE;
+      b.set([1,0,0,0,0,1,0,0,0,0,1,0,eye?-.032:.032,-y,-z,1],at);
+      b.set([.9,0,0,0,0,.9,0,0,0,0,-1.001,-1,0,0,-.066,0],at+16);
+    }
+    const s=game.tick(1/90);game.players[0].gas=1;
+    if(!s.racks)continue;
+    const p=game.x.inst,bits=new Uint32Array(p.buffer,p.byteOffset,p.length);
+    for(let k=0;k<s.instances*a.INSTANCE_STRIDE;k+=a.INSTANCE_STRIDE){
+      const c=bits[k+a.INST_COLOR]&0xffffff;
+      if(c===iron&&Math.abs(p[k+9]-1.87)<.001){posts++;postGap=Math.min(postGap,clearance(p,k,s))}
+      if(c===red&&p[k+10]<.05){bills++;billGap=Math.min(billGap,clearance(p,k,s))}
+    }
+  }
+  assert.ok(posts>10&&bills>10,'The rest of the collapse and the invoices are still visible');
+  assert.ok(postGap>=.28,'Closest upright was '+postGap+' m away');
+  assert.ok(billGap>=.89,'Closest price was '+billGap+' m away');
+});
+
 test('fitting waits for both hands to be tracked for the whole squeeze',t=>{
   const {game,hands,buttons,frame}=seated(t);
   hands[1]=[.205,1.13,-.32];game.command('fit');frame();
@@ -133,6 +209,8 @@ test('the pickup cue catches a raised tip before it strikes a fragile pallet',t=
   assert.ok(s.tilt>.09&&s.lift<.1);
   const hint=style=>advice(s,game.options,style);
   assert.equal(hint('keyboard').key,'F');assert.equal(hint('touch').key,'TILT ←');
+  assert.match(hint('touch').detail,/LIFT \/ TILT left/);
+  assert.match(advice({...s,tilt:-.1},game.options,'touch').detail,/LIFT \/ TILT right/);
   assert.match(hint('vr').detail,/Push the red lever/);
   go({tilt:-1},35,()=>s.tilt<.03);go({},35);
   assert.equal(hint('keyboard').key,'W');

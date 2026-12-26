@@ -34,6 +34,8 @@ pub struct Pose {
     pub reach: f32 = 0.0
     pub firing: bool = false
     pub crab: bool = false
+    /// How close the load is to sliding off, from 0 to 1.
+    pub risk: f32 = 0.0
     /// How far the driver has moved the chair.
     pub chair: math.Vec3 = math.Vec3.ZERO
 }

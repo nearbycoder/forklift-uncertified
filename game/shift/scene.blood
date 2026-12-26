@@ -284,8 +284,13 @@ fn Game.objects(mut g: Game, mut w: bxr.World, time: f32) {
     }
 }
 
+/// Clearance around the midpoint of the eyes, including the space between
+/// them. Keep simulating hidden pieces so they can pass by or be picked up.
+const CLEARANCE: f32 = 0.32
+
 fn Game.debris(mut g: Game, mut w: bxr.World) {
     let k = g.k
+    let eye = g.sense.ear.pos
     let tape = g.tape.playing
     let j = if tape { g.tape.index() } else { 0u64 }
     let n = if tape { g.tape.frames[j].chips.len() } else { g.job.yard.fragments.len() }
@@ -298,32 +303,32 @@ fn Game.debris(mut g: Game, mut w: bxr.World) {
             let at = g.tempo.chip(i,Still {pos:b.pos,rot:b.rot,id:b.id})
             haul.Chip { pose:haul.Sample { pos:at.pos,rot:at.rot,active:b.active },size:b.size,kind:b.kind,color:b.color,id:b.id }
         }
-        w.set_shown(e,d.pose.active)
-        if !d.pose.active { continue }
+        if !d.pose.active { w.set_shown(e,false); continue }
         let glass = d.kind == 1 || d.kind == 3
         let china = d.kind == 2 || d.kind == 5
         let steel = d.kind == 9
         let ball = d.kind == 7 || d.kind == 4 || d.kind == 6
+        // A shard is thin along its own Z, and the body that carries it along Y.
+        let rot = if glass || china {d.pose.rot.mul(rx(1.571))} else {d.pose.rot}
+        let size = if glass || china {v(d.size.x*1.5,d.size.z*1.2,d.size.y*2.0)} else {d.size}
+        if outside(eye,d.pose.pos,rot,size) < CLEARANCE { w.set_shown(e,false); continue }
+        w.set_shown(e,true)
         w.set_look(e,if ball {k.round} else if glass || china {k.shard} else {k.cube},if steel {k.steel} else if glass || china {k.chip} else {k.paint})
         w.set_pos(e,d.pose.pos)
-        // A shard is thin along its own Z, and the body that carries it along Y.
-        w.set_rot(e,if glass || china {d.pose.rot.mul(rx(1.571))} else {d.pose.rot})
-        w.set_scale(e,if glass || china {v(d.size.x*1.5,d.size.z*1.2,d.size.y*2.0)} else {d.size})
+        w.set_rot(e,rot)
+        w.set_scale(e,size)
         w.set_color(e,tint(d.color))
     }
     let count = if tape { g.tape.frames[j].drops.len() } else { g.job.yard.fluid.count() }
     while g.droplets.len() < count { g.droplets.push(w.spawn(k.round,k.liquid,math.Vec3.ZERO)) }
     for i in 0..g.droplets.len() {
         let e = g.droplets[i]
-        w.set_shown(e,i<count)
-        if i >= count { continue }
+        if i >= count { w.set_shown(e,false); continue }
         let pos = if tape { g.tape.frames[j].drops[i] } else { g.job.yard.fluid.position(i) }
-        if pos.y < 0.116 {
-            pos.y = 0.026
-            w.set_scale(e,v(0.37,0.040,0.33))
-        } else {
-            w.set_scale(e,one(0.084))
-        }
+        let puddle = pos.y < 0.116
+        if puddle { pos.y = 0.026 }
+        w.set_shown(e,pos.distance(eye) > CLEARANCE+(if puddle {0.19f32} else {0.042}))
+        w.set_scale(e,if puddle {v(0.37,0.040,0.33)} else {one(0.084)})
         w.set_pos(e,pos)
     }
 }
@@ -396,6 +401,7 @@ fn Game.render(mut g: Game, mut w: bxr.World, c: Input, vr: bool, dt: f32) {
             pos:s.pos, rot:s.rot, lift:s.lift, tilt:s.tilt, steer:s.steer, roll:s.roll, raise:s.lever
             pitch:s.pitch, speed:s.speed, time, lights:g.lights || studio, horn:s.horn, compression:s.compression
             reach:s.reach, firing:s.firing, crab:g.special
+            risk:if i == g.job.driver && !studio && !g.off_duty() {g.nerve.level} else {0.0}
             chair: if i == g.job.driver && !studio {v(0.0,c.seat.x,c.seat.y)} else {math.Vec3.ZERO}
         })
         w.set_shown(g.trucks[i].screen,studio || c.flags&32 != 0)

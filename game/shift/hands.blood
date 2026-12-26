@@ -89,8 +89,21 @@ fn orient(ahead: math.Vec3, across: math.Vec3) -> math.Quat {
     math.Quat.from_axis_angle(ahead,roll).mul(q)
 }
 
-/// Joints are in cab space. The root carries them into the world.
-fn Glove.place(g: Glove, mut w: bxr.World, joints: [math.Vec3;25]) {
+/// Joints and eyes are in cab space. Keep tracking and gripping even while
+/// the wearer adjusts the headset and the glove is too close to draw.
+fn Glove.place(g: Glove, mut w: bxr.World, joints: [math.Vec3;25], eye: math.Vec3) {
+    let wrist = joints[0]
+    let knuckle = joints[11]
+    let ahead = knuckle.sub(wrist).normalize_or_zero()
+    let across = joints[6].sub(joints[21]).normalize_or_zero()
+    let cuff = wrist.sub(ahead.scale(0.016+0.0655))
+    if ahead.length_sq() < 0.25 || across.length_sq() < 0.25 || cuff.distance(eye) < 0.20 {
+        w.set_shown(g.root,false)
+        return
+    }
+    for j in joints {
+        if eye.sub(j).length_sq() < 0.18*0.18 { w.set_shown(g.root,false); return }
+    }
     for b in 0..15u64 {
         let (i,j) = bone(b)
         let span = joints[j].sub(joints[i])
@@ -100,11 +113,6 @@ fn Glove.place(g: Glove, mut w: bxr.World, joints: [math.Vec3;25]) {
         w.set_rot(g.bones[b],math.Quat.from_rotation_arc(math.Vec3.Y,span.scale(1.0/length)))
         w.set_scale(g.bones[b],v(2.0*r,length+1.7*r,2.0*r))
     }
-    let wrist = joints[0]
-    let knuckle = joints[11]
-    let ahead = knuckle.sub(wrist).normalize_or_zero()
-    let across = joints[6].sub(joints[21]).normalize_or_zero()
-    if ahead.length() < 0.5 || across.length() < 0.5 { return }
     let q = orient(ahead,across)
     let rear = across.cross(ahead).scale(-g.side)
     w.set_pos(g.palm,wrist.lerp(knuckle,0.52))
@@ -117,7 +125,7 @@ fn Glove.place(g: Glove, mut w: bxr.World, joints: [math.Vec3;25]) {
     w.set_rot(g.tab,q)
     w.set_pos(g.cuff,wrist.sub(ahead.scale(0.016)))
     w.set_rot(g.cuff,q.mul(rx(std.f32.HALF_PI)))
-    w.set_pos(g.lining,wrist.sub(ahead.scale(0.016+0.0655)))
+    w.set_pos(g.lining,cuff)
     w.set_rot(g.lining,q.mul(rx(std.f32.HALF_PI)))
     for n in 0..4u64 {
         let at = joints[6+5*n]
@@ -187,6 +195,13 @@ fn skeleton(at: bxr.input.Pose, side: f32, curl: [f32;5]) -> [math.Vec3;25] {
 
 /// Where a closed thumb and index finger meet on a controller hand.
 fn fingertips(at: bxr.input.Pose, side: f32) -> math.Vec3 { at.point(v(-0.050*side,-0.032,-0.027)) }
+
+/// The inner face of the controller palm is 2 mm from the tracking origin.
+/// Put it tangent to a 16 mm wheel rim or a 41 mm ball, with fingers curled
+/// just under the ball. The grip itself stays at the centre of the control.
+fn padding(q: math.Quat, side: f32, wheel: bool) -> math.Vec3 {
+    q.mul_vec3(if wheel {v(side*0.014,0.0,0.0)} else {v(side*0.039,0.014,0.0)})
+}
 
 /// Fingers forward and thumb up, then rolled palm down by `prone` radians.
 fn wristed(side: f32, prone: f32, pitch: f32 = 0.0) -> math.Quat {

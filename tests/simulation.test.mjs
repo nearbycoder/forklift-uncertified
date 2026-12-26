@@ -57,6 +57,44 @@ test('slow motion slows the warehouse, never the picture',()=>{
   assert.ok(Math.min(...slow)>.8*Math.max(...slow),`Frames moved ${Math.min(...slow)} to ${Math.max(...slow)} m`);
 });
 
+test('a full fragment pool survives two slowdowns and returns to normal speed',t=>{
+  const g=new Shift(wasm,{...wreck,quality:2,limit:168,surprises:false}),s=g.flat(1/90);
+  t.after(()=>g.free());
+  g.view.auto=false;g.players[0].gas=1;
+  let peak=0,last=-100,spells=0;
+  for(let f=0;f<990;f++){
+    const before=s.time;
+    g.flat(1/90);
+    if(s.time===before){if(f-last>90)spells++;last=f}
+    assert.ok(Number.isFinite(s.earX+s.earY+s.earZ)&&s.time>=before);
+    assert.equal(s.dropped,0);
+    peak=Math.max(peak,s.fragments);
+  }
+  assert.equal(peak,168);assert.equal(spells,2);
+  assert.ok(s.racks>=15&&s.broken>=80&&s.saved>0);
+  const then=s.time;
+  for(let i=0;i<90;i++)g.flat(1/90);
+  assert.ok(Math.abs(s.time-then-1)<.001);
+});
+
+test('braking into a level pickup and carrying low never earn a rescue bonus',t=>{
+  const g=new Shift(wasm,{surprises:false}),s=g.flat(0);
+  t.after(()=>g.free());
+  function go(input,n,done=()=>false){
+    Object.assign(g.players[0],controls(),input);
+    let peak=0;
+    for(let i=0;i<n&&!done();i++){g.flat(1/90);peak=Math.max(peak,s.nerve)}
+    return peak;
+  }
+  go({gas:1},400,()=>s.phase===1);
+  assert.ok(go({rise:1},90,()=>s.lift>.38)<.2,'The approach was unloaded');
+  assert.ok(s.lifted&&s.engaged);
+  go({},45);
+  assert.ok(go({gas:1},700,()=>s.inside&&s.pz<s.tz+.2)<.62);
+  assert.ok(go({},150)<.62);assert.ok(s.inside);
+  assert.equal(s.saves,0);assert.equal(s.gross,0);
+});
+
 test('a load that nearly leaves is felt coming, and paid for if it stays',()=>{
   const g=new Shift(wasm,{mode:modes.career,surprises:false}),p=g.players[0],s=g.flat(0);
   const go=(input,frames,done=()=>false)=>{Object.assign(p,controls(),input);let peak=0;for(let i=0;i<frames&&!done();i++){g.flat(1/90);peak=Math.max(peak,s.nerve)}return peak};

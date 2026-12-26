@@ -18,7 +18,7 @@ struct Tumble {
     spin: math.Vec3 = math.Vec3.ZERO
     half: math.Vec3 = math.Vec3.ONE
     on: bool = false
-    /// Lying flat. Costs nothing until a truck drives through it.
+    /// Lying flat until a truck drives through it.
     still: bool = false
 }
 
@@ -62,6 +62,13 @@ struct Tag {
     seen: math.Vec3 = math.Vec3.ZERO
     wide: f32 = 0.0
     tall: f32 = 0.0
+}
+
+fn Tag.show(mut t: Tag, mut w: bxr.World, on: bool) {
+    t.text.show(mut w,on)
+    w.set_shown(t.plate,on)
+    w.set_shown(t.edge,on)
+    if !on { t.wide = 0.0 }
 }
 
 struct Wreck {
@@ -365,9 +372,10 @@ fn Game.wreckage(mut g: Game, mut w: bxr.World, eye: math.Vec3, dt: f32) {
                 t.spin = v(l.z*4.0,side*3.0,-l.x*7.0)
                 t.still = false
             }
-            if t.still { continue }
         }
-        if step > 0.0 { t.step(step,fall) }
+        if !t.still && step > 0.0 { t.step(step,fall) }
+        w.set_shown(t.e,outside(eye,t.pos,t.rot,t.half.scale(2.0)) > CLEARANCE)
+        if g.fx.parts[i].still && t.still { continue }
         w.set_pos(t.e,t.pos)
         w.set_rot(t.e,t.rot)
         g.fx.parts[i] = t
@@ -405,7 +413,7 @@ fn Game.wreckage(mut g: Game, mut w: bxr.World, eye: math.Vec3, dt: f32) {
         if f.age >= f.span { continue }
         f.age += step
         let on = f.age < f.span
-        w.set_shown(f.e,on)
+        if !on { w.set_shown(f.e,false) }
         if on {
             f.vel.y += fall*(if f.paper {0.55f32} else {1.0})*step
             if f.paper {
@@ -416,6 +424,7 @@ fn Game.wreckage(mut g: Game, mut w: bxr.World, eye: math.Vec3, dt: f32) {
             if f.pos.y < 0.02 { f.pos.y = 0.02; f.vel = v(f.vel.x*0.5,if f.paper {0.0} else {f.vel.y*-0.4},f.vel.z*0.5) }
             let left = 1.0-f.age/f.span
             w.set_pos(f.e,f.pos)
+            w.set_shown(f.e,f.pos.distance(eye) > CLEARANCE+0.12)
             if f.paper {
                 let size = 0.088*std.f32.min(1.0,left*5.0)
                 w.set_scale(f.e,v(size,0.003,size*0.62))
@@ -434,11 +443,7 @@ fn Game.wreckage(mut g: Game, mut w: bxr.World, eye: math.Vec3, dt: f32) {
         g.fx.tags[i].age += dt
         let age = g.fx.tags[i].age
         let span = g.fx.tags[i].span
-        let on = age < span
-        g.fx.tags[i].text.show(mut w,on)
-        w.set_shown(g.fx.tags[i].plate,on)
-        w.set_shown(g.fx.tags[i].edge,on)
-        if !on { continue }
+        if age >= span { g.fx.tags[i].show(mut w,false); continue }
         let at = g.fx.tags[i].at.add(v(0.0,0.42*(1.0-std.f32.exp(-age*1.8)),0.0))
         // It hangs where the damage is, or as near to it as anyone can read.
         let far = at.distance(eye)
@@ -448,6 +453,7 @@ fn Game.wreckage(mut g: Game, mut w: bxr.World, eye: math.Vec3, dt: f32) {
         let zoom = g.fx.tags[i].size*haul.clamp(far,0.7,5.0)*std.f32.min(1.0,age*14.0)*pop*shut
         // Nobody wants a bill in their face.
         zoom *= std.f32.smoothstep(0.9,1.6,far)
+        if zoom < 0.0001 { g.fx.tags[i].show(mut w,false); continue }
         let wide = (g.fx.tags[i].text.block.width+1.15)*zoom
         let across = bxr.ui.facing(at,eye).mul_vec3(math.Vec3.X)
         let seen = at.sub(eye).scale(1.0/far)
@@ -458,7 +464,7 @@ fn Game.wreckage(mut g: Game, mut w: bxr.World, eye: math.Vec3, dt: f32) {
         let up: f32 = 0.0
         for _ in 0..3u64 {
             for j in 0..i {
-                if g.fx.tags[j].age >= g.fx.tags[j].span { continue }
+                if g.fx.tags[j].wide == 0.0 { continue }
                 let d = seen.sub(g.fx.tags[j].seen)
                 let room = (g.fx.tags[i].tall+g.fx.tags[j].tall)*0.5
                 if d.dot(across).abs() < (g.fx.tags[i].wide+g.fx.tags[j].wide)*0.5 && (d.y+up).abs() < room { up = room*1.02-d.y }
@@ -466,10 +472,13 @@ fn Game.wreckage(mut g: Game, mut w: bxr.World, eye: math.Vec3, dt: f32) {
         }
         g.fx.tags[i].rise += (up*far-g.fx.tags[i].rise)*(if age < 0.05 {1.0f32} else {1.0-std.f32.exp(-dt*12.0)})
         at.y += g.fx.tags[i].rise
+        // Stacking a price below eye level can bring it closer.
+        if at.distance(eye) < 0.90 { g.fx.tags[i].show(mut w,false); continue }
+        g.fx.tags[i].show(mut w,true)
         g.fx.tags[i].seen.y += g.fx.tags[i].rise/far
         let pose = bxr.input.Pose {pos:at,rot:bxr.ui.facing(at,eye)}
         let front = pose.rot.mul_vec3(math.Vec3.Z)
-        g.fx.tags[i].text.place_at(mut w,bxr.input.Pose {pos:at.add(front.scale(0.003+0.030*zoom)),rot:pose.rot},std.f32.max(0.0001,zoom))
+        g.fx.tags[i].text.place_at(mut w,bxr.input.Pose {pos:at.add(front.scale(0.003+0.030*zoom)),rot:pose.rot},zoom)
         for n in 0..2u64 {
             let e = if n == 0 {g.fx.tags[i].plate} else {g.fx.tags[i].edge}
             let rim: f32 = if n == 0 {0.0} else {0.24}
@@ -492,9 +501,7 @@ fn Game.reel(mut g: Game, mut w: bxr.World, time: f32) {
     for i in 0..FLECKS { g.fx.flecks[i].age = 9.0; w.set_shown(g.fx.flecks[i].e,false) }
     for i in 0..TAGS {
         g.fx.tags[i].age = 99.0
-        g.fx.tags[i].text.show(mut w,false)
-        w.set_shown(g.fx.tags[i].plate,false)
-        w.set_shown(g.fx.tags[i].edge,false)
+        g.fx.tags[i].show(mut w,false)
     }
 }
 

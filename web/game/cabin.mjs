@@ -5,7 +5,7 @@ import {modes,sites,disruptions} from '../../content/dispatch.mjs';
 import {shape,timecode} from '../ui.mjs';
 import {modes as M} from './simulation.mjs';
 import {coach,explain} from './coach.mjs';
-import {advice,angles,jobName} from './guidance.mjs';
+import {advice,angles,jobName,loadRisk,warnDriver} from './guidance.mjs';
 import {count,usd} from './progress.mjs';
 import {buffer} from './display.mjs';
 
@@ -148,11 +148,13 @@ export class Paper {
     // A name plate for two seconds, then back to the job.
     const s=sim.state,o=sim.options;
     if(s.near!==this.near){this.near=s.near;this.nearAt=now}
-    const hint=now-this.nearAt<2300?explain(s.near,s):null;
+    const warning=!lesson&&warnDriver(s);
+    const urgent=warning&&loadRisk(s)===3;
+    const hint=!warning&&now-this.nearAt<2300?explain(s.near,s):null;
     const msg=s.result&&!hint?{main:'Shift over',detail:'Take a job ticket and drop it in the red clock.'}:s.paused&&!hint?{main:'Engine off',detail:'Grab the red key and twist right.'}:advice(s,o,'vr');
     if(s.foot&&!hint&&!s.result)Object.assign(msg,s.heavy?{main:'Too heavy',detail:'That is what the forklift is for.'}:s.carried?{main:'Carrying '+count(s.carried)+' kg',detail:'Swing and let go to throw it.'}:{main:'On foot',detail:'Look around. The truck will wait.'});
-    const alert=s.interruption&&!hint&&!s.result?disruptions[s.interruption-1]:null;
-    const top=hint?'THIS IS THE':lesson?'ORIENTATION':alert?'DISPATCH':jobName(o,s,this.app.catalog);
+    const alert=s.interruption&&!warning&&!hint&&!s.result?disruptions[s.interruption-1]:null;
+    const top=warning?(urgent?'LOAD AT RISK':'CHECK TILT'):hint?'THIS IS THE':lesson?'ORIENTATION':alert?'DISPATCH':jobName(o,s,this.app.catalog);
     const [main,detail]=hint??(lesson?[lesson.title,lesson.detail]:alert??[msg.main,msg.detail]);
     const load=s.foot?s.carried:s.load;
     const foot=[s.foot?'Off truck':'Forks '+s.lift.toFixed(1)+' m',load>(s.foot?0:60)?count(load)+' kg':'No load',o.mode===M.quiet?'':usd(s.gross)+(o.mode===M.destruction?'':' damage')];
@@ -160,7 +162,7 @@ export class Paper {
     const key=[top,main,detail,...foot,clock].join('|');
     if(key===this.screen)return;
     this.screen=key;
-    const b=this.terminal,w=640,h=400,tone=hint?cyan:alert?red:gold;
+    const b=this.terminal,w=640,h=400,tone=urgent?'#ff7882':hint?cyan:alert?red:gold;
     b.fillStyle='#10181e';b.fillRect(0,0,w,h);
     b.fillStyle=tone;b.fillRect(0,0,w,8);
     put(b,top,26,54,31,'#9fb0be',clock?420:w-52,750);
