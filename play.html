@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#17191b">
+<meta name="description" content="Drive straight into a shift at Liability Logistics. Pilot a forklift, move wildly overpriced shipments, and try to keep your job.">
+<title>Clock in · Forklift Uncertified</title>
+<link rel="icon" href="icon.svg">
+<link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/anton.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="game/play.css">
+<link rel="stylesheet" href="game/desk.css">
+</head>
+<body>
+<main id="game">
+  <canvas id="yard" aria-label="Forklift Uncertified. Press W to drive, E to lift, Q to lower, J for controls and Escape for the shift desk." tabindex="0"></canvas>
+  <div id="hud" hidden></div>
+  <div id="flash" aria-live="polite"></div>
+  <section id="desk" role="dialog" aria-label="Shift desk" aria-modal="true" hidden></section>
+  <div id="load" role="status">
+    <div class="hazard"></div>
+    <div class="loading-card">
+      <img src="brand.svg" width="110" height="85" alt="">
+      <p class="eyebrow">Liability Logistics / Personnel</p>
+      <h1>Forklift<br><em>Uncertified</em></h1>
+      <div class="progress"><div id="load-bar"></div></div>
+      <p id="wait">Forging your training record…</p>
+      <noscript>Enable JavaScript to play this Blood XR game.</noscript>
+      <a href="./" class="back">Return to the training portal</a>
+    </div>
+    <div class="hazard"></div>
+  </div>
+</main>
+<script type="module" src="game/app.mjs"></script>
+</body>
+</html>
