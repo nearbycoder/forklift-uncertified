@@ -79,7 +79,7 @@ The [contract list](../content/dispatch.mjs) and [warehouse signs](../game/depot
 
 ## Verification and budgets
 
-Run these commands in the Linux workspace with Blood 0.0.19. Under WSL use a Linux filesystem for the workspace and fetched dependencies.
+Run these commands in the Linux workspace with Blood 0.0.24. Under WSL use a Linux filesystem for the workspace and fetched dependencies.
 
 ```sh
 blood pkg fetch

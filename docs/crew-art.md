@@ -36,7 +36,7 @@ In the 150-pose sweep for each employee, the cast reached 0.49 m forward and 0.3
 
 The [package tests](../game/crew/crew_tests.blood) measure the geometry uploaded to the renderer. The table includes every joint and hidden feature. The triangle ceilings count both open and closed expressions and use the larger circular eye meshes wherever a lowered lid can open. The complete kit uses three materials and 22 mesh/material combinations, including the empty pivot. Instance tint carries the palette.
 
-Run these commands in sequence in a Blood 0.0.19 workspace with the vendored engine.
+Run these commands in sequence in a Blood 0.0.24 workspace with the vendored engine.
 
 ```sh
 blood pkg fetch

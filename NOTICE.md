@@ -16,7 +16,7 @@ The local tracker change in `engine/input/` treats a connected XR controller wit
 
 ## Blood
 
-The game is compiled with [Blood 0.0.19](https://github.com/anomalyco/blood). The compiler is downloaded by `tools/install-blood.sh` and is not included here.
+The game is compiled with [Blood 0.0.24](https://github.com/anomalyco/blood). The compiler is downloaded by `tools/install-blood.sh` and is not included here.
 
 ## Fonts
 

@@ -23,8 +23,10 @@ trap 'rm -rf -- "$work"' EXIT
 cd "$work"
 cp -R "$root"/{workspace.blood,package.lock,engine,game} .
 mkdir -p out/linux
-blood build game/shift --emit cdylib --target wasm32-unknown-unknown -o out/shift.wasm
-blood build game/shift --emit cdylib --emit-header out/linux/shift.h -o out/linux/libshift.so
+# Blood would keep a cache for this folder in ~/.cache/blood after it is gone.
+here=(--db .blood)
+blood build game/shift "${here[@]}" --emit cdylib --target wasm32-unknown-unknown -o out/shift.wasm
+blood build game/shift "${here[@]}" --emit cdylib --emit-header out/linux/shift.h -o out/linux/libshift.so
 (cd out && node "$root/native/record.mjs")
 
 build_host() {
@@ -51,7 +53,7 @@ if [[ -n ${1:-} ]]; then
         install -m 755 "$root/native/cc-lab.sh" "$cc_android"
     fi
     mkdir -p out/android
-    BLOOD_CC="$cc_android" blood build game/shift --target android-arm64 --emit cdylib \
+    BLOOD_CC="$cc_android" blood build game/shift "${here[@]}" --target android-arm64 --emit cdylib \
         --emit-header out/android/shift.h -o out/android/libshift.so
     build_host android "$cc_android" --target=aarch64-linux-android28 -fPIE -pie -Wl,-z,max-page-size=16384
     if [[ ${2:-} == --probe ]]; then

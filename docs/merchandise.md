@@ -99,7 +99,7 @@ blood lint game/goods
 blood test game/goods --show-output
 ```
 
-Use the pinned Blood 0.0.19 toolchain. On Windows, run Blood on a Linux filesystem in WSL. For an isolated check, copy `engine/`, `workspace.blood`, `package.lock` and `game/goods/` with their relative paths intact into a fresh Linux directory. Let `blood pkg fetch` create its own cache there.
+Use the pinned Blood 0.0.24 toolchain. On Windows, run Blood on a Linux filesystem in WSL. For an isolated check, copy `engine/`, `workspace.blood`, `package.lock` and `game/goods/` with their relative paths intact into a fresh Linux directory. Let `blood pkg fetch` create its own cache there.
 
 The compiler rejects invalid rows and stale output. The [geometry tests](../game/goods/geometry_tests.blood) inspect the actual vertex and index buffers for every shipment at both detail levels. They check normals, outward winding, centred bounds, parenting, visibility, recursive cleanup and draw counts. They also verify that the kit survives a world reset and that rendering and shipment changes allocate nothing once the world has enough capacity. The entity totals include the pivot.
 

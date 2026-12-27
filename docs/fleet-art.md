@@ -100,7 +100,7 @@ Animation preserves the assigned material, tint and visibility. Hiding just the 
 
 ## Verification and cost
 
-Run from the workspace root with Blood 0.0.19.
+Run from the workspace root with Blood 0.0.24.
 
 ```sh
 blood pkg fetch

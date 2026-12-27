@@ -73,7 +73,7 @@ npm test
 
 ## How it works
 
-One Blood program holds the physics, rules, cameras and 3D scene. It compiles to a 1.9 MB WebAssembly file. Plain JavaScript modules feed it input, draw what it returns with WebGL 2, and handle menus, sound and saves. There is no bundler and no other game engine.
+One Blood program holds the physics, rules, cameras and 3D scene. It compiles to a 1.6 MB WebAssembly file. Plain JavaScript modules feed it input, draw what it returns with WebGL 2, and handle menus, sound and saves. There is no bundler and no other game engine.
 
 | Path | Contents |
 | --- | --- |

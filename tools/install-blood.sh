@@ -2,14 +2,14 @@
 # Install the exact Blood release this workspace is locked to. Every download
 # is checked against a pinned SHA-256 before it runs.
 set -eu
-version=0.0.19
-commit=2d107f137191b2c89b36998034017627a48fbf34
-script=2e2c0e901fda87443130bc45e69678974c581a466e645b441b3dc0d0dfe44ab8
+version=0.0.24
+commit=41b020de0f8213cccfbd1d538d937ca0eb4b9c1a
+script=274a4dcb8b763c0f565110f77aa764f26b1d46dd071cbed569ecf195ede8adb3
 case "$(uname -s)-$(uname -m)" in
-  Linux-x86_64) host=linux-x86_64 sum=1ed9c1a22f26a5de04901a0cd2ac4e5dc86fc74dc1151231d30cc01f88a1b9c8 ;;
-  Linux-aarch64) host=linux-arm64 sum=248d179c4d42c238a05ab8508b5de2c9ee32782290532274e8056393e46d1e90 ;;
-  Darwin-arm64) host=macos-arm64 sum=7cbb55dae59d7224e2d1fb1c6a204a4d360105c258f7a8a0e463637ced922128 ;;
-  *) echo 'Blood 0.0.19 has no build for this machine. On Windows, run this in WSL.' >&2; exit 1 ;;
+  Linux-x86_64) host=linux-x86_64 sum=e17a873659d8efbc8b772a50fdfda5d4caa34918f03d69b7bbc519028aceda94 ;;
+  Linux-aarch64) host=linux-arm64 sum=668b100fa33ad18a6ecd06977bf758c0c24eccdcdf2ea8f813d37d83c7f483d9 ;;
+  Darwin-arm64) host=macos-arm64 sum=092cfc0b1a1b47b59e237d0ccf419a0c39ccc57e2f88b348fea947490574fac7 ;;
+  *) echo 'Blood 0.0.24 has no build for this machine. On Windows, run this in WSL.' >&2; exit 1 ;;
 esac
 root=${BLOOD_HOME:-$HOME/.blood}
 work=$(mktemp -d)
