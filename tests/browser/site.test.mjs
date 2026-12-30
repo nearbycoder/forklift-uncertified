@@ -4,7 +4,7 @@ import {start} from '../chrome.mjs';
 
 const dist=!!process.env.DIST,origin=process.env.ORIGIN??null;
 let app,page;
-before(async()=>{app=await start({dist,origin,width:1366,height:800});page=app.page;await page.goto(app.origin+'/');await page.waitForSelector('#gallery a')});
+before(async()=>{app=await start({dist,origin,width:1366,height:800});page=app.page;await page.route('https://app.bloodhog.com/**',r=>r.fulfill({contentType:'text/javascript',headers:{'access-control-allow-origin':'*'},body:''}));await page.goto(app.origin+'/');await page.waitForSelector('#gallery a')});
 after(()=>app?.close());
 
 test('the big button leads to the game and the source is one click away',async()=>{

@@ -28,7 +28,7 @@ A first-person forklift game about moving a $2.7 million vase with a machine you
 - **A cab that fits you.** Hold your hands out and squeeze, and the seat and arm reach adjust to match. Your height, handedness, turning and walking speed are settings too.
 - **An orientation that starts from nothing.** You get one instruction at a time, and the next waits until you've done it.
 
-Progress is saved in your browser. There are no accounts, ads, analytics or purchases.
+Progress is saved in your browser. There are no ads or purchases. No accounts, cookies or player tracking. This website counts visitors, page views and play clicks anonymously.
 
 ## Status
 
