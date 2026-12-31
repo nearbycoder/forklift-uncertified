@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 400 400" fill="#241e27">
+  <path fill="#ffb82b" d="M0 0h400v400H0z"/>
+  <g stroke="#241e27" stroke-width="7" stroke-linejoin="round" stroke-linecap="round">
+    <path fill="#37303f" d="M60 179Q37 70 145 51Q185 3 246 23Q324 32 330 134L342 242Q344 266 362 281L317 301L276 294L239 322L147 310L77 285L45 293Q66 264 57 236Z"/>
+    <path stroke="none" d="M80 207L287 151L306 208L307 257L333 281L270 280L257 309L126 299L76 276Z"/>
+    <path fill="#514353" stroke="none" d="M276 69Q318 99 311 176L319 245L327 264L316 256L312 222L306 243L292 213Z"/>
+    <path fill="#73394a" d="M-8 410Q8 356 76 334L126 315L247 292L295 320Q387 336 413 410Z"/>
+    <path fill="#a84b57" stroke="none" d="M8 396Q30 352 93 335L76 350L121 381L63 358ZM279 324L326 340L342 357L289 348L272 388Z"/>
+    <path fill="#ffefd2" d="M110 321L207 289L272 320L230 409H142Z"/>
+    <path fill="#ae5e43" d="M146 250L233 232L254 317L184 365L128 323Z"/>
+    <path fill="#793332" stroke="none" d="M140 303L235 255L244 295L166 350L137 324Z"/>
+    <path fill="#fff3da" d="M129 302L173 353L120 370L94 333ZM249 290L174 353L252 372L285 320Z"/>
+    <path fill="#1b7378" d="M167 346Q142 325 116 338L122 384Q151 383 174 362Q208 399 237 384L225 335Q207 329 180 346Z"/>
+    <path fill="none" stroke="#5ec3ad" stroke-width="6" d="M128 346L152 352M214 341L191 353M204 373L218 375"/>
+    <rect fill="#239495" x="155" y="340" width="35" height="34" rx="9" transform="rotate(4 171 356)" stroke-width="5"/>
+    <circle cx="172" cy="355" r="8.5" fill="#ffe7a8" stroke-width="4"/>
+    <path fill="#c88153" d="M99 118Q165 65 247 87L280 158L273 221L256 265L216 297Q195 321 168 313Q146 308 116 264L88 226L82 189Z"/>
+    <path fill="#efb376" stroke="none" d="M104 140L165 101L240 116L252 185L242 229L217 240L216 279L182 305L164 304L121 256L94 220L96 167Z"/>
+    <path fill="#c67b52" stroke="none" d="M92 152L140 108L213 124L248 161L234 194L211 162L159 139L135 163L111 167ZM149 194L161 210L143 248L128 218L97 224L89 186ZM164 191L225 185L232 211L262 215L203 252L215 225L184 238L171 220Z"/>
+    <path fill="#ffd094" stroke="none" d="M112 143L135 121L168 134L127 135ZM169 134L204 142L221 159L189 150Z"/>
+    <path fill="#e8a36b" d="M266 201Q279 163 304 177Q334 215 279 237L259 235"/>
+    <path fill="none" stroke="#a1573b" stroke-width="6" d="M278 209Q289 185 299 192Q302 202 289 205L288 215"/>
+    <circle fill="#fbe9ce" cx="282" cy="237" r="15" stroke-width="5"/>
+    <circle fill="#fff" stroke="none" cx="277" cy="231" r="6"/>
+    <!-- A single white wave through a severe bob. -->
+    <path fill="#393141" d="M66 186Q46 134 76 87Q91 51 139 51Q171 18 225 28Q299 37 309 106L288 150L269 193L253 161Q169 151 136 93Q122 129 94 145L88 187Z"/>
+    <path fill="#57566b" stroke="none" d="M74 148Q67 83 132 65Q92 93 95 124L82 137L82 111ZM147 62Q190 10 261 49Q211 31 178 57L201 58Q253 56 286 96Q225 65 186 78Z"/>
+    <path fill="#acbec1" stroke="none" d="M142 64Q204 114 254 104Q289 95 279 71Q320 114 268 174Q258 145 197 130Q148 109 142 64Z"/>
+    <path fill="#fcf0d7" stroke="none" d="M144 70Q185 122 238 119Q279 117 286 95Q287 124 259 132L280 125L270 147Q245 131 206 128Q162 120 144 70Z"/>
+    <path fill="none" stroke-width="3.5" d="M173 82Q224 106 257 94M103 87Q114 72 131 65"/>
+    <path stroke="none" d="M98 150Q111 139 136 154L138 164L102 156ZM166 154Q205 120 235 161L221 153Q203 140 171 163Z"/>
+    <path fill="#fff6dc" stroke-width="4.5" d="M90 174L140 180Q136 197 112 194Q96 190 90 174ZM168 178L232 168Q220 197 190 193Q175 193 168 178Z"/>
+    <path stroke="none" d="M96 175L116 178Q118 193 107 191Q97 187 96 175ZM179 177L202 173Q204 191 191 191Q181 191 179 177Z"/>
+    <path stroke="none" d="M79 164L94 171L140 178L142 184L95 181ZM163 177L219 167L235 158L232 164L243 160L230 174L168 181Z"/>
+    <path fill="none" stroke="#914537" stroke-width="3" d="M154 162L150 170M218 189L233 191M221 184L234 181M121 245L126 256M198 244L205 252M130 130L142 128"/>
+    <!-- Pointed reading glasses, lowered just enough to judge. -->
+    <g transform="translate(0 7)">
+    <path fill="#b82039" stroke-width="4.5" fill-rule="evenodd" d="M61 175L140 195L144 218L132 239L105 239Q75 233 70 201ZM82 195Q88 230 112 229Q135 231 131 205ZM159 199L262 171L248 204Q236 237 194 240Q159 239 159 199ZM173 206Q175 234 201 229Q228 227 239 191Z"/>
+    <path fill="#b82039" stroke-width="4.5" d="M136 201Q148 188 169 198L168 210Q149 201 139 214ZM251 183L300 166L302 177L245 200Z"/>
+    <path fill="#9ae3d1" stroke="none" opacity=".58" d="M86 199L126 207Q118 240 95 215ZM176 207L234 196Q217 228 196 227Q181 229 176 207Z"/>
+    <path fill="#fff7e5" stroke="none" d="M93 201L105 204L97 217ZM203 201L222 197L195 223L185 220Z"/>
+    </g>
+    <path fill="#ecab6e" stroke-width="4.5" d="M150 186L133 230L143 235L159 231"/>
+    <path fill="#b02432" stroke="none" d="M133 262L149 253L157 255L166 250L190 256L166 271L145 270Z"/>
+    <path fill="none" stroke-width="4" d="M130 263L155 259L192 256M154 283L169 282"/>
+    <circle cx="201" cy="265" r="3.3" stroke="none"/>
+    <!-- The receipt keeps going. -->
+    <path fill="#b5cdc0" d="M322 355L326 281Q334 256 383 269L422 290L412 375Z"/>
+    <path fill="#fff2d4" stroke-width="5" d="M321 347L323 285Q325 252 383 270Q355 271 363 297L373 353Z"/>
+    <path fill="none" stroke="#bc9576" stroke-width="4" d="M332 298L350 296M332 308L352 306M333 320L356 318M334 330L354 327"/>
+    <g transform="rotate(11 337 394)">
+      <rect x="267" y="338" width="140" height="132" fill="#23535e" rx="14"/>
+      <path fill="#a4e0b5" stroke-width="5" d="M285 351H388V381H285Z"/>
+      <path fill="none" stroke="#fff1cf" stroke-width="10" d="M293 397H302M324 397H332M354 397H363"/>
+      <path fill="none" stroke="#ff553f" stroke-width="11" d="M381 396H390"/>
+    </g>
+  </g>
+</svg>

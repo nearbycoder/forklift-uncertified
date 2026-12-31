@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 400 400" fill="#241e27">
+  <path fill="#69c7c3" d="M0 0h400v400H0z"/>
+  <g stroke="#241e27" stroke-width="7" stroke-linejoin="round" stroke-linecap="round">
+    <path fill="#174453" d="M-12 411Q1 358 46 339L109 313L249 295L310 321Q385 332 416 411Z"/>
+    <path fill="#fff0cf" d="M113 315L269 307L294 414H171Z"/>
+    <path fill="#d87d55" d="M132 238L272 214L262 321Q234 365 163 360L102 312Z"/>
+    <path fill="#255a60" d="M74 275L135 282L216 412L77 368L106 347L51 334ZM268 301L291 280L341 322L310 342L342 361L266 411Z"/>
+    <path fill="#469e98" stroke="none" d="M80 282L127 289L191 395L114 346L145 358L98 306L62 328ZM295 297L325 321L305 318L284 364Z"/>
+    <path fill="#ff782f" stroke="none" d="M5 383L66 354L79 367L48 386L32 401H-1ZM355 337L376 352L363 400H337Z"/>
+    <path fill="none" stroke="#ffe6b2" stroke-width="6" d="M7 399L61 374M357 399L372 351"/>
+    <path fill="#823b2b" d="M84 105L276 109L286 227L295 265L328 271L310 287L320 296Q306 307 277 297L261 312L126 293Q105 326 74 331L80 314Q50 331 22 299L51 293Q24 288 16 259Q48 264 59 245Q23 225 38 192Q42 209 60 200Q47 153 84 105Z"/>
+    <path fill="#c75c36" stroke="none" d="M73 174Q40 251 83 247L56 279L43 283Q72 297 92 267L97 281L57 308Q98 311 119 271Z"/>
+    <path fill="#f5aa78" d="M117 122L276 101Q314 132 309 182L302 223L279 279L187 300L125 246L94 188Z"/>
+    <path fill="#ffcf9a" stroke="none" d="M161 162L293 134L302 163L294 198L300 221L278 250L227 245L183 227L164 241L148 192Z"/>
+    <path fill="#db7455" stroke="none" d="M137 144L280 117L302 140L245 155L232 183L192 168L163 180L150 210ZM158 210L179 202L211 211L223 229L191 236ZM265 194L302 184L297 215L279 220Z"/>
+    <!-- A beard just slightly older than the truck. -->
+    <path fill="#943e29" d="M113 152L139 173L149 218L169 232Q190 215 242 237L297 213L307 241L319 253L307 265L316 280L295 298L293 314L269 321L262 337L242 336L230 349L218 340Q186 350 166 332L148 331L143 318L121 314L115 289L96 279L107 249L97 214Z"/>
+    <path fill="#be5530" stroke="none" d="M139 212L148 227L165 239L186 233L202 259L253 249L285 230L298 245L294 267L304 277L283 278L279 301L271 289L253 321L246 297L234 327L221 310L206 326L180 300L186 314L156 296L157 304L134 273Z"/>
+    <path fill="#efa16c" d="M130 214Q101 168 74 193Q51 221 96 246Q111 258 130 240"/>
+    <path fill="none" stroke="#b85941" stroke-width="6" d="M86 210Q101 202 115 227L100 224"/>
+    <path fill="#a24c2d" d="M109 125L153 128L156 169L134 213L124 179L98 161Z"/>
+    <path stroke="none" d="M153 175Q176 154 221 171L225 183Q184 170 153 175ZM258 158Q282 138 305 158L287 158L259 172Z"/>
+    <path fill="#ffeecd" stroke-width="4" d="M164 193L222 191Q211 214 187 209Q173 208 164 193ZM260 183L302 176Q300 198 279 199Q266 197 260 183Z"/>
+    <path stroke="none" d="M190 193H210Q208 208 199 207Q189 206 190 193ZM278 182L294 180Q295 196 286 195Q277 194 278 182Z"/>
+    <path fill="none" stroke-width="6" d="M158 193L225 190M258 183L306 176"/>
+    <path fill="none" stroke="#a14c3d" stroke-width="4" d="M180 215Q195 223 210 216M282 205L297 200"/>
+    <path fill="#e47846" stroke-width="5" d="M243 237Q208 215 185 240L163 257L201 253L194 264Q228 266 242 252Q270 258 296 237L282 240L294 231Q268 218 243 237Z"/>
+    <path fill="#f89369" stroke-width="5.5" d="M243 183Q250 206 267 208Q282 214 269 227Q260 238 239 234Q220 236 219 222L228 216"/>
+    <path fill="#ffcc99" stroke="none" d="M242 199L259 212L241 219L231 218Z"/>
+    <path fill="none" stroke="#763429" stroke-width="4" d="M160 266L165 276M172 270L180 283M192 279L196 291M212 308L216 318M149 249L154 257M247 283L243 295"/>
+    <path stroke="none" d="M221 268Q234 247 265 253L262 270L238 280Z"/>
+    <!-- Trucker cap with a flying parcel patch. -->
+    <path fill="#d22c35" d="M59 169Q29 65 123 40Q154 22 220 32Q287 35 306 116L141 151L114 180Z"/>
+    <path fill="#fa5036" stroke="none" d="M61 142Q42 57 159 35Q113 71 112 138L77 149Z"/>
+    <path fill="#ff8860" stroke="none" d="M64 117Q65 68 125 49L103 71L84 86Z"/>
+    <path fill="#fff1cf" d="M121 151Q121 31 194 29Q279 23 304 113Z"/>
+    <path fill="#dfb489" stroke="none" d="M174 38Q120 58 125 145L146 136Q136 80 174 38ZM257 43L292 102L264 105Z"/>
+    <path fill="#e73639" stroke-width="5" d="M155 35Q144 18 167 15Q184 13 186 29Z"/>
+    <g transform="rotate(-11 212 82)" stroke-width="4">
+      <path fill="#fa6334" d="M192 73L220 61L247 72L246 98L218 108L192 97Z"/>
+      <path fill="none" d="M192 73L219 84L247 72M219 84V106M177 78H161M182 88H149M182 98H168"/>
+      <path fill="none" stroke="#ffecaf" stroke-width="5" d="M206 69L230 78V88"/>
+    </g>
+    <path fill="#d42636" d="M120 149Q200 119 288 108Q349 100 374 113Q352 135 272 139L134 168Z"/>
+    <path fill="#ff6744" stroke="none" d="M130 150Q274 100 357 112L252 126L144 154Z"/>
+    <path fill="#ffcc91" stroke="none" d="M258 121L344 111L361 114Z"/>
+    <path fill="none" stroke="#922637" stroke-width="4" d="M64 159L112 142M67 144L110 132"/>
+    <circle fill="#ff7f93" cx="303" cy="261" r="49"/>
+    <path fill="#dc4168" stroke="none" d="M269 289Q312 313 342 256L345 269Q331 321 280 300Z"/>
+    <path fill="none" stroke="#ffeddb" stroke-width="9" d="M273 244Q279 230 296 228"/>
+    <circle cx="312" cy="227" r="4.3" fill="#fff6e1" stroke="none"/>
+    <g transform="rotate(8 42 373)">
+      <path fill="#f8edd3" d="M-11 359L101 359L91 430H0Z"/>
+      <path fill="#9b4b37" stroke-width="5" d="M-4 387H96V416H-4Z"/>
+      <path fill="#3f404a" d="M-14 361L-10 343L-5 335H94L101 350L104 361Z"/>
+      <path fill="none" stroke="#adabb0" stroke-width="4" d="M1 344H80"/>
+    </g>
+  </g>
+</svg>

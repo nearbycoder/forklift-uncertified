@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 62" role="img" aria-label="Liability Logistics">
+  <g transform="skewX(-5) translate(5)" fill="#ffc323">
+    <path d="M3 42v-9l4-8h9l2-17h25l9 22v11H37a10 10 0 00-5 8h-8a10 10 0 00-13-8L7 44zm19-17h4l3 8h16L38 13H23z" fill-rule="evenodd"/>
+    <path d="M53 4h5v43h16l1 4H53zM60 24h12v20H60zM2 28H0v-4h10l-2 4z"/>
+    <circle cx="14" cy="50" r="8"/><circle cx="42" cy="50" r="9"/>
+    <g fill="#17191b"><circle cx="14" cy="50" r="3"/><circle cx="42" cy="50" r="3.5"/></g>
+    <path d="M12 10H2V6h13zm-2 8H0v-4h12z"/>
+  </g>
+</svg>
