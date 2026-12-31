@@ -24,7 +24,7 @@ approval or native gameplay has been verified here.
 ## Reproduce the native checks
 
 From the repository root on x86-64 Linux or Ubuntu under WSL, use Blood
-0.0.24, Node 22.7 or later, Clang with LLD and `wasm-ld`, a C11 compiler,
+0.0.28, Node 22.7 or later, Clang with LLD and `wasm-ld`, a C11 compiler,
 GNU binutils and Bash. The script copies the Blood workspace to a fresh
 Linux temporary directory. Keep `TMPDIR` on Linux storage under WSL to avoid
 Windows mount metadata affecting Blood's package checks. Only the requested
@@ -51,7 +51,7 @@ bash native/check.sh --android
 From PowerShell the full lab command is
 `wsl.exe -d Ubuntu --exec bash native/check.sh --qemu --probe`.
 The `--android` path accepts `--probe` as well. Prefer a current NDK with
-Clang 19 or newer. Blood 0.0.24 can emit rotate intrinsics that older Clang
+Clang 19 or newer. Blood 0.0.28 can emit rotate intrinsics that older Clang
 versions reject. The local tests used Ubuntu Clang 21.1.8 with the lab
 sysroot. The separate installed-NDK path has not been exercised here.
 
@@ -128,7 +128,7 @@ The optional Linux sanitizer run needs a C compiler with AddressSanitizer,
 LeakSanitizer and UBSan support. It instruments the host and intercepts
 allocations made by the library. The generated Blood code itself is built
 normally. Keep `std.hot.box_drop<State>(h)` in `bxr_free`. The
-[Blood 0.0.24 implementation][hot] leaves the cell and handle reserved after
+[Blood 0.0.28 implementation][hot] leaves the cell and handle reserved after
 `box_take`, which is meant to be paired with `box_put`. On the larger
 development fixture this leaked 4,040 bytes per boot. A 100-cycle
 boot/free test with `box_drop` reported no leaks.
@@ -292,7 +292,7 @@ window. Verify that independently before planning distribution around it.
 [aapt]: https://dl.google.com/dl/android/maven2/com/android/tools/build/aapt2/8.13.2-14304508/aapt2-8.13.2-14304508.pom
 [framework]: https://repo.maven.apache.org/maven2/org/robolectric/android-all/16-robolectric-13921718-2/android-all-16-robolectric-13921718-2.pom
 [upstream]: https://github.com/nearbycoder/blood-xr/blob/d506d07a329da6260f1853dfb70d683c4990aae4/native/host.c
-[hot]: https://github.com/anomalyco/blood/blob/v0.0.24/std/hot.blood#L652-L665
+[hot]: https://github.com/anomalyco/blood/blob/v0.0.28/std/hot.blood#L243-L252
 [meta-web]: https://developers.meta.com/vr/documentation/web/webxr-overview/
 [meta-xr]: https://developers.meta.com/vr/documentation/native/android/mobile-openxr/
 [meta-manifest]: https://developers.meta.com/vr/resources/publish-mobile-manifest/
